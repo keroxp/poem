@@ -7,9 +7,10 @@ narrative は、Macの「メモ」のように、思いついたことをすぐ�
 macOS 14 以降と Swift 6 が必要。リポジトリのルートで次を実行する。
 
 ```sh
-./scripts/build-app.sh
-open .build/Narrative.app
+./scripts/run-app.sh
 ```
+
+起動中の同じワークツリー版をビルドし直すには `./scripts/run-app.sh --restart` を使う。ワークツリーごとの保存先などは [AGENTS.md](AGENTS.md) を参照。
 
 Swift コードは `make format` でスペース2個に整形し、`make lint` でチェックできる。どちらもツールチェーン付属の `swift-format` を使う。
 
@@ -33,7 +34,7 @@ AIチャットはローカルのモック。「朝の散歩」を開いて「校
 
 ## メモの保存形式（試作）
 
-メモは `~/Library/Application Support/Narrative/Notes/` に1件ずつ自動保存する。ファイル名は `<メモID>.narrative` で、タイトルを変えても同じファイルを使う。旧 `notes.json` は初回起動時に移行し、元ファイルは移行前の控えとして残す。
+通常版のメモは `~/Library/Application Support/Narrative/Notes/` に1件ずつ自動保存する。ファイル名は `<メモID>.narrative` で、タイトルを変えても同じファイルを使う。旧 `notes.json` は初回起動時に移行し、元ファイルは移行前の控えとして残す。
 
 `.narrative` の初版は、形式のバージョンと1件分のメモ（ID、タイトル、更新日時、階層・書式・リンクを含む本文）を持つUTF-8 JSON。今後、ファイルを直接開く操作、書き出しと再取り込み、iCloudバックアップを検討する。
 

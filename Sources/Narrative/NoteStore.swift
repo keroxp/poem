@@ -52,10 +52,7 @@ final class NoteStore {
   private var canSave = false
   private var unsaved = Set<UUID>()
 
-  init(
-    directory: URL = URL.applicationSupportDirectory.appending(
-      path: "Narrative", directoryHint: .isDirectory)
-  ) {
+  init(directory: URL = AppBuild.notesDirectory) {
     library = directory.appending(path: "Notes", directoryHint: .isDirectory)
     do {
       let files: [URL]

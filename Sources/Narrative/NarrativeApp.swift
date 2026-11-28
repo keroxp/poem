@@ -7,12 +7,15 @@ struct NarrativeApp: App {
   @State private var selection: UUID?
 
   var body: some Scene {
-    WindowGroup("narrative", id: "main") {
+    WindowGroup(AppBuild.windowTitle("Narrative"), id: "main") {
       Workspace(store: store, selection: $selection)
         .frame(minWidth: 840, minHeight: 500)
     }
     .defaultSize(width: 1180, height: 740)
     .commands {
+      CommandGroup(replacing: .appInfo) {
+        Button("\(AppBuild.name)について", action: AppBuild.showAbout)
+      }
       CommandGroup(replacing: .newItem) {
         Button("新規メモ") { selection = store.create() ?? selection }
           .keyboardShortcut("n")
@@ -63,7 +66,7 @@ struct Workspace: View {
         }
       }
       .frame(minWidth: 365, maxWidth: .infinity, maxHeight: .infinity)
-      .navigationTitle(note?.displayTitle ?? "narrative")
+      .navigationTitle(AppBuild.windowTitle(note?.displayTitle ?? "Narrative"))
       .safeAreaInset(edge: .top, spacing: 0) { errorBanner }
       .inspector(isPresented: $chatVisible) {
         MockChat(note: note, store: store)
