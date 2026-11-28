@@ -21,6 +21,46 @@ final class SourceTextView: NSTextView {
     }
   }
 
+  var theme = EditorTheme() {
+    didSet {
+      guard theme != oldValue else { return }
+      themeRefreshPending = true
+      applyPendingTheme()
+    }
+  }
+
+  private var themeRefreshPending = false
+
+  private func applyPendingTheme() {
+    guard themeRefreshPending, !hasMarkedText() else { return }
+    themeRefreshPending = false
+    blockLayout?.theme = theme
+    insertionPointColor = theme.text
+    selectedTextAttributes = [.backgroundColor: theme.selection]
+    linkTextAttributes = [.foregroundColor: theme.accent, .underlineStyle: 1]
+    // Only display attributes change: keep text, undo history and all selections intact.
+    refreshTheme()
+  }
+
+  private func refreshTheme() {
+    guard let storage = textStorage else { return }
+    let selections = selectedRanges
+    let runs = storage.copy() as! NSAttributedString
+    externalUpdate = true
+    storage.beginEditing()
+    runs.enumerateAttributes(in: NSRange(location: 0, length: runs.length)) { attrs, range, _ in
+      let style = self.style(attrs)
+      let span = self.run(runs.attributedSubstring(from: range).string, attrs)
+      storage.addAttributes(self.attributes(style, span), range: range)
+    }
+    storage.endEditing()
+    selectedRanges = selections
+    externalUpdate = false
+    syncTypingStyle()
+    needsDisplay = true
+    scheduleControlsUpdate()
+  }
+
   override func setFrameSize(_ newSize: NSSize) {
     let widthChanged = newSize.width != frame.width
     super.setFrameSize(newSize)
@@ -72,8 +112,8 @@ final class SourceTextView: NSTextView {
       style.code && style.codeHeader
       ? headerFont
       : style.code || run.decorations.contains(.code)
-        ? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
-        : NSFont.systemFont(ofSize: size, weight: style.heading ? .semibold : .regular)
+        ? theme.codeFont(size: size)
+        : style.quote ? theme.quoteFont(size: size) : theme.font(size: size, heading: style.heading)
     if run.decorations.contains(.bold) {
       font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
     }
@@ -88,8 +128,7 @@ final class SourceTextView: NSTextView {
     para.maximumLineHeight = lineHeight
     var result: [NSAttributedString.Key: Any] = [
       .font: font, .paragraphStyle: para, .baselineOffset: (lineHeight - glyphHeight) / 2,
-      .foregroundColor: style.quote || (style.code && style.codeHeader)
-        ? NSColor.secondaryLabelColor : NSColor.labelColor,
+      .foregroundColor: theme.foreground(for: style),
       .heading: style.heading, .depth: style.depth, .codeBlock: style.code,
       .quote: style.quote,
       .decorations: run.decorations.map(\.rawValue).sorted(),
@@ -107,7 +146,7 @@ final class SourceTextView: NSTextView {
   }
 
   private var headerFont: NSFont {
-    .monospacedSystemFont(ofSize: max(9, CGFloat(metrics.fontSize) - 2), weight: .medium)
+    theme.codeFont(size: max(9, CGFloat(metrics.fontSize) - 2), header: true)
   }
 
   private func run(_ text: String, _ attrs: [NSAttributedString.Key: Any]) -> NoteDocument.Run {
@@ -227,6 +266,7 @@ final class SourceTextView: NSTextView {
         addSubview(button)
         blockControls[key] = button
       }
+      button.contentTintColor = block.style.code ? theme.codeHeader : theme.quoteBar
       button.onCopy = { [weak button] in
         NSPasteboard.general.clearContents()
         if NSPasteboard.general.setString(copy(), forType: .string) { button?.showCopied() }
@@ -417,6 +457,7 @@ final class SourceTextView: NSTextView {
       return
     }
     super.insertText(insertString, replacementRange: replacementRange)
+    applyPendingTheme()
   }
 
   override func setSelectedRanges(
@@ -492,6 +533,7 @@ final class SourceTextView: NSTextView {
 
   override func unmarkText() {
     super.unmarkText()
+    applyPendingTheme()
     coordinator?.sourceChanged(self)
   }
 
@@ -1170,13 +1212,17 @@ final class SourceTextView: NSTextView {
 
   override func drawBackground(in rect: NSRect) {
     super.drawBackground(in: rect)
-    NSColor.quaternaryLabelColor.withAlphaComponent(0.09).setFill()
+    theme.codeBackground.setFill()
     let blocks = visibleBlocks(rect)
     for block in blocks where block.style.code {
       NSBezierPath(roundedRect: block.rect, xRadius: 6, yRadius: 6).fill()
     }
+    theme.quoteBackground.setFill()
+    for block in blocks where block.style.quote && !block.style.code {
+      NSBezierPath(roundedRect: block.rect, xRadius: 6, yRadius: 6).fill()
+    }
     // The bar sits in the gutter, clear of the text and its selection.
-    NSColor.tertiaryLabelColor.setFill()
+    theme.quoteBar.setFill()
     for block in blocks where block.style.quote && !block.style.code {
       let bar = NSRect(
         x: block.rect.minX + 1, y: block.rect.minY, width: 3, height: block.rect.height)
@@ -1187,7 +1233,7 @@ final class SourceTextView: NSTextView {
   override func draw(_ dirtyRect: NSRect) {
     super.draw(dirtyRect)
     guard let window, window.firstResponder === self else { return }
-    NSColor.selectedTextBackgroundColor.setFill()
+    theme.text.setFill()
     for cursor in insertionCarets.dropFirst() {
       let screen = firstRect(forCharacterRange: cursor.rangeValue, actualRange: nil)
       var rect = convert(window.convertFromScreen(screen), from: nil)
@@ -1201,6 +1247,11 @@ final class SourceTextView: NSTextView {
 final class BlockCopyButton: NSView {
   static let reservedWidth: CGFloat = 44
   private static let buttonSize = NSSize(width: 32, height: 28)
+
+  var contentTintColor: NSColor? {
+    get { copyButton.contentTintColor }
+    set { copyButton.contentTintColor = newValue }
+  }
 
   var onCopy: () -> Void = {}
 
@@ -1248,7 +1299,7 @@ final class BlockCopyButton: NSView {
 
   private func setCopyImage(copied: Bool) {
     copyButton.image = NSImage(
-      systemSymbolName: copied ? "checkmark" : "doc.on.doc",
+      systemSymbolName: copied ? "checkmark" : "doc",
       accessibilityDescription: copied ? "コピー済み" : "コピー")
     copyButton.toolTip = "コピー"
   }

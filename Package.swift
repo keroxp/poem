@@ -5,5 +5,8 @@ let package = Package(
   name: "Narrative",
   platforms: [.macOS(.v26)],
   products: [.executable(name: "Narrative", targets: ["Narrative"])],
-  targets: [.executableTarget(name: "Narrative")]
+  targets: [
+    .executableTarget(name: "Narrative"),
+    .testTarget(name: "NarrativeTests", dependencies: ["Narrative"]),
+  ]
 )

@@ -171,6 +171,7 @@ final class BlockSpacing: NSObject, NSTextStorageDelegate {
 /// and the code language placeholder. Only the paragraphs being drawn are visited.
 final class BlockLayoutManager: NSLayoutManager {
   nonisolated(unsafe) var metrics = EditorMetrics()
+  nonisolated(unsafe) var theme = EditorTheme()
   nonisolated(unsafe) var finalStyle = NoteDocument.Style()
 
   override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
@@ -257,9 +258,8 @@ final class BlockLayoutManager: NSLayoutManager {
 
   private func drawMarkers(_ glyphs: NSRange, at origin: NSPoint) {
     guard let styles else { return }
-    let markerFont = NSFont.systemFont(ofSize: CGFloat(metrics.fontSize) - 1)
-    let headerFont = NSFont.monospacedSystemFont(
-      ofSize: max(9, CGFloat(metrics.fontSize) - 2), weight: .medium)
+    let markerFont = theme.font(size: CGFloat(metrics.fontSize) - 1)
+    let headerFont = theme.codeFont(size: max(9, CGFloat(metrics.fontSize) - 2), header: true)
     let lineHeight = CGFloat(metrics.lineHeight)
     for paragraph in paragraphs(glyphs, styles) {
       let style = styles.style(atParagraphStarting: paragraph.location)
@@ -272,7 +272,7 @@ final class BlockLayoutManager: NSLayoutManager {
         let y = origin.y + top + (lineHeight - headerFont.ascender + headerFont.descender) / 2
         ("言語" as NSString).draw(
           at: NSPoint(x: origin.x + CGFloat(style.depth) * BlockMetrics.indent, y: y),
-          withAttributes: [.font: headerFont, .foregroundColor: NSColor.placeholderTextColor])
+          withAttributes: [.font: headerFont, .foregroundColor: theme.codeHeader])
         continue
       }
       guard style.depth > 0, !style.heading, !style.isBlock else { continue }
@@ -283,7 +283,7 @@ final class BlockLayoutManager: NSLayoutManager {
       let marker = style.number.map { "\($0)." } ?? "•"
       (marker as NSString).draw(
         at: NSPoint(x: origin.x + CGFloat(style.depth) * BlockMetrics.indent - 18, y: y),
-        withAttributes: [.font: markerFont, .foregroundColor: NSColor.secondaryLabelColor])
+        withAttributes: [.font: markerFont, .foregroundColor: theme.secondary])
     }
   }
 }

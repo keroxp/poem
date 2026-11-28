@@ -130,6 +130,7 @@ struct NarrativeEditor: NSViewRepresentable {
   @Binding var document: NoteDocument
   var command: EditorCommand?
   var metrics = EditorMetrics()
+  var theme = EditorTheme()
   var open: (URL) -> Void
 
   func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -169,8 +170,10 @@ struct NarrativeEditor: NSViewRepresentable {
     let coordinator = context.coordinator
     editor.coordinator = coordinator
     editor.delegate = coordinator
+    editor.theme = theme
     editor.metrics = metrics
     editor.load(document)
+    applyTheme(to: scroll, content: content)
     content.titleField.stringValue = title
     content.titleField.delegate = coordinator
     if title.isEmpty {
@@ -188,6 +191,11 @@ struct NarrativeEditor: NSViewRepresentable {
     coordinator.parent = self
     guard let content = scroll.documentView as? EditorDocumentView else { return }
     let editor = content.textView
+    if editor.theme != theme {
+      editor.theme = theme
+      content.relayout()
+    }
+    applyTheme(to: scroll, content: content)
     if editor.metrics != metrics {
       editor.metrics = metrics
       content.relayout()
@@ -203,6 +211,25 @@ struct NarrativeEditor: NSViewRepresentable {
         editor.perform(pending.action)
       }
     }
+  }
+
+  private func applyTheme(to scroll: NSScrollView, content: EditorDocumentView) {
+    scroll.drawsBackground = true
+    scroll.backgroundColor = theme.background
+    scroll.appearance = theme.colorScheme.map {
+      NSAppearance(named: $0 == .dark ? .darkAqua : .aqua)!
+    }
+    content.titleField.textColor = theme.headingText
+    content.titleField.font = theme.font(size: 30, heading: true)
+    if let fieldEditor = content.titleField.currentEditor() as? NSTextView,
+      !fieldEditor.hasMarkedText()
+    {
+      fieldEditor.textColor = theme.headingText
+      fieldEditor.insertionPointColor = theme.headingText
+      fieldEditor.font = theme.font(size: 30, heading: true)
+      fieldEditor.selectedTextAttributes = [.backgroundColor: theme.selection]
+    }
+    content.relayout()
   }
 
   @MainActor

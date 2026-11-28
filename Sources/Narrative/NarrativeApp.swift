@@ -28,6 +28,8 @@ struct Workspace: View {
   let store: NoteStore
   @Binding var selection: UUID?
   @State private var query = ""
+  private var themeSettings = EditorThemeSettings()
+  @Environment(\.colorScheme) private var colorScheme
   @AppStorage(EditorMetrics.fontSizeKey) private var fontSize = EditorMetrics.defaultFontSize
   @AppStorage(EditorMetrics.lineHeightKey) private var lineHeight = EditorMetrics.defaultLineHeight
   @AppStorage(EditorMetrics.wrapWidthKey) private var wrapWidth = EditorMetrics.defaultWrapWidth
@@ -113,7 +115,7 @@ struct Workspace: View {
         } label: {
           Label(
             copied ? "コピー済み" : "コピー",
-            systemImage: copied ? "checkmark" : "doc.on.doc")
+            systemImage: copied ? "checkmark" : "doc")
         }
         .help("MarkdownまたはScrapbox形式でコピー")
         .disabled(note == nil)
@@ -207,6 +209,7 @@ struct Workspace: View {
       metrics: EditorMetrics(
         fontSize: fontSize, lineHeight: lineHeight, wrapWidth: wrapWidth,
         headingFontSize: headingFontSize, headingLineHeight: headingLineHeight),
+      theme: themeSettings.theme,
       open: openLink
     )
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -219,7 +222,10 @@ struct Workspace: View {
       .foregroundStyle(.secondary)
       .padding(.horizontal, 16)
       .padding(.vertical, 9)
+      .background(Color(nsColor: themeSettings.theme.background))
+      .foregroundStyle(Color(nsColor: themeSettings.theme.secondary))
     }
+    .environment(\.colorScheme, themeSettings.theme.colorScheme ?? colorScheme)
   }
 
   @State private var command: EditorCommand?
