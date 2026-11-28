@@ -136,14 +136,15 @@ struct NarrativeEditor: NSViewRepresentable {
 
   func makeNSView(context: Context) -> NSScrollView {
     let storage = NSTextStorage()
-    let layout = NSLayoutManager()
+    let layout = BlockLayoutManager()
     let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
-    container.widthTracksTextView = true
+    container.widthTracksTextView = false
     container.lineFragmentPadding = 0
     storage.addLayoutManager(layout)
     layout.addTextContainer(container)
 
     let editor = SourceTextView(frame: .zero, textContainer: container)
+    storage.delegate = editor.blockSpacing
     let scroll = NSScrollView()
     scroll.drawsBackground = false
     scroll.hasVerticalScroller = true
@@ -234,7 +235,7 @@ struct NarrativeEditor: NSViewRepresentable {
       let updated = editor.readDocument()
       editor.lastDocument = updated
       if parent.document != updated { parent.document = updated }
-      editor.refreshBlockSpacing()
+      editor.scheduleControlsUpdate()
       editor.needsDisplay = true
     }
 

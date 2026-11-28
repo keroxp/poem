@@ -1,45 +1,49 @@
 import AppKit
 
-// These attributes describe the author's formatting independently of AppKit's display font.
-extension NSAttributedString.Key {
-  fileprivate static let heading = Self("Narrative.heading")
-  fileprivate static let depth = Self("Narrative.depth")
-  fileprivate static let number = Self("Narrative.number")
-  fileprivate static let codeBlock = Self("Narrative.codeBlock")
-  fileprivate static let codeBlockID = Self("Narrative.codeBlockID")
-  fileprivate static let quote = Self("Narrative.quote")
-  fileprivate static let codeHeader = Self("Narrative.codeHeader")
-  fileprivate static let decorations = Self("Narrative.decorations")
-}
-
 final class SourceTextView: NSTextView {
-  // Code and quote blocks extend left into the gutter where a list bullet would sit.
-  static let blockInset: CGFloat = 12
-  // Space outside code and quote blocks, and between their edge and the text.
-  static let blockMargin: CGFloat = 8
-  static let blockPadding: CGFloat = 8
+  static let blockInset = BlockMetrics.inset
+  static let blockMargin = BlockMetrics.margin
+  static let blockPadding = BlockMetrics.padding
   // The scroll view spans the whole pane; the text wraps within a centered column.
   static let columnMargin: CGFloat = 32
+
+  /// Fixes paragraph spacing at block edges as the text changes (the storage's delegate).
+  let blockSpacing = BlockSpacing()
+
+  private var blockLayout: BlockLayoutManager? { layoutManager as? BlockLayoutManager }
 
   var metrics = EditorMetrics() {
     didSet {
       guard metrics != oldValue else { return }
+      blockLayout?.metrics = metrics
       load(readDocument())
       updateInset()
     }
   }
 
   override func setFrameSize(_ newSize: NSSize) {
+    let widthChanged = newSize.width != frame.width
     super.setFrameSize(newSize)
     updateInset()
-    scheduleControlsUpdate()
+    // Move the copy buttons in the same frame as the text, not one run loop later.
+    if widthChanged { updateBlockControls() } else { scheduleControlsUpdate() }
   }
 
+  /// Sizes the text container to the wrap width and centers it with the inset.
+  /// The wrap width stays put while the view resizes (sidebar animations), so only the
+  /// inset moves and the text is not re-wrapped on every frame.
   private func updateInset() {
+    guard let textContainer else { return }
     let width = frame.width
-    let column = min(
-      CGFloat(metrics.wrapWidth) + Self.blockInset * 2, max(0, width - Self.columnMargin * 2))
-    let inset = ((width - column) / 2 + Self.blockInset).rounded()
+    let wrap = max(
+      0,
+      min(CGFloat(metrics.wrapWidth), width - Self.columnMargin * 2 - Self.blockInset * 2)
+    ).rounded(.down)
+    textContainer.widthTracksTextView = false
+    if textContainer.size.width != wrap {
+      textContainer.size = NSSize(width: wrap, height: CGFloat.greatestFiniteMagnitude)
+    }
+    let inset = ((width - wrap) / 2).rounded(.down)
     if textContainerInset.width != inset {
       textContainerInset = NSSize(width: inset, height: textContainerInset.height)
     }
@@ -99,12 +103,7 @@ final class SourceTextView: NSTextView {
   }
 
   private func style(_ attrs: [NSAttributedString.Key: Any]) -> NoteDocument.Style {
-    .init(
-      heading: attrs[.heading] as? Bool ?? false, depth: attrs[.depth] as? Int ?? 0,
-      number: attrs[.number] as? Int, code: attrs[.codeBlock] as? Bool ?? false,
-      codeBlockID: (attrs[.codeBlockID] as? String).flatMap(UUID.init(uuidString:)),
-      quote: attrs[.quote] as? Bool ?? false,
-      codeHeader: attrs[.codeHeader] as? Bool ?? false)
+    NoteDocument.Style(attributes: attrs)
   }
 
   private var headerFont: NSFont {
@@ -136,42 +135,16 @@ final class SourceTextView: NSTextView {
       }
     }
     finalStyle = rows.last?.style ?? .init()
+    blockSpacing.finalStyle = finalStyle
+    blockLayout?.finalStyle = finalStyle
+    cachedLines = nil
     textStorage?.setAttributedString(result)
     lastDocument = document
     let start = min(selected.location, result.length)
     setSelectedRange(NSRange(location: start, length: min(selected.length, result.length - start)))
-    refreshBlockSpacing()
     syncTypingStyle()
-    needsDisplay = true
-  }
-
-  private static func sameBlock(_ a: NoteDocument.Style, _ b: NoteDocument.Style) -> Bool {
-    NoteDocument.sameCodeBlock(a, b)
-      || (a.quote && b.quote && a.depth == b.depth && !a.code && !b.code)
-  }
-
-  /// Gives the first and last lines of each code or quote block room for its margin and padding.
-  func refreshBlockSpacing() {
-    guard let storage = textStorage, storage.length > 0 else { return }
-    let source = storage.string as NSString
-    let positions = lines
-    let styles = positions.map { paragraphStyle(at: $0.location) }
-    storage.beginEditing()
-    for i in positions.indices where positions[i].location < storage.length {
-      let (before, after) = Self.blockSpacing(at: i, in: styles)
-      let range = source.paragraphRange(for: NSRange(location: positions[i].location, length: 0))
-      storage.enumerateAttribute(.paragraphStyle, in: range) { value, part, _ in
-        guard let para = value as? NSParagraphStyle,
-          para.paragraphSpacingBefore != before || para.paragraphSpacing != after
-        else { return }
-        let updated = para.mutableCopy() as! NSMutableParagraphStyle
-        updated.paragraphSpacingBefore = before
-        updated.paragraphSpacing = after
-        storage.addAttribute(.paragraphStyle, value: updated, range: part)
-      }
-    }
-    storage.endEditing()
     scheduleControlsUpdate()
+    needsDisplay = true
   }
 
   // MARK: Code block controls
@@ -189,10 +162,62 @@ final class SourceTextView: NSTextView {
     }
   }
 
-  private func updateBlockControls() {
+  /// Code and quote blocks as ranges of line indices, found from the cached line ranges.
+  private func blockLines() -> [(style: NoteDocument.Style, lines: ClosedRange<Int>)] {
     let positions = lines
+    var result: [(style: NoteDocument.Style, lines: ClosedRange<Int>)] = []
+    var i = 0
+    while i < positions.count {
+      let style = paragraphStyle(at: positions[i].location)
+      guard style.isBlock else {
+        i += 1
+        continue
+      }
+      var end = i
+      while end + 1 < positions.count,
+        NoteDocument.Style.sameBlock(style, paragraphStyle(at: positions[end + 1].location))
+      {
+        end += 1
+      }
+      result.append((style, i...end))
+      i = end + 1
+    }
+    return result
+  }
+
+  private func updateBlockControls() {
+    guard let layoutManager, let textContainer else { return }
+    let positions = lines
+    let length = (string as NSString).length
     var seen = Set<String>()
-    func place(_ key: String, _ rect: NSRect, copy: @escaping () -> String) {
+    var quotes = 0
+    for block in blockLines() {
+      let first = positions[block.lines.lowerBound]
+      let line =
+        first.location < length
+        ? layoutManager.lineFragmentRect(
+          forGlyphAt: layoutManager.glyphIndexForCharacter(at: first.location), effectiveRange: nil)
+        : layoutManager.extraLineFragmentRect
+      let key: String
+      let copy: () -> String
+      if block.style.code {
+        guard let id = block.style.codeBlockID else { continue }
+        key = "code:\(id)"
+        copy = { [weak self] in
+          (self?.readDocument().paragraphs ?? [])
+            .filter { $0.style.code && $0.style.codeBlockID == id && !$0.style.codeHeader }
+            .map(\.text).joined(separator: "\n")
+        }
+      } else {
+        key = "quote:\(quotes)"
+        quotes += 1
+        let range = block.lines
+        copy = { [weak self] in
+          let rows = self?.readDocument().paragraphs ?? []
+          return rows.indices.filter { range.contains($0) }.map { rows[$0].text }
+            .joined(separator: "\n")
+        }
+      }
       seen.insert(key)
       let button: BlockCopyButton
       if let existing = blockControls[key] {
@@ -202,47 +227,20 @@ final class SourceTextView: NSTextView {
         addSubview(button)
         blockControls[key] = button
       }
-      button.onCopy = { [weak self, weak button] in
-        guard self != nil else { return }
+      button.onCopy = { [weak button] in
         NSPasteboard.general.clearContents()
         if NSPasteboard.general.setString(copy(), forType: .string) { button?.showCopied() }
       }
       let size = button.fittingSize
-      let lineHeight = CGFloat(metrics.lineHeight)
+      let origin = textContainerOrigin
+      // The first line box starts with the block's margin, then its padding.
+      let top = origin.y + line.minY + Self.blockMargin + Self.blockPadding
+      let right = origin.x + textContainer.size.width + Self.blockInset
       button.frame =
         NSRect(
-          x: rect.maxX - size.width - 6,
-          y: rect.minY + Self.blockPadding + (lineHeight - size.height) / 2,
+          x: right - size.width - 6, y: top + (CGFloat(metrics.lineHeight) - size.height) / 2,
           width: size.width, height: size.height
         ).integral
-    }
-    for block in codeBlocks() {
-      guard let id = paragraphStyle(at: positions[block.first].location).codeBlockID else {
-        continue
-      }
-      place("code:\(id)", block.rect) { [weak self] in
-        (self?.readDocument().paragraphs ?? [])
-          .filter { $0.style.code && $0.style.codeBlockID == id && !$0.style.codeHeader }
-          .map(\.text).joined(separator: "\n")
-      }
-    }
-    for (number, block) in quoteBlocks().enumerated() {
-      let first = block.first
-      place("quote:\(number)", block.rect) { [weak self] in
-        guard let self else { return "" }
-        let rows = readDocument().paragraphs
-        guard first < rows.count else { return "" }
-        let depth = rows[first].style.depth
-        var body: [String] = []
-        var i = first
-        while i < rows.count, rows[i].style.quote, !rows[i].style.code,
-          rows[i].style.depth == depth
-        {
-          body.append(rows[i].text)
-          i += 1
-        }
-        return body.joined(separator: "\n")
-      }
     }
     for (key, button) in Array(blockControls) where !seen.contains(key) {
       button.removeFromSuperview()
@@ -250,7 +248,19 @@ final class SourceTextView: NSTextView {
     }
   }
 
+  private var cachedLines: [NSRange]?
+  private var cachedLinesVersion = -1
+
+  /// Line ranges without their line breaks, rebuilt only after the characters change.
   private var lines: [NSRange] {
+    if let cachedLines, cachedLinesVersion == blockSpacing.version { return cachedLines }
+    let ranges = computeLines()
+    cachedLines = ranges
+    cachedLinesVersion = blockSpacing.version
+    return ranges
+  }
+
+  private func computeLines() -> [NSRange] {
     let source = string as NSString
     var ranges = [NSRange]()
     var start = 0
@@ -295,18 +305,6 @@ final class SourceTextView: NSTextView {
     return document
   }
 
-  /// Spacing above and below line `i`: the margin and padding of the block it opens or closes.
-  private static func blockSpacing(at i: Int, in styles: [NoteDocument.Style]) -> (
-    before: CGFloat, after: CGFloat
-  ) {
-    let style = styles[i]
-    guard style.code || style.quote else { return (0, 0) }
-    let outer = blockMargin + blockPadding
-    let opens = i == 0 || !sameBlock(styles[i - 1], style)
-    let closes = i + 1 == styles.count || !sameBlock(style, styles[i + 1])
-    return (opens ? outer : 0, closes ? outer : 0)
-  }
-
   func syncTypingStyle() {
     guard !hasMarkedText(), let storage = textStorage else { return }
     let offset = min(selectedRange().location, storage.length)
@@ -317,14 +315,12 @@ final class SourceTextView: NSTextView {
       span = run("", storage.attributes(at: offset - 1, effectiveRange: nil))
     }
     var typing = attributes(current, span)
-    // IME marked text takes these attributes; keep the block's spacing so the line keeps its height.
-    let positions = lines
-    if let index = positions.lastIndex(where: { $0.location <= line.location }),
-      let para = (typing[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy()
-        as? NSMutableParagraphStyle
+    // Text typed here, IME marked text included, starts with the block's spacing.
+    if let para = (typing[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy()
+      as? NSMutableParagraphStyle
     {
-      let spacing = Self.blockSpacing(
-        at: index, in: positions.map { paragraphStyle(at: $0.location) })
+      let styles = ParagraphStyles(storage: storage, finalStyle: finalStyle)
+      let spacing = styles.spacing(of: styles.paragraph(at: line.location))
       para.paragraphSpacingBefore = spacing.before
       para.paragraphSpacing = spacing.after
       typing[.paragraphStyle] = para
@@ -1163,155 +1159,40 @@ final class SourceTextView: NSTextView {
     return before + inside + after
   }
 
-  func codeBlockRects() -> [NSRect] { codeBlocks().map(\.rect) }
-
-  private func codeBlocks() -> [(rect: NSRect, first: Int)] {
-    blockRects(matching: \.code, same: { NoteDocument.sameCodeBlock($0, $1) })
-  }
-
-  private func quoteRects() -> [NSRect] { quoteBlocks().map(\.rect) }
-
-  private func quoteBlocks() -> [(rect: NSRect, first: Int)] {
-    blockRects(
-      matching: { $0.quote && !$0.code },
-      same: { $0.quote && $1.quote && !$1.code && $0.depth == $1.depth })
-  }
-
-  private func blockRects(
-    matching isBlock: (NoteDocument.Style) -> Bool,
-    same: (NoteDocument.Style, NoteDocument.Style) -> Bool
-  ) -> [(rect: NSRect, first: Int)] {
-    guard let layoutManager, let textContainer else { return [] }
-    let positions = lines
+  /// Code backgrounds and quote bars reach into the gutter left of the text container,
+  /// where the layout manager's drawing is clipped, so the view draws them.
+  private func visibleBlocks(_ rect: NSRect) -> [(style: NoteDocument.Style, rect: NSRect)] {
     let origin = textContainerOrigin
-    let length = (string as NSString).length
-    var rects: [(rect: NSRect, first: Int)] = []
-    var i = 0
-    while i < positions.count {
-      let style = paragraphStyle(at: positions[i].location)
-      guard isBlock(style) else {
-        i += 1
-        continue
-      }
-      let first = i
-      i += 1
-      while i < positions.count
-        && same(style, paragraphStyle(at: positions[i].location))
-      {
-        i += 1
-      }
-      let start = positions[first].location
-      let end = i < positions.count ? positions[i].location : length
-      var fragment = NSRect.null
-      if end > start {
-        let glyphs = layoutManager.glyphRange(
-          forCharacterRange: NSRange(location: start, length: end - start),
-          actualCharacterRange: nil)
-        layoutManager.enumerateLineFragments(forGlyphRange: glyphs) { rect, _, _, _, _ in
-          fragment = fragment.union(rect)
-        }
-      }
-      let endsOnExtraLine = i == positions.count && positions[i - 1].location == length
-      if endsOnExtraLine {
-        layoutManager.ensureLayout(for: textContainer)
-        let extra = layoutManager.extraLineFragmentRect
-        let fallback = NSRect(
-          x: 0, y: fragment.isNull ? 0 : fragment.maxY, width: 0,
-          height: CGFloat(metrics.lineHeight))
-        fragment = fragment.union(extra.height > 0 ? extra : fallback)
-      }
-      if !fragment.isNull {
-        // The fragments include the block's margin; draw only the padded area.
-        let top = fragment.minY + Self.blockMargin
-        let bottom = fragment.maxY - (endsOnExtraLine ? -Self.blockPadding : Self.blockMargin)
-        let left = origin.x + CGFloat(style.depth * 19) - Self.blockInset
-        let rect = NSRect(
-          x: left, y: origin.y + top,
-          width: max(0, bounds.width - origin.x - left), height: max(0, bottom - top))
-        rects.append((rect, first))
-      }
+    return (blockLayout?.blocks(in: rect.offsetBy(dx: -origin.x, dy: -origin.y)) ?? []).map {
+      ($0.style, $0.rect.offsetBy(dx: origin.x, dy: origin.y))
     }
-    return rects
+  }
+
+  override func drawBackground(in rect: NSRect) {
+    super.drawBackground(in: rect)
+    NSColor.quaternaryLabelColor.withAlphaComponent(0.09).setFill()
+    let blocks = visibleBlocks(rect)
+    for block in blocks where block.style.code {
+      NSBezierPath(roundedRect: block.rect, xRadius: 6, yRadius: 6).fill()
+    }
+    // The bar sits in the gutter, clear of the text and its selection.
+    NSColor.tertiaryLabelColor.setFill()
+    for block in blocks where block.style.quote && !block.style.code {
+      let bar = NSRect(
+        x: block.rect.minX + 1, y: block.rect.minY, width: 3, height: block.rect.height)
+      NSBezierPath(roundedRect: bar, xRadius: 1.5, yRadius: 1.5).fill()
+    }
   }
 
   override func draw(_ dirtyRect: NSRect) {
-    NSColor.quaternaryLabelColor.withAlphaComponent(0.09).setFill()
-    for rect in codeBlockRects() where rect.intersects(dirtyRect) {
-      NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6).fill()
-    }
     super.draw(dirtyRect)
-    drawPlaceholders()
-    NSColor.tertiaryLabelColor.setFill()
-    for rect in quoteRects() {
-      let bar = NSRect(
-        x: rect.minX + 1, y: rect.minY, width: 3, height: rect.height)
-      if bar.intersects(dirtyRect) {
-        NSBezierPath(roundedRect: bar, xRadius: 1.5, yRadius: 1.5).fill()
-      }
-    }
-    guard let layoutManager else { return }
-    if let window, window.firstResponder === self {
-      NSColor.selectedTextBackgroundColor.setFill()
-      for cursor in insertionCarets.dropFirst() {
-        let screen = firstRect(forCharacterRange: cursor.rangeValue, actualRange: nil)
-        var rect = convert(window.convertFromScreen(screen), from: nil)
-        rect.size.width = 1
-        if rect.intersects(dirtyRect) { rect.fill() }
-      }
-    }
-    for line in lines {
-      let style = paragraphStyle(at: line.location)
-      guard style.depth > 0 && !style.heading && !style.code && !style.quote else { continue }
-      let rect: NSRect
-      if line.location == (string as NSString).length {
-        rect = layoutManager.extraLineFragmentRect
-      } else {
-        let glyph = layoutManager.glyphIndexForCharacter(at: line.location)
-        rect = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
-      }
-      let font = NSFont.systemFont(ofSize: CGFloat(metrics.fontSize) - 1)
-      let lineHeight = max(CGFloat(metrics.lineHeight), ceil(font.ascender - font.descender))
-      let x = textContainerOrigin.x + CGFloat(style.depth * 19) - 18
-      let y =
-        textContainerOrigin.y + rect.minY
-        + (min(rect.height, lineHeight) - font.ascender + font.descender) / 2
-      let marker = style.number.map { "\($0)." } ?? "•"
-      (marker as NSString).draw(
-        at: NSPoint(x: x, y: y),
-        withAttributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])
-    }
-  }
-
-  private func drawPlaceholders() {
-    guard let layoutManager else { return }
-    let length = (string as NSString).length
-    let positions = lines
-    for (i, line) in positions.enumerated() where line.length == 0 {
-      let style = paragraphStyle(at: line.location)
-      let label: String
-      let font: NSFont
-      if style.code && style.codeHeader {
-        (label, font) = ("言語", headerFont)
-      } else {
-        continue
-      }
-      let rect =
-        line.location == length
-        ? layoutManager.extraLineFragmentRect
-        : layoutManager.lineFragmentRect(
-          forGlyphAt: layoutManager.glyphIndexForCharacter(at: line.location),
-          effectiveRange: nil)
-      // The first line of a block starts below the block's spacing.
-      let opens =
-        i == 0 || !Self.sameBlock(paragraphStyle(at: positions[i - 1].location), style)
-      let top =
-        line.location == length || !opens
-        ? rect.minY : rect.minY + Self.blockMargin + Self.blockPadding
-      let lineHeight = CGFloat(metrics.lineHeight)
-      let y = textContainerOrigin.y + top + (lineHeight - font.ascender + font.descender) / 2
-      (label as NSString).draw(
-        at: NSPoint(x: textContainerOrigin.x + CGFloat(style.depth * 19), y: y),
-        withAttributes: [.font: font, .foregroundColor: NSColor.placeholderTextColor])
+    guard let window, window.firstResponder === self else { return }
+    NSColor.selectedTextBackgroundColor.setFill()
+    for cursor in insertionCarets.dropFirst() {
+      let screen = firstRect(forCharacterRange: cursor.rangeValue, actualRange: nil)
+      var rect = convert(window.convertFromScreen(screen), from: nil)
+      rect.size.width = 1
+      if rect.intersects(dirtyRect) { rect.fill() }
     }
   }
 }
