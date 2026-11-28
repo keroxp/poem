@@ -30,11 +30,10 @@ struct MockChat: View {
         Spacer()
         Text("モック").font(.caption.weight(.medium))
           .padding(.horizontal, 7).padding(.vertical, 3)
-          .background(WorkspacePalette.control, in: Capsule())
+          .glassEffect(.regular, in: .capsule)
           .foregroundStyle(.secondary)
       }
       .padding(14)
-      Divider()
       ScrollViewReader { proxy in
         ScrollView {
           VStack(alignment: .leading, spacing: 14) {
@@ -57,9 +56,9 @@ struct MockChat: View {
               }
               .padding(.horizontal, message.fromUser ? 12 : 2)
               .padding(.vertical, message.fromUser ? 9 : 2)
-              .background(
-                message.fromUser ? Color.blue.opacity(0.16) : .clear,
-                in: RoundedRectangle(cornerRadius: 13)
+              .glassEffect(
+                message.fromUser ? .regular.tint(.blue.opacity(0.3)) : .identity,
+                in: .rect(cornerRadius: 13)
               )
               .frame(maxWidth: .infinity, alignment: message.fromUser ? .trailing : .leading)
             }
@@ -86,21 +85,18 @@ struct MockChat: View {
           Button(action: sendInput) {
             Image(systemName: "arrow.up")
               .font(.system(size: 13, weight: .semibold))
-              .foregroundStyle(.white)
-              .frame(width: 28, height: 28)
-              .background(.blue, in: Circle())
+              .frame(width: 20, height: 20)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(.glassProminent)
+          .buttonBorderShape(.circle)
           .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
           .accessibilityLabel("送信")
         }
       }
       .padding(11)
-      .background(WorkspacePalette.control, in: RoundedRectangle(cornerRadius: 13))
-      .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(.primary.opacity(0.08)))
+      .glassEffect(.regular, in: .rect(cornerRadius: 18))
       .padding(12)
     }
-    .background(WorkspacePalette.canvas)
   }
 
   private func correctionCard(_ proposal: Correction) -> some View {
@@ -135,7 +131,7 @@ struct MockChat: View {
       }
     }
     .padding(10)
-    .background(WorkspacePalette.control, in: RoundedRectangle(cornerRadius: 11))
+    .glassEffect(.regular, in: .rect(cornerRadius: 12))
   }
 
   private func sendInput() {
