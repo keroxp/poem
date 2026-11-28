@@ -1,0 +1,92 @@
+import Foundation
+
+extension NoteDocument {
+  var markdown: String {
+    var lines = [String]()
+    var index = 0
+    while index < paragraphs.count {
+      let paragraph = paragraphs[index]
+      if paragraph.style.code {
+        var code = [String]()
+        while index < paragraphs.count && paragraphs[index].style.code {
+          code.append(paragraphs[index].text)
+          index += 1
+        }
+        let fence = String(
+          repeating: "`", count: max(3, longestBackticks(code.joined(separator: "\n")) + 1))
+        lines += [fence] + code + [fence]
+        continue
+      }
+      var prefix = ""
+      if paragraph.style.heading > 0 {
+        prefix = String(repeating: "#", count: min(6, paragraph.style.heading)) + " "
+      }
+      if paragraph.style.depth > 0 {
+        prefix =
+          String(repeating: "  ", count: paragraph.style.depth - 1)
+          + (paragraph.style.number.map { "\($0). " } ?? "- ")
+      }
+      lines.append(prefix + paragraph.runs.map(exportRun).joined())
+      index += 1
+    }
+    return lines.joined(separator: "\n")
+  }
+
+  private func longestBackticks(_ text: String) -> Int {
+    text.split(whereSeparator: { $0 != "`" }).map(\.count).max() ?? 0
+  }
+
+  private func exportRun(_ run: Run) -> String {
+    var text = run.text
+    if run.decorations.contains(.code) {
+      let fence = String(repeating: "`", count: longestBackticks(text) + 1)
+      let pad = text.hasPrefix("`") || text.hasSuffix("`") ? " " : ""
+      text = fence + pad + text + pad + fence
+    } else {
+      text = text.reduce(into: "") { result, char in
+        if #"\*_`[]#>~+-!.|<"#.contains(char) { result.append("\\") }
+        result.append(char)
+      }
+    }
+    if run.decorations.contains(.italic) { text = "*" + text + "*" }
+    if run.decorations.contains(.bold) { text = "**" + text + "**" }
+    if run.decorations.contains(.strike) { text = "~~" + text + "~~" }
+    if let link = run.link {
+      text = "[" + text + "](<" + link.replacingOccurrences(of: ">", with: "%3E") + ">)"
+    }
+    return text
+  }
+
+  var scrapbox: String {
+    var inCode = false
+    return paragraphs.map { p in
+      if p.style.code {
+        defer { inCode = true }
+        return (inCode ? "" : "code:\n") + " " + p.text
+      }
+      inCode = false
+      var line = p.runs.map { run in
+        var value = run.text
+        if let link = run.link {
+          if let parts = URLComponents(string: link), parts.scheme == "narrative",
+            let title = parts.queryItems?.first(where: { $0.name == "title" })?.value
+          {
+            value = "[" + title + "]"
+          } else {
+            value = "[" + value + " " + link + "]"
+          }
+        }
+        if run.decorations.contains(.code) { value = "`" + value + "`" }
+        var flags = ""
+        if run.decorations.contains(.bold) { flags += "*" }
+        if run.decorations.contains(.italic) { flags += "/" }
+        if run.decorations.contains(.strike) { flags += "-" }
+        return flags.isEmpty ? value : "[" + flags + " " + value + "]"
+      }.joined()
+      if p.style.heading > 0 {
+        line = "[" + String(repeating: "*", count: max(1, 4 - p.style.heading)) + " " + line + "]"
+      }
+      return String(repeating: " ", count: max(0, p.style.depth)) + line
+    }.joined(separator: "\n")
+  }
+}
