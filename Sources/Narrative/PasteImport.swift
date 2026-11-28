@@ -123,7 +123,6 @@ enum PasteImport {
         } else {
           depth = levels.lastIndex { $0 < indent }.map { $0 + 2 } ?? 1
         }
-        let id = UUID()
         // The fence's language name is dropped; code blocks carry no language.
         var block: [Line] = []
         i += 1
@@ -146,12 +145,12 @@ enum PasteImport {
           }
           block.append(
             Line(
-              style: .init(depth: depth, kind: .code, codeBlockID: id),
+              style: .init(depth: depth, kind: .code),
               runs: [Run(text: String(code))]))
           i += 1
         }
         if block.isEmpty {
-          block.append(Line(style: .init(depth: depth, kind: .code, codeBlockID: id)))
+          block.append(Line(style: .init(depth: depth, kind: .code)))
         }
         rows += block
         continue
@@ -358,7 +357,6 @@ enum PasteImport {
       let body = String(line.dropFirst(depth))
       i += 1
       if let parts = groups(codeStart, body) {
-        let id = UUID()
         // The `code:` name is dropped; code blocks carry no language.
         _ = parts
         var any = false
@@ -368,12 +366,12 @@ enum PasteImport {
           guard indent > depth, !next.trimmingCharacters(in: .whitespaces).isEmpty else { break }
           rows.append(
             Line(
-              style: .init(depth: depth, kind: .code, codeBlockID: id),
+              style: .init(depth: depth, kind: .code),
               runs: [Run(text: String(next.dropFirst(depth + 1)))]))
           any = true
           i += 1
         }
-        if !any { rows.append(Line(style: .init(depth: depth, kind: .code, codeBlockID: id))) }
+        if !any { rows.append(Line(style: .init(depth: depth, kind: .code))) }
         continue
       }
       if body.isEmpty {

@@ -24,7 +24,6 @@ struct EditorThemeTests {
   @Test func switchingThemesPreservesDocumentAndSelections() {
     let editor = editor()
     var document = NoteDocument()
-    let codeID = UUID()
     document.lines = [
       .init(runs: [.init(text: "見出し")]),
       .init(
@@ -33,7 +32,7 @@ struct EditorThemeTests {
           .init(text: "太字", decorations: [.bold, .italic, .strike]),
           .init(text: "リンク", link: "https://example.com"),
         ]),
-      .init(style: .init(kind: .code, codeBlockID: codeID), runs: [.init(text: "let x = 1")]),
+      .init(style: .init(kind: .code), runs: [.init(text: "let x = 1")]),
       .init(style: .init(kind: .quote), runs: [.init(text: "引用")]),
       .init(),
     ]
@@ -76,15 +75,14 @@ struct EditorThemeTests {
   @Test func blockStylesUseIndependentColorsAndFonts() throws {
     let editor = editor()
     var document = NoteDocument()
-    let codeID = UUID()
     document.lines = [
       .init(style: .init(depth: 1), runs: [.init(text: "Body")]),
       .init(runs: [.init(text: "Heading")]),
       .init(style: .init(kind: .quote), runs: [.init(text: "Quote")]),
       .init(
-        style: .init(kind: .code, codeBlockID: codeID),
+        style: .init(kind: .code),
         runs: [.init(text: "swift")]),
-      .init(style: .init(kind: .code, codeBlockID: codeID), runs: [.init(text: "Code")]),
+      .init(style: .init(kind: .code), runs: [.init(text: "Code")]),
     ]
     editor.load(title: "Title", body: document)
     editor.theme = EditorTheme(

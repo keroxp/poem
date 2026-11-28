@@ -6,7 +6,6 @@ extension NSAttributedString.Key {
   static let depth = Self("Narrative.depth")
   static let number = Self("Narrative.number")
   static let codeBlock = Self("Narrative.codeBlock")
-  static let codeBlockID = Self("Narrative.codeBlockID")
   static let quote = Self("Narrative.quote")
   static let decorations = Self("Narrative.decorations")
   /// Marks the note's title, shown as the first line of the text view.
@@ -36,8 +35,7 @@ extension NoteDocument.Style {
     let kind: NoteDocument.Kind =
       attrs[.codeBlock] as? Bool == true ? .code : attrs[.quote] as? Bool == true ? .quote : .text
     self.init(
-      depth: attrs[.depth] as? Int ?? 0, kind: kind, number: attrs[.number] as? Int,
-      codeBlockID: (attrs[.codeBlockID] as? String).flatMap(UUID.init(uuidString:)))
+      depth: attrs[.depth] as? Int ?? 0, kind: kind, number: attrs[.number] as? Int)
   }
 }
 
@@ -137,7 +135,14 @@ final class BlockSpacing: NSObject, NSTextStorageDelegate, NSLayoutManagerDelega
   ) -> CGFloat {
     let index = layoutManager.characterIndexForGlyph(at: glyphIndex)
     if index == 0 { return titleSpacingBefore }
-    guard let storage = layoutManager.textStorage, index < storage.length else { return 0 }
+    guard let storage = layoutManager.textStorage else { return 0 }
+    if index >= storage.length {
+      // The empty line after a final line break has no characters to carry its spacing;
+      // work it out from that line's style, so a block started there gets its space too.
+      let styles = ParagraphStyles(storage: storage, finalStyle: finalStyle)
+      guard styles.endsWithNewline else { return 0 }
+      return styles.spacing(of: NSRange(location: storage.length, length: 0)).before
+    }
     let source = storage.string as NSString
     guard source.paragraphRange(for: NSRange(location: index, length: 0)).location == index else {
       return 0
@@ -174,7 +179,7 @@ final class BlockSpacing: NSObject, NSTextStorageDelegate, NSLayoutManagerDelega
 
   /// Keys of body formatting that the title line never carries.
   private static let bodyKeys: [NSAttributedString.Key] = [
-    .heading, .depth, .number, .codeBlock, .codeBlockID, .quote, .decorations,
+    .heading, .depth, .number, .codeBlock, .quote, .decorations,
     .strikethroughStyle, .link, .linkMode, .baselineOffset,
   ]
 
@@ -268,18 +273,21 @@ final class BlockLayoutManager: NSLayoutManager {
     guard let styles, let container = textContainers.first else { return [] }
     var result: [(style: NoteDocument.Style, rect: NSRect)] = []
     var covered = -1
-    for paragraph in paragraphs(glyphs, styles) where paragraph.location > covered {
+    // A block starts where the previous one ended when two blocks of different kinds meet.
+    for paragraph in paragraphs(glyphs, styles) where paragraph.location >= covered {
       let style = styles.style(atParagraphStarting: paragraph.location)
       guard style.isBlock else { continue }
       let block = styles.block(around: paragraph)
       covered = NSMaxRange(block)
+      // The text's own line boxes, without the paragraph spacing TextKit adds above and
+      // below (and leaves out around the first and last paragraph of the text).
       var rect = NSRect.null
       if block.length > 0 {
         let range = glyphRange(forCharacterRange: block, actualCharacterRange: nil)
         var glyph = range.location
         while glyph < NSMaxRange(range) {
           var line = NSRange()
-          rect = rect.union(lineFragmentRect(forGlyphAt: glyph, effectiveRange: &line))
+          rect = rect.union(lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: &line))
           glyph = NSMaxRange(line)
         }
       }
@@ -288,7 +296,7 @@ final class BlockLayoutManager: NSLayoutManager {
         NSMaxRange(block) == styles.source.length && styles.endsWithNewline
         && NoteDocument.sameBlock(style, finalStyle)
       if endsOnFinalLine || block.length == 0 {
-        let extra = extraLineFragmentRect
+        let extra = extraLineFragmentUsedRect
         rect = rect.union(
           extra.height > 0
             ? extra
@@ -296,9 +304,9 @@ final class BlockLayoutManager: NSLayoutManager {
               x: 0, y: rect.isNull ? 0 : rect.maxY, width: 0, height: CGFloat(metrics.lineHeight)))
       }
       guard !rect.isNull else { continue }
-      // Line boxes include the block's margin; keep only the padded area.
-      let top = rect.minY + BlockMetrics.margin
-      let bottom = rect.maxY - (endsOnFinalLine ? -BlockMetrics.padding : BlockMetrics.margin)
+      // The block's padding surrounds its text.
+      let top = rect.minY - BlockMetrics.padding
+      let bottom = rect.maxY + BlockMetrics.padding
       let left = CGFloat(style.depth) * BlockMetrics.indent
       let right = container.size.width
       result.append(

@@ -99,6 +99,30 @@ final class SourceTextView: NSTextView {
     syncTypingStyle()
   }
 
+  /// The first and last lines of a code or quote block include the block's margin and
+  /// padding in their line box, which AppKit would draw the caret across. Draw it over the
+  /// line's text only.
+  override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
+    super.drawInsertionPoint(in: caretRect(fitting: rect), color: color, turnedOn: flag)
+  }
+
+  private func caretRect(fitting rect: NSRect) -> NSRect {
+    guard let layoutManager, let textStorage else { return rect }
+    let location = selectedRange().location
+    let used: NSRect
+    if location < textStorage.length {
+      used = layoutManager.lineFragmentUsedRect(
+        forGlyphAt: layoutManager.glyphIndexForCharacter(at: location), effectiveRange: nil)
+    } else {
+      used = layoutManager.extraLineFragmentUsedRect
+    }
+    guard used.height > 0 else { return rect }
+    let top = max(rect.minY, textContainerOrigin.y + used.minY)
+    let bottom = min(rect.maxY, textContainerOrigin.y + used.maxY)
+    guard bottom > top else { return rect }
+    return NSRect(x: rect.minX, y: top, width: rect.width, height: bottom - top)
+  }
+
   override var textContainerOrigin: NSPoint {
     NSPoint(x: super.textContainerOrigin.x, y: 0)
   }
@@ -245,7 +269,6 @@ final class SourceTextView: NSTextView {
       .decorations: run.decorations.map(\.rawValue).sorted(),
     ]
     if let n = style.number { result[.number] = n }
-    if let id = style.codeBlockID { result[.codeBlockID] = id.uuidString }
     if run.decorations.contains(.strike) { result[.strikethroughStyle] = 1 }
     if let mode = run.linkMode { result[.linkMode] = mode.rawValue }
     if let link = run.link { result[.link] = URL(string: link) ?? (link as Any) }
@@ -266,6 +289,7 @@ final class SourceTextView: NSTextView {
   }
 
   func load(_ document: NoteDocument) {
+    compositionStyle = nil
     externalUpdate = true
     defer { externalUpdate = false }
     let selected = selectedRange()
@@ -351,7 +375,7 @@ final class SourceTextView: NSTextView {
     let positions = lineRanges
     let length = (string as NSString).length
     var seen = Set<String>()
-    var quotes = 0
+    var blocks = 0
     for block in blockLines() {
       let first = positions[block.lines.lowerBound]
       let line =
@@ -361,23 +385,14 @@ final class SourceTextView: NSTextView {
         : layoutManager.extraLineFragmentRect
       let key: String
       let copy: () -> String
-      if block.style.isCode {
-        guard let id = block.style.codeBlockID else { continue }
-        key = "code:\(id)"
-        copy = { [weak self] in
-          (self?.readDocument().lines ?? [])
-            .filter { $0.style.isCode && $0.style.codeBlockID == id }
-            .map(\.text).joined(separator: "\n")
-        }
-      } else {
-        key = "quote:\(quotes)"
-        quotes += 1
-        let range = block.lines
-        copy = { [weak self] in
-          let rows = self?.readDocument().lines ?? []
-          return rows.indices.filter { range.contains($0) }.map { rows[$0].text }
-            .joined(separator: "\n")
-        }
+      // Code and quotes copy the same way: the text of the block's lines.
+      key = "block:\(blocks)"
+      blocks += 1
+      let range = block.lines
+      copy = { [weak self] in
+        let rows = self?.readDocument().lines ?? []
+        return rows.indices.filter { range.contains($0) }.map { rows[$0].text }
+          .joined(separator: "\n")
       }
       seen.insert(key)
       let button: BlockCopyButton
@@ -470,7 +485,12 @@ final class SourceTextView: NSTextView {
   }
 
   func syncTypingStyle() {
-    guard !hasMarkedText(), let storage = textStorage else { return }
+    guard !hasMarkedText() else { return }
+    applyTypingStyle()
+  }
+
+  private func applyTypingStyle() {
+    guard let storage = textStorage else { return }
     let offset = min(selectedRange().location, storage.length)
     let line = (string as NSString).lineRange(for: NSRange(location: offset, length: 0))
     if line.location == 0 {
@@ -606,7 +626,15 @@ final class SourceTextView: NSTextView {
     {
       return
     }
+    // Committing a composition: the committed text keeps the composition's line style.
+    let marked = hasMarkedText() ? markedRange() : nil
     super.insertText(insertString, replacementRange: replacementRange)
+    if let marked {
+      let text = (insertString as? NSAttributedString)?.string ?? insertString as? String ?? ""
+      restyleComposition(NSRange(location: marked.location, length: (text as NSString).length))
+      compositionStyle = nil
+      applyTypingStyle()
+    }
     applyPendingTheme()
   }
 
@@ -681,8 +709,69 @@ final class SourceTextView: NSTextView {
     }
   }
 
+  /// Emptying a composition can leave the caret on the empty last line laid out with the
+  /// previous line's style (left of a list bullet). Restore the line's style and lay that
+  /// line out again.
+  private func settleEmptyComposition() {
+    guard markedRange().length == 0 else { return }
+    applyTypingStyle()
+    if let layoutManager, let textStorage, textStorage.length > 0 {
+      layoutManager.invalidateLayout(
+        forCharacterRange: NSRange(location: textStorage.length - 1, length: 1),
+        actualCharacterRange: nil)
+    }
+    needsDisplay = true
+    updateInsertionPointStateAndRestartTimer(true)
+  }
+
+  /// Keys that carry a line's style on its characters.
+  private static let lineStyleKeys: [NSAttributedString.Key] = [
+    .font, .paragraphStyle, .foregroundColor, .baselineOffset, .depth, .number, .codeBlock,
+    .quote, .decorations,
+  ]
+
+  override func setMarkedText(
+    _ string: Any, selectedRange: NSRange, replacementRange: NSRange
+  ) {
+    // When a composition starts, or resumes after being emptied, AppKit styles the new
+    // marked text like the character before it (the previous line's line break), not like
+    // the line being typed on. Note this line's style first and give it to the marked text.
+    // An emptied composition resuming at the same place keeps its style; anywhere else
+    // (after leaving a code block, say) the composition takes that line's style.
+    let location = markedRange().length == 0 ? self.selectedRange().location : nil
+    if let location, compositionStyle?.location != location {
+      applyTypingStyle()
+      compositionStyle = (location, typingAttributes)
+    }
+    super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+    restyleComposition(markedRange())
+    settleEmptyComposition()
+  }
+
+  /// The style of the line a composition started on, and where it started, kept until the
+  /// composition ends.
+  private var compositionStyle: (location: Int, attributes: [NSAttributedString.Key: Any])?
+
+  /// Gives composed characters the style of the line they are typed on.
+  private func restyleComposition(_ range: NSRange) {
+    guard let style = compositionStyle?.attributes, range.length > 0, let textStorage,
+      NSMaxRange(range) <= textStorage.length
+    else { return }
+    textStorage.beginEditing()
+    for key in Self.lineStyleKeys {
+      if let value = style[key] {
+        textStorage.addAttribute(key, value: value, range: range)
+      } else {
+        textStorage.removeAttribute(key, range: range)
+      }
+    }
+    textStorage.endEditing()
+  }
+
   override func unmarkText() {
     super.unmarkText()
+    compositionStyle = nil
+    settleEmptyComposition()
     refreshAutomaticLinks()
     applyPendingTheme()
     coordinator?.sourceChanged(self)
@@ -789,10 +878,20 @@ final class SourceTextView: NSTextView {
   }
   /// Shift-Tab moves a line up one level but never takes it out of its list.
   override func insertBacktab(_ sender: Any?) {
-    guard selectedRanges.count == 1,
-      let line = lineRanges.last(where: { $0.location <= selectedRange().location }),
-      paragraphStyle(at: line.location).depth > 1
+    guard selectedRanges.count == 1, !hasMarkedText(),
+      let line = lineRanges.last(where: { $0.location <= selectedRange().location })
     else { return }
+    // In a quote or code block, Shift-Tab turns the line back into an ordinary line.
+    if paragraphStyle(at: line.location).isBlock {
+      change { document, selected in
+        for i in selected where i > 0 && document.lines[i].style.isBlock {
+          document.lines[i].style.kind = .text
+        }
+      }
+      syncTypingStyle()
+      return
+    }
+    guard paragraphStyle(at: line.location).depth > 1 else { return }
     indent(-1)
   }
 
@@ -902,10 +1001,13 @@ final class SourceTextView: NSTextView {
     if let number = next.number, number < Int.max { next.number = number + 1 }
     super.insertNewline(sender)
     guard selectedRange().location == selection.location + 1 else { return }
-    change { document, selected in
-      document.lines[selected.lowerBound].style = next
-    }
-    syncTypingStyle()
+    // The new line takes only its line style; nothing of the previous line's character
+    // formatting carries over. Rebuilding from the document applies exactly that, and keeps
+    // the style of an empty last line (which has no characters to hold it) current.
+    var document = readDocument()
+    guard index + 1 < document.lines.count else { return }
+    document.lines[index + 1].style = next
+    restore(document, selection: selectedRange())
   }
 
   override func cancelOperation(_ sender: Any?) {
@@ -1043,8 +1145,7 @@ final class SourceTextView: NSTextView {
       let end = document.subtreeEnd(at: index)
       // A code block is lines of the current depth, root included.
       let depth = index == 0 ? 0 : current.style.depth
-      let id = UUID()
-      let block = [NoteDocument.Line(style: .init(depth: depth, kind: .code, codeBlockID: id))]
+      let block = [NoteDocument.Line(style: .init(depth: depth, kind: .code))]
       let at: Int
       if index == 0 {
         // A block started on the title goes right below it.
@@ -1066,8 +1167,8 @@ final class SourceTextView: NSTextView {
     scrollRangeToVisible(selectedRange())
   }
 
-  /// Option-Tab turns the selected lines (or the block around the caret) from text into a
-  /// quote, then code, then back to text; Option-Shift-Tab goes the other way.
+  /// Option-Tab turns the caret's line (or the selected lines) from text into a quote, then
+  /// code, then back to text; Option-Shift-Tab goes the other way.
   func cycleLineKind(backward: Bool) {
     guard !hasMarkedText(), selectedRanges.count == 1, insertionCarets.isEmpty else { return }
     let positions = lineRanges
@@ -1076,26 +1177,19 @@ final class SourceTextView: NSTextView {
       return
     }
     let lastCharacter = max(selection.location, NSMaxRange(selection) - 1)
-    var last = positions.lastIndex { $0.location <= lastCharacter } ?? first
+    let last = positions.lastIndex { $0.location <= lastCharacter } ?? first
     // The title line keeps its kind.
     first = max(first, 1)
     guard first <= last, first < positions.count else { return }
     var document = readDocument()
     var rows = document.lines
     let style = rows[first].style
-    // With only a caret inside a quote or code block, the whole block changes.
-    if selection.length == 0, style.isBlock {
-      while first > 1, NoteDocument.sameBlock(rows[first - 1].style, style) { first -= 1 }
-      while last + 1 < rows.count, NoteDocument.sameBlock(style, rows[last + 1].style) { last += 1 }
-    }
     let order: [NoteDocument.Kind] = [.text, .quote, .code]
     let current = order.firstIndex(of: style.kind) ?? 0
     let next = order[(current + (backward ? order.count - 1 : 1)) % order.count]
-    let id = UUID()
     let depth = rows[first].style.depth
     for i in first...last {
       rows[i].style.kind = next
-      rows[i].style.codeBlockID = next == .code ? id : nil
       if next != .text {
         // One block: every line at the first line's depth, without list numbers.
         rows[i].style.depth = depth

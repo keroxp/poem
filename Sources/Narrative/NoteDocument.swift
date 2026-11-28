@@ -6,7 +6,8 @@ import Foundation
 ///
 /// - A text line at depth 0 shows as a heading; deeper text lines show as list items.
 /// - Consecutive quote lines at one depth show as one quote.
-/// - Consecutive code lines sharing a block ID show as one code block.
+/// - Consecutive code lines at one depth show as one code block. Quotes and code differ
+///   only in how they look.
 struct NoteDocument: Codable, Equatable {
   enum Kind: String, Codable { case text, quote, code }
 
@@ -15,8 +16,6 @@ struct NoteDocument: Codable, Equatable {
     var kind = Kind.text
     /// The number a numbered list item shows.
     var number: Int?
-    /// Groups the lines of one code block.
-    var codeBlockID: UUID?
 
     var isCode: Bool { kind == .code }
     var isQuote: Bool { kind == .quote }
@@ -48,25 +47,22 @@ struct NoteDocument: Codable, Equatable {
     var runs: [Run]
     var kind: Kind
     var number: Int?
-    var codeBlockID: UUID?
     var children: [Node]
     /// Levels a line sits below its parent beyond the usual one.
     var extraIndent: Int?
 
     init(
-      runs: [Run], kind: Kind, number: Int?, codeBlockID: UUID?, children: [Node],
-      extraIndent: Int?
+      runs: [Run], kind: Kind, number: Int?, children: [Node], extraIndent: Int?
     ) {
       self.runs = runs
       self.kind = kind
       self.number = number
-      self.codeBlockID = codeBlockID
       self.children = children
       self.extraIndent = extraIndent
     }
 
     private enum Keys: String, CodingKey {
-      case runs, kind, number, codeBlockID, children, extraIndent
+      case runs, kind, number, children, extraIndent
       // Earlier notes stored the kind as flags.
       case code, quote
     }
@@ -84,7 +80,6 @@ struct NoteDocument: Codable, Equatable {
         kind = .text
       }
       number = try values.decodeIfPresent(Int.self, forKey: .number)
-      codeBlockID = try values.decodeIfPresent(UUID.self, forKey: .codeBlockID)
       children = try values.decodeIfPresent([Node].self, forKey: .children) ?? []
       extraIndent = try values.decodeIfPresent(Int.self, forKey: .extraIndent)
     }
@@ -94,7 +89,6 @@ struct NoteDocument: Codable, Equatable {
       try values.encode(runs, forKey: .runs)
       if kind != .text { try values.encode(kind, forKey: .kind) }
       try values.encodeIfPresent(number, forKey: .number)
-      try values.encodeIfPresent(codeBlockID, forKey: .codeBlockID)
       try values.encode(children, forKey: .children)
       try values.encodeIfPresent(extraIndent, forKey: .extraIndent)
     }
@@ -110,7 +104,7 @@ struct NoteDocument: Codable, Equatable {
         for node in nodes {
           let level = depth + (node.extraIndent ?? 0)
           let style = Style(
-            depth: level, kind: node.kind, number: node.number, codeBlockID: node.codeBlockID)
+            depth: level, kind: node.kind, number: node.number)
           result.append(Line(style: style, runs: node.runs))
           append(node.children, depth: level + 1)
         }
@@ -132,7 +126,6 @@ struct NoteDocument: Codable, Equatable {
           nodes.append(
             Node(
               runs: row.runs, kind: row.style.kind, number: row.style.number,
-              codeBlockID: row.style.isCode ? row.style.codeBlockID : nil,
               children: siblings(parentDepth: level), extraIndent: extra > 0 ? extra : nil))
         }
         return nodes
@@ -164,7 +157,6 @@ struct NoteDocument: Codable, Equatable {
 
   static func sameCodeBlock(_ first: Style, _ second: Style) -> Bool {
     first.isCode && second.isCode && first.depth == second.depth
-      && first.codeBlockID == second.codeBlockID
   }
 
   /// Whether two lines belong to the same quote or code block.

@@ -60,7 +60,7 @@ struct EditorLinkTests {
     var body = NoteDocument()
     body.lines = [
       .init(
-        style: .init(kind: .code, codeBlockID: UUID()), runs: [.init(text: "https://example.com")]),
+        style: .init(kind: .code), runs: [.init(text: "https://example.com")]),
       .init(runs: [.init(text: "https://example.org", decorations: [.code])]),
     ]
     editor.load(title: "https://example.net", body: body)
