@@ -11,6 +11,7 @@ extension NSAttributedString.Key {
   static let codeHeader = Self("Narrative.codeHeader")
   static let decorations = Self("Narrative.decorations")
   /// Marks the note's title, shown as the first line of the text view.
+  static let linkMode = Self("Narrative.linkMode")
   static let titleLine = Self("Narrative.titleLine")
 }
 
@@ -177,7 +178,7 @@ final class BlockSpacing: NSObject, NSTextStorageDelegate, NSLayoutManagerDelega
   /// Keys of body formatting that the title line never carries.
   private static let bodyKeys: [NSAttributedString.Key] = [
     .heading, .depth, .number, .codeBlock, .codeBlockID, .quote, .codeHeader, .decorations,
-    .strikethroughStyle, .link, .baselineOffset,
+    .strikethroughStyle, .link, .linkMode, .baselineOffset,
   ]
 
   func fix(_ storage: NSTextStorage, around range: NSRange) {

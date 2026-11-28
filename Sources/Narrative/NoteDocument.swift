@@ -14,10 +14,13 @@ struct NoteDocument: Codable, Equatable {
 
   enum Decoration: String, Codable, CaseIterable { case bold, italic, strike, code }
 
+  enum LinkMode: String, Codable { case automatic, suppressed }
+
   struct Run: Codable, Equatable {
     var text: String
     var decorations: Set<Decoration> = []
     var link: String?
+    var linkMode: LinkMode?
   }
 
   struct Paragraph: Codable, Equatable {

@@ -81,7 +81,7 @@ struct Workspace: View {
             send(.decoration(.code))
           }
           Divider()
-          Button("リンクを追加…", systemImage: "link") { send(.link) }
+          Button("リンクを追加・編集…", systemImage: "link") { send(.link) }
         } label: {
           Label("文字装飾", systemImage: "textformat")
         }

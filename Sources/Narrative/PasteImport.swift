@@ -334,7 +334,9 @@ enum PasteImport {
   static func merge(_ runs: [Run]) -> [Run] {
     var result: [Run] = []
     for run in runs where !run.text.isEmpty {
-      if let last = result.last, last.decorations == run.decorations, last.link == run.link {
+      if let last = result.last, last.decorations == run.decorations, last.link == run.link,
+        last.linkMode == run.linkMode
+      {
         result[result.count - 1].text += run.text
       } else {
         result.append(run)

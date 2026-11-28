@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 final class SourceTextView: NSTextView {
   static let blockInset = BlockMetrics.inset
@@ -214,6 +215,7 @@ final class SourceTextView: NSTextView {
     if let id = style.codeBlockID { result[.codeBlockID] = id.uuidString }
     if style.code && style.codeHeader { result[.codeHeader] = true }
     if run.decorations.contains(.strike) { result[.strikethroughStyle] = 1 }
+    if let mode = run.linkMode { result[.linkMode] = mode.rawValue }
     if let link = run.link { result[.link] = URL(string: link) ?? (link as Any) }
     return result
   }
@@ -230,7 +232,9 @@ final class SourceTextView: NSTextView {
     let flags = (attrs[.decorations] as? [String] ?? []).compactMap(
       NoteDocument.Decoration.init(rawValue:))
     let link = (attrs[.link] as? URL)?.absoluteString ?? attrs[.link] as? String
-    return .init(text: text, decorations: Set(flags), link: link)
+    return .init(
+      text: text, decorations: Set(flags), link: link,
+      linkMode: (attrs[.linkMode] as? String).flatMap(NoteDocument.LinkMode.init(rawValue:)))
   }
 
   func load(_ document: NoteDocument) {
@@ -423,7 +427,7 @@ final class SourceTextView: NSTextView {
       storage.enumerateAttributes(in: range) { attrs, range, _ in
         let span = self.run(source.substring(with: range), attrs)
         if let last = paragraph.runs.last, last.decorations == span.decorations,
-          last.link == span.link
+          last.link == span.link, last.linkMode == span.linkMode
         {
           paragraph.runs[paragraph.runs.count - 1].text += span.text
         } else {
@@ -458,6 +462,17 @@ final class SourceTextView: NSTextView {
       para.paragraphSpacingBefore = spacing.before
       para.paragraphSpacing = spacing.after
       typing[.paragraphStyle] = para
+    }
+    if offset > line.location {
+      var linkedRange = NSRange()
+      if storage.attribute(
+        .link, at: offset - 1, longestEffectiveRange: &linkedRange,
+        in: NSRange(location: 0, length: storage.length)) != nil,
+        offset == NSMaxRange(linkedRange)
+      {
+        typing.removeValue(forKey: .link)
+        typing.removeValue(forKey: .linkMode)
+      }
     }
     typingAttributes = typing
   }
@@ -639,6 +654,7 @@ final class SourceTextView: NSTextView {
 
   override func unmarkText() {
     super.unmarkText()
+    refreshAutomaticLinks()
     applyPendingTheme()
     coordinator?.sourceChanged(self)
   }
@@ -675,6 +691,7 @@ final class SourceTextView: NSTextView {
       let start = min(length, range.location)
       return NSValue(range: NSRange(location: start, length: min(range.length, length - start)))
     }
+    refreshAutomaticLinks()
     syncTypingStyle()
     coordinator?.sourceChanged(self)
   }
@@ -917,6 +934,7 @@ final class SourceTextView: NSTextView {
       case "l": selectOutlineLine()
       case "b": applyKeyboardDecoration(.bold)
       case "i": applyKeyboardDecoration(.italic)
+      case "k": editSelectionLink()
       case "[": indent(-1)
       case "]": indent(1)
       default: return handleCommandReturn(event)
@@ -1203,9 +1221,116 @@ final class SourceTextView: NSTextView {
         location: start + selection.location - positions[first].location, length: selection.length))
   }
 
+  // MARK: Links
+
+  private static let linkDetector = try! NSDataDetector(
+    types: NSTextCheckingResult.CheckingType.link.rawValue)
+
+  override func didChangeText() {
+    refreshAutomaticLinks()
+    super.didChangeText()
+  }
+
+  /// Auto links carry provenance so editing a URL updates its destination, while explicit
+  /// links and links the writer removed keep their intended behavior across saves.
+  func refreshAutomaticLinks() {
+    guard !externalUpdate, !hasMarkedText(), let storage = textStorage else { return }
+    let source = storage.string as NSString
+    let snapshot = storage.copy() as! NSAttributedString
+    let whole = NSRange(location: 0, length: storage.length)
+    externalUpdate = true
+    defer { externalUpdate = false }
+    storage.beginEditing()
+    snapshot.enumerateAttribute(.linkMode, in: whole) { value, range, _ in
+      if value as? String == NoteDocument.LinkMode.automatic.rawValue {
+        storage.removeAttribute(.link, range: range)
+        storage.removeAttribute(.linkMode, range: range)
+      }
+    }
+    for match in Self.linkDetector.matches(in: source as String, range: whole) {
+      guard let url = match.url, let scheme = url.scheme?.lowercased(),
+        ["http", "https"].contains(scheme), LinkAddress.parse(url.absoluteString) != nil
+      else { continue }
+      var eligible = true
+      storage.enumerateAttributes(in: match.range) { attrs, _, _ in
+        let decorations = attrs[.decorations] as? [String] ?? []
+        if attrs[.titleLine] as? Bool == true || attrs[.codeBlock] as? Bool == true
+          || decorations.contains(NoteDocument.Decoration.code.rawValue)
+          || attrs[.link] != nil
+          || attrs[.linkMode] as? String == NoteDocument.LinkMode.suppressed.rawValue
+        {
+          eligible = false
+        }
+      }
+      guard eligible else { continue }
+      storage.addAttributes(
+        [.link: url, .linkMode: NoteDocument.LinkMode.automatic.rawValue], range: match.range)
+    }
+    storage.endEditing()
+    syncTypingStyle()
+  }
+
+  func linkEditingContext() -> LinkEditingContext? {
+    guard !hasMarkedText(), selectedRanges.count == 1, let storage = textStorage else { return nil }
+    let selection = selectedRange()
+    let positions = lines
+    guard
+      let index = positions.firstIndex(where: {
+        selection.location >= $0.location && NSMaxRange(selection) <= NSMaxRange($0)
+      }), index > 0, !paragraphStyle(at: positions[index].location).code
+    else { return nil }
+    var range = selection
+    var address = ""
+    // A caret inside a link, or any selection entirely within it, edits the whole link.
+    let probes =
+      selection.length == 0 ? [selection.location, selection.location - 1] : [selection.location]
+    for offset in probes where offset >= positions[index].location && offset < storage.length {
+      var linkedRange = NSRange()
+      let value = storage.attribute(
+        .link, at: offset, longestEffectiveRange: &linkedRange, in: positions[index])
+      let candidate = (value as? URL)?.absoluteString ?? value as? String
+      if let candidate, selection.location >= linkedRange.location,
+        NSMaxRange(selection) <= NSMaxRange(linkedRange)
+      {
+        range = linkedRange
+        address = candidate
+        break
+      }
+    }
+    return LinkEditingContext(
+      range: range, label: (string as NSString).substring(with: range), address: address)
+  }
+
   func applyLink(_ url: URL, to selection: NSRange) {
     applyInline(to: selection) { spans in
-      for i in spans.indices { spans[i].link = url.absoluteString }
+      for i in spans.indices {
+        spans[i].link = url.absoluteString
+        spans[i].linkMode = nil
+      }
+    }
+  }
+
+  func updateLink(in context: LinkEditingContext, label: String, url: URL?) {
+    guard !hasMarkedText() else { return }
+    if context.range.length == 0 {
+      guard let url else { return }
+      var attrs = typingAttributes
+      attrs[.link] = url
+      attrs.removeValue(forKey: .linkMode)
+      insertText(
+        NSAttributedString(string: label, attributes: attrs), replacementRange: context.range)
+    } else {
+      applyInline(to: context.range) { spans in
+        if url != nil && label != context.label {
+          var replacement = spans.first ?? .init(text: label)
+          replacement.text = label
+          spans = [replacement]
+        }
+        for index in spans.indices {
+          spans[index].link = url?.absoluteString
+          spans[index].linkMode = url == nil ? .suppressed : nil
+        }
+      }
     }
   }
 
@@ -1213,30 +1338,45 @@ final class SourceTextView: NSTextView {
     switch action {
     case .codeBlock: toggleCodeBlock()
     case .quote: toggleQuote()
-    case .link: addSelectionLink()
+    case .link: editSelectionLink()
     case .decoration(let decoration): applyKeyboardDecoration(decoration)
     }
   }
 
-  private func addSelectionLink() {
-    guard let window, selectedRange().length > 0 else { return }
-    let selection = selectedRange()
-    let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 270, height: 24))
-    input.placeholderString = "https://example.com"
-    let alert = NSAlert()
-    alert.messageText = "リンクを追加"
-    alert.accessoryView = input
-    alert.addButton(withTitle: "追加")
-    alert.addButton(withTitle: "キャンセル")
-    alert.window.initialFirstResponder = input
-    alert.beginSheetModal(for: window) { [weak self] result in
-      guard let self, result == .alertFirstButtonReturn,
-        let url = URL(string: input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)),
-        let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-        url.host != nil
-      else { return }
-      applyLink(url, to: selection)
+  @objc func editSelectionLink() {
+    guard let window, window.attachedSheet == nil, let context = linkEditingContext() else {
+      return
     }
+    let panel = NSPanel(
+      contentRect: NSRect(x: 0, y: 0, width: 440, height: 220),
+      styleMask: [.titled], backing: .buffered, defer: false)
+    panel.title = context.address.isEmpty ? "リンクを追加" : "リンクを編集"
+    let finish = { [weak window] in window?.endSheet(panel) }
+    panel.contentView = NSHostingView(
+      rootView: LinkEditorView(
+        label: context.label, address: context.address, canRemove: !context.address.isEmpty,
+        save: { [weak self] label, url in
+          self?.updateLink(in: context, label: label, url: url)
+          finish()
+        },
+        remove: { [weak self] in
+          self?.updateLink(in: context, label: context.label, url: nil)
+          finish()
+        },
+        cancel: { finish() }))
+    window.beginSheet(panel) { _ in panel.contentView = nil }
+  }
+
+  override func menu(for event: NSEvent) -> NSMenu? {
+    let menu = super.menu(for: event) ?? NSMenu()
+    if linkEditingContext() != nil {
+      menu.addItem(.separator())
+      let item = NSMenuItem(
+        title: "リンクを追加・編集…", action: #selector(editSelectionLink), keyEquivalent: "")
+      item.target = self
+      menu.addItem(item)
+    }
+    return menu
   }
 
   private func applyKeyboardDecoration(_ decoration: NoteDocument.Decoration) {
