@@ -3,19 +3,32 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/app-identity.sh
 
-case "${1:-}" in
-    "") action=activate ;;
-    --restart) action=quit ;;
-    *) printf 'Usage: %s [--restart]\n' "$0" >&2; exit 2 ;;
-esac
+restart=false
+background=false
+for argument in "$@"; do
+    case "$argument" in
+        --restart) restart=true ;;
+        --background) background=true ;;
+        *) printf 'Usage: %s [--restart] [--background]\n' "$0" >&2; exit 2 ;;
+    esac
+done
+
+launch_action=activate
+if [[ "$background" == true ]]; then launch_action=check; fi
+action="$launch_action"
+if [[ "$restart" == true ]]; then action=quit; fi
 
 result="$(swift scripts/RunningApp.swift "$action" "$bundle" "$bundle_id")"
-if [[ "$result" == activated ]]; then
+if [[ "$result" == activated || "$result" == running ]]; then
     printf '%s\n' "$bundle"
     exit 0
 fi
 scripts/build-app.sh
-result="$(swift scripts/RunningApp.swift activate "$bundle" "$bundle_id")"
-if [[ "$result" != activated ]]; then
-    open -n "$bundle"
+result="$(swift scripts/RunningApp.swift "$launch_action" "$bundle" "$bundle_id")"
+if [[ "$result" != activated && "$result" != running ]]; then
+    if [[ "$background" == true ]]; then
+        open -g -n "$bundle"
+    else
+        open -n "$bundle"
+    fi
 fi

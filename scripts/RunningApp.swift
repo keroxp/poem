@@ -9,7 +9,9 @@ let matches = NSRunningApplication.runningApplications(withBundleIdentifier: ide
   $0.bundleURL?.resolvingSymlinksInPath().standardizedFileURL == bundleURL
 }
 
-if action == "activate" {
+if action == "check" {
+  if matches.contains(where: { !$0.isTerminated }) { print("running") }
+} else if action == "activate" {
   if let app = matches.first, !app.isTerminated {
     _ = app.activate()
     print("activated")
