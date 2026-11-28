@@ -333,11 +333,85 @@ final class SourceTextView: NSTextView {
   }
 
   override func paste(_ sender: Any?) {
-    if let value = NSPasteboard.general.string(forType: .string) {
-      if !replaceAcrossSelections(with: value) {
-        insertText(value, replacementRange: selectedRange())
+    guard let value = NSPasteboard.general.string(forType: .string) else { return }
+    if replaceAcrossSelections(with: value) || pasteConverted(value) { return }
+    insertText(value, replacementRange: selectedRange())
+  }
+
+  /// Paste and Match Style keeps the text exactly as copied, without converting markup.
+  override func pasteAsPlainText(_ sender: Any?) {
+    guard let value = NSPasteboard.general.string(forType: .string) else { return }
+    if !replaceAcrossSelections(with: value) {
+      insertText(value, replacementRange: selectedRange())
+    }
+  }
+
+  /// Inserts pasted text above the body, converting markup like a paste does.
+  func insertAtStart(_ text: String) {
+    setSelectedRange(NSRange(location: 0, length: 0))
+    if pasteConverted(text) { return }
+    let separator = (string as NSString).length > 0 ? "\n" : ""
+    insertText(text + separator, replacementRange: NSRange(location: 0, length: 0))
+    setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+  }
+
+  /// Pastes Markdown or Scrapbox text as formatted paragraphs. Returns false to paste as is.
+  private func pasteConverted(_ value: String) -> Bool {
+    guard !hasMarkedText(), selectedRanges.count == 1, insertionCarets.isEmpty,
+      let format = PasteImport.detect(value)
+    else { return false }
+    let positions = lines
+    let selection = selectedRange()
+    guard let first = positions.lastIndex(where: { $0.location <= selection.location }),
+      let last = positions.lastIndex(where: { $0.location <= NSMaxRange(selection) })
+    else { return false }
+    var document = readDocument()
+    var rows = document.paragraphs
+    let style = rows[first].style
+    // Inside a code block, text is code: paste it unchanged.
+    guard !style.code, !rows[last].style.code else { return false }
+    var parsed = PasteImport.paragraphs(from: value, as: format)
+    guard !parsed.isEmpty else { return false }
+    // Pasted into a list item, top-level items become its siblings.
+    if style.depth > 0 {
+      parsed = parsed.map { row in
+        var row = row
+        row.style.depth = row.style.depth == 0 ? style.depth : row.style.depth + style.depth - 1
+        row.style.heading = false
+        return row
       }
     }
+    let start = selection.location - positions[first].location
+    let end = NSMaxRange(selection) - positions[last].location
+    let prefix = PasteImport.slice(rows[first].runs, 0..<start)
+    let suffix = PasteImport.slice(rows[last].runs, end..<rows[last].text.utf16.count)
+    var replacement: [NoteDocument.Paragraph] = []
+    let caretRow: Int
+    let caretColumn: Int
+    if parsed.count == 1, parsed[0].style == NoteDocument.Style() {
+      // Inline markup only: keep the line and its style.
+      let inserted = PasteImport.merge(prefix + parsed[0].runs)
+      replacement = [
+        NoteDocument.Paragraph(style: style, runs: PasteImport.merge(inserted + suffix))
+      ]
+      caretRow = 0
+      caretColumn = inserted.reduce(0) { $0 + $1.text.utf16.count }
+    } else {
+      if !prefix.isEmpty { replacement.append(NoteDocument.Paragraph(style: style, runs: prefix)) }
+      replacement += parsed
+      caretRow = replacement.count - 1
+      caretColumn = replacement[caretRow].text.utf16.count
+      if !suffix.isEmpty {
+        replacement.append(NoteDocument.Paragraph(style: rows[last].style, runs: suffix))
+      }
+    }
+    rows.replaceSubrange(first...last, with: replacement)
+    document.paragraphs = rows
+    let offset =
+      rows.prefix(first + caretRow).reduce(0) { $0 + $1.text.utf16.count + 1 } + caretColumn
+    restore(document, selection: NSRange(location: offset, length: 0))
+    scrollRangeToVisible(selectedRange())
+    return true
   }
 
   override func insertText(_ insertString: Any, replacementRange: NSRange) {

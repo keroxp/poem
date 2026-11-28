@@ -11,6 +11,31 @@ struct EditorCommand: Equatable {
   let action: Action
 }
 
+/// The title's field editor: a multi-line paste keeps the first line and hands the rest on.
+final class TitleFieldEditor: NSTextView {
+  var onMultilinePaste: ((String) -> Void)?
+
+  override func paste(_ sender: Any?) {
+    if let text = NSPasteboard.general.string(forType: .string),
+      text.contains(where: \.isNewline), let onMultilinePaste
+    {
+      onMultilinePaste(text)
+    } else {
+      super.paste(sender)
+    }
+  }
+}
+
+final class TitleFieldCell: NSTextFieldCell {
+  let editor: TitleFieldEditor = {
+    let editor = TitleFieldEditor()
+    editor.isFieldEditor = true
+    return editor
+  }()
+
+  override func fieldEditor(for controlView: NSView) -> NSTextView? { editor }
+}
+
 // Scrolls the title together with the body: a flipped document view stacking both.
 final class EditorDocumentView: NSView {
   static let titleTop: CGFloat = 34
@@ -25,6 +50,11 @@ final class EditorDocumentView: NSView {
   init(textView: SourceTextView) {
     self.textView = textView
     super.init(frame: .zero)
+    let cell = TitleFieldCell(textCell: "")
+    cell.isEditable = true
+    cell.isSelectable = true
+    titleField.cell = cell
+    cell.editor.onMultilinePaste = { [weak self] in self?.pasteIntoTitle($0) }
     titleField.isBordered = false
     titleField.drawsBackground = false
     titleField.focusRingType = .none
@@ -44,6 +74,26 @@ final class EditorDocumentView: NSView {
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError() }
+
+  /// The first line becomes the title; the remaining lines go to the top of the body.
+  private func pasteIntoTitle(_ text: String) {
+    var lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+    while lines.first?.trimmingCharacters(in: .whitespaces).isEmpty == true { lines.removeFirst() }
+    guard !lines.isEmpty else { return }
+    var title = lines.removeFirst().trimmingCharacters(in: .whitespaces)
+    // A Markdown heading or Scrapbox title line loses its markup.
+    if title.hasPrefix("#") {
+      title = String(title.drop { $0 == "#" }).trimmingCharacters(in: .whitespaces)
+    }
+    if let editor = titleField.currentEditor() as? NSTextView {
+      editor.insertText(title, replacementRange: editor.selectedRange())
+    }
+    while lines.first?.trimmingCharacters(in: .whitespaces).isEmpty == true { lines.removeFirst() }
+    let body = lines.joined(separator: "\n")
+    guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+    window?.makeFirstResponder(textView)
+    textView.insertAtStart(body)
+  }
 
   override func viewDidMoveToSuperview() {
     super.viewDidMoveToSuperview()
