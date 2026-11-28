@@ -46,9 +46,15 @@ final class SourceTextView: NSTextView {
     guard let storage = textStorage else { return }
     let selections = selectedRanges
     let runs = storage.copy() as! NSAttributedString
+    blockSpacing.titleAttributes = titleAttributes
+    blockLayout?.titleFont = titleFont
     externalUpdate = true
     storage.beginEditing()
     runs.enumerateAttributes(in: NSRange(location: 0, length: runs.length)) { attrs, range, _ in
+      if attrs[.titleLine] as? Bool == true {
+        storage.addAttributes(self.titleAttributes, range: range)
+        return
+      }
       let style = self.style(attrs)
       let span = self.run(runs.attributedSubstring(from: range).string, attrs)
       storage.addAttributes(self.attributes(style, span), range: range)
@@ -89,7 +95,78 @@ final class SourceTextView: NSTextView {
     }
   }
   weak var coordinator: NarrativeEditor.Coordinator?
-  var lastDocument = NoteDocument()
+  /// The title and body last loaded or read, to tell outside changes from our own.
+  var lastTitle = ""
+  var lastBody = NoteDocument()
+
+  // MARK: Title line
+
+  var titleFont: NSFont { theme.font(size: 30, heading: true) }
+  /// Space above the title and between it and the body. Part of the title's line box rather
+  /// than a text container inset, so nothing sits above the first line.
+  static let titleSpacingBefore: CGFloat = 34
+  static let titleSpacingAfter: CGFloat = 14
+
+  var titleAttributes: [NSAttributedString.Key: Any] {
+    let font = titleFont
+    let para = NSMutableParagraphStyle()
+    let lineHeight = ceil(font.ascender - font.descender + font.leading)
+    para.minimumLineHeight = lineHeight
+    para.maximumLineHeight = lineHeight
+    para.paragraphSpacing = Self.titleSpacingAfter
+    return [
+      .font: font, .paragraphStyle: para, .foregroundColor: theme.headingText, .titleLine: true,
+    ]
+  }
+
+  /// Splits the text into the note's title (first line) and body (the rest).
+  func readNote() -> (title: String, body: NoteDocument) {
+    let rows = readDocument().paragraphs
+    var body = NoteDocument()
+    if rows.count > 1 { body.paragraphs = Array(rows.dropFirst()) }
+    return (rows.first?.text ?? "", body)
+  }
+
+  func load(title: String, body: NoteDocument) {
+    var document = body
+    document.paragraphs.insert(NoteDocument.Paragraph(runs: [.init(text: title)]), at: 0)
+    load(document)
+  }
+
+  /// Whether the selection starts on the title line.
+  private var selectionInTitle: Bool {
+    selectedRange().location <= NSMaxRange(lines.first ?? NSRange(location: 0, length: 0))
+  }
+
+  /// Puts the caret at the start of the body, adding a body line if there is none.
+  private func moveToBody() {
+    let positions = lines
+    if positions.count > 1 {
+      setSelectedRange(NSRange(location: positions[1].location, length: 0))
+      syncTypingStyle()
+      return
+    }
+    var document = readDocument()
+    document.paragraphs.append(NoteDocument.Paragraph())
+    restore(document, selection: NSRange(location: NSMaxRange(positions[0]) + 1, length: 0))
+  }
+
+  /// A multi-line paste into the title keeps its first line there; the rest opens the body.
+  private func pasteIntoTitle(_ text: String) {
+    var rows = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+    while rows.first?.trimmingCharacters(in: .whitespaces).isEmpty == true { rows.removeFirst() }
+    guard !rows.isEmpty else { return }
+    var title = rows.removeFirst().trimmingCharacters(in: .whitespaces)
+    // A Markdown heading or Scrapbox title line loses its markup.
+    if title.hasPrefix("#") {
+      title = String(title.drop { $0 == "#" }).trimmingCharacters(in: .whitespaces)
+    }
+    insertText(title, replacementRange: selectedRange())
+    while rows.first?.trimmingCharacters(in: .whitespaces).isEmpty == true { rows.removeFirst() }
+    let body = rows.joined(separator: "\n")
+    guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+    insertAtBodyStart(body)
+  }
   private(set) var externalUpdate = false
   // NSTextStorage cannot attach paragraph attributes after its final newline.
   private var finalStyle = NoteDocument.Style()
@@ -162,23 +239,36 @@ final class SourceTextView: NSTextView {
     let selected = selectedRange()
     let result = NSMutableAttributedString()
     let rows = document.paragraphs
+    let title = titleAttributes
     for (i, paragraph) in rows.enumerated() {
-      for span in paragraph.runs {
-        result.append(
-          NSAttributedString(string: span.text, attributes: attributes(paragraph.style, span)))
+      // The first line is the title: plain text in the title's style.
+      if i == 0 {
+        result.append(NSAttributedString(string: paragraph.text, attributes: title))
+      } else {
+        for span in paragraph.runs {
+          result.append(
+            NSAttributedString(string: span.text, attributes: attributes(paragraph.style, span)))
+        }
       }
       if i + 1 < rows.count {
         result.append(
-          NSAttributedString(string: "\n", attributes: attributes(paragraph.style, .init(text: "")))
-        )
+          NSAttributedString(
+            string: "\n",
+            attributes: i == 0 ? title : attributes(paragraph.style, .init(text: ""))))
       }
     }
     finalStyle = rows.last?.style ?? .init()
     blockSpacing.finalStyle = finalStyle
+    blockSpacing.titleAttributes = title
+    blockSpacing.titleSpacingBefore = Self.titleSpacingBefore
     blockLayout?.finalStyle = finalStyle
+    blockLayout?.titleFont = titleFont
+    blockLayout?.titleTop = Self.titleSpacingBefore
     cachedLines = nil
     textStorage?.setAttributedString(result)
-    lastDocument = document
+    lastTitle = rows.first?.text ?? ""
+    lastBody = NoteDocument()
+    if rows.count > 1 { lastBody.paragraphs = Array(rows.dropFirst()) }
     let start = min(selected.location, result.length)
     setSelectedRange(NSRange(location: start, length: min(selected.length, result.length - start)))
     syncTypingStyle()
@@ -349,6 +439,10 @@ final class SourceTextView: NSTextView {
     guard !hasMarkedText(), let storage = textStorage else { return }
     let offset = min(selectedRange().location, storage.length)
     let line = (string as NSString).lineRange(for: NSRange(location: offset, length: 0))
+    if line.location == 0 {
+      typingAttributes = titleAttributes
+      return
+    }
     let current = paragraphStyle(at: line.location)
     var span = NoteDocument.Run(text: "")
     if offset > line.location {
@@ -370,7 +464,16 @@ final class SourceTextView: NSTextView {
 
   override func paste(_ sender: Any?) {
     guard let value = NSPasteboard.general.string(forType: .string) else { return }
-    if replaceAcrossSelections(with: value) || pasteConverted(value) { return }
+    if replaceAcrossSelections(with: value) { return }
+    if selectionInTitle, selectedRanges.count == 1 {
+      if value.contains(where: \.isNewline) {
+        pasteIntoTitle(value)
+      } else {
+        insertText(value, replacementRange: selectedRange())
+      }
+      return
+    }
+    if pasteConverted(value) { return }
     insertText(value, replacementRange: selectedRange())
   }
 
@@ -383,12 +486,15 @@ final class SourceTextView: NSTextView {
   }
 
   /// Inserts pasted text above the body, converting markup like a paste does.
-  func insertAtStart(_ text: String) {
-    setSelectedRange(NSRange(location: 0, length: 0))
+  func insertAtBodyStart(_ text: String) {
+    moveToBody()
+    let start = selectedRange().location
     if pasteConverted(text) { return }
-    let separator = (string as NSString).length > 0 ? "\n" : ""
-    insertText(text + separator, replacementRange: NSRange(location: 0, length: 0))
-    setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+    let positions = lines
+    let bodyIsEmpty = positions.count == 2 && positions[1].length == 0
+    let separator = bodyIsEmpty ? "" : "\n"
+    insertText(text + separator, replacementRange: NSRange(location: start, length: 0))
+    setSelectedRange(NSRange(location: start + (text as NSString).length, length: 0))
   }
 
   /// Pastes Markdown or Scrapbox text as formatted paragraphs. Returns false to paste as is.
@@ -399,7 +505,7 @@ final class SourceTextView: NSTextView {
     let positions = lines
     let selection = selectedRange()
     guard let first = positions.lastIndex(where: { $0.location <= selection.location }),
-      let last = positions.lastIndex(where: { $0.location <= NSMaxRange(selection) })
+      let last = positions.lastIndex(where: { $0.location <= NSMaxRange(selection) }), first > 0
     else { return false }
     var document = readDocument()
     var rows = document.paragraphs
@@ -580,6 +686,8 @@ final class SourceTextView: NSTextView {
     guard let first = positions.lastIndex(where: { $0.location <= selection.location }) else {
       return
     }
+    // The title line is never indented.
+    guard first > 0 else { return }
     let lastCharacter = max(selection.location, NSMaxRange(selection) - 1)
     let last = positions.lastIndex { $0.location <= lastCharacter } ?? first
     var document = readDocument()
@@ -616,6 +724,10 @@ final class SourceTextView: NSTextView {
   }
 
   override func insertTab(_ sender: Any?) {
+    if !hasMarkedText(), selectedRanges.count == 1, selectionInTitle {
+      moveToBody()
+      return
+    }
     if !hasMarkedText(), selectedRanges.count == 1,
       let line = lines.last(where: { $0.location <= selectedRange().location }),
       paragraphStyle(at: line.location).code
@@ -681,6 +793,11 @@ final class SourceTextView: NSTextView {
     let selection = selectedRange()
     let positions = lines
     guard let index = positions.lastIndex(where: { $0.location <= selection.location }) else {
+      return
+    }
+    if index == 0 {
+      // Enter on the title moves into the body.
+      moveToBody()
       return
     }
     let line = positions[index]
@@ -858,7 +975,10 @@ final class SourceTextView: NSTextView {
         NoteDocument.Paragraph(style: .init(depth: depth, code: true, codeBlockID: id)),
       ]
       let at: Int
-      if current.text.isEmpty && !current.style.heading && end == index + 1 {
+      if index == 0 {
+        // A block started on the title goes right below it.
+        at = 1
+      } else if current.text.isEmpty && !current.style.heading && end == index + 1 {
         rows.remove(at: index)
         at = index
       } else if current.style.heading {
@@ -887,7 +1007,7 @@ final class SourceTextView: NSTextView {
     }
     change { document, selected in
       let rows = selected.filter {
-        !document.paragraphs[$0].style.code && !document.paragraphs[$0].style.heading
+        $0 > 0 && !document.paragraphs[$0].style.code && !document.paragraphs[$0].style.heading
       }
       let quoted = !rows.isEmpty && rows.allSatisfy { document.paragraphs[$0].style.quote }
       for row in rows { document.paragraphs[row].style.quote = !quoted }
@@ -922,7 +1042,9 @@ final class SourceTextView: NSTextView {
     guard let index = positions.lastIndex(where: { $0.location <= selectedRange().location })
     else { return true }
     let style = paragraphStyle(at: positions[index].location)
-    if style.code {
+    if index == 0 {
+      moveToBody()
+    } else if style.code {
       toggleCodeBlock()
     } else if style.quote {
       exitQuote(at: index)
@@ -1028,6 +1150,7 @@ final class SourceTextView: NSTextView {
     let positions = lines
     let selection = selectedRange()
     let first = positions.lastIndex { $0.location <= selection.location } ?? 0
+    guard first > 0 else { return }
     let lastCharacter = max(selection.location, NSMaxRange(selection) - 1)
     let last = positions.lastIndex { $0.location <= lastCharacter } ?? first
     var document = readDocument()
@@ -1059,12 +1182,13 @@ final class SourceTextView: NSTextView {
     last = document.subtreeEnd(at: last) - 1
     guard rows[first...last].allSatisfy({ $0.style.depth >= depth }) else { return }
     var neighbor = down ? last + 1 : first - 1
-    guard positions.indices.contains(neighbor) else { return }
+    // Lines never move into or out of the title line.
+    guard first > 0, neighbor > 0, positions.indices.contains(neighbor) else { return }
     if down {
       guard rows[neighbor].style.depth == depth else { return }
       neighbor = document.subtreeEnd(at: neighbor) - 1
     } else {
-      while neighbor > 0 && rows[neighbor].style.depth > depth { neighbor -= 1 }
+      while neighbor > 1 && rows[neighbor].style.depth > depth { neighbor -= 1 }
       guard rows[neighbor].style.depth == depth else { return }
     }
     let group = Array(rows[first...last])

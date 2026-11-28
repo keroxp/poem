@@ -10,6 +10,8 @@ extension NSAttributedString.Key {
   static let quote = Self("Narrative.quote")
   static let codeHeader = Self("Narrative.codeHeader")
   static let decorations = Self("Narrative.decorations")
+  /// Marks the note's title, shown as the first line of the text view.
+  static let titleLine = Self("Narrative.titleLine")
 }
 
 /// Geometry shared by the text view, its layout manager and the paragraph spacing.
@@ -123,10 +125,46 @@ struct ParagraphStyles {
 
 /// Keeps paragraph spacing at block edges current as the text changes, including IME
 /// marked text, by fixing only the edited paragraphs and their neighbors.
-final class BlockSpacing: NSObject, NSTextStorageDelegate {
+final class BlockSpacing: NSObject, NSTextStorageDelegate, NSLayoutManagerDelegate {
   nonisolated(unsafe) var finalStyle = NoteDocument.Style()
+  /// Attributes the first line (the title) always has, whatever was typed or pasted into it.
+  nonisolated(unsafe) var titleAttributes: [NSAttributedString.Key: Any] = [:]
+  /// Space above the title. TextKit ignores a paragraph style's spacing before the first
+  /// paragraph, so the layout manager asks for it here.
+  nonisolated(unsafe) var titleSpacingBefore: CGFloat = 0
+
+  func layoutManager(
+    _ layoutManager: NSLayoutManager, paragraphSpacingBeforeGlyphAt glyphIndex: Int,
+    withProposedLineFragmentRect rect: NSRect
+  ) -> CGFloat {
+    let index = layoutManager.characterIndexForGlyph(at: glyphIndex)
+    if index == 0 { return titleSpacingBefore }
+    guard let storage = layoutManager.textStorage, index < storage.length else { return 0 }
+    let source = storage.string as NSString
+    guard source.paragraphRange(for: NSRange(location: index, length: 0)).location == index else {
+      return 0
+    }
+    let style =
+      storage.attribute(.paragraphStyle, at: index, effectiveRange: nil) as? NSParagraphStyle
+    return style?.paragraphSpacingBefore ?? 0
+  }
   /// Bumped whenever characters change, so cached line ranges know to rebuild.
   nonisolated(unsafe) private(set) var version = 0
+
+  /// Title attributes go on before AppKit fixes attributes, so the font fallback for
+  /// characters the title font lacks (Japanese, for one) still applies afterwards.
+  func textStorage(
+    _ textStorage: NSTextStorage, willProcessEditing editedMask: NSTextStorageEditActions,
+    range editedRange: NSRange, changeInLength delta: Int
+  ) {
+    let styles = ParagraphStyles(storage: textStorage, finalStyle: finalStyle)
+    guard textStorage.length > 0, !titleAttributes.isEmpty else { return }
+    let title = styles.paragraph(at: 0)
+    guard editedRange.location <= NSMaxRange(title), title.length > 0 else { return }
+    // Added rather than set, so IME marked text keeps its underline.
+    for key in Self.bodyKeys { textStorage.removeAttribute(key, range: title) }
+    textStorage.addAttributes(titleAttributes, range: title)
+  }
 
   func textStorage(
     _ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions,
@@ -136,6 +174,12 @@ final class BlockSpacing: NSObject, NSTextStorageDelegate {
     fix(textStorage, around: editedRange)
   }
 
+  /// Keys of body formatting that the title line never carries.
+  private static let bodyKeys: [NSAttributedString.Key] = [
+    .heading, .depth, .number, .codeBlock, .codeBlockID, .quote, .codeHeader, .decorations,
+    .strikethroughStyle, .link, .baselineOffset,
+  ]
+
   func fix(_ storage: NSTextStorage, around range: NSRange) {
     let styles = ParagraphStyles(storage: storage, finalStyle: finalStyle)
     guard storage.length > 0 else { return }
@@ -143,7 +187,10 @@ final class BlockSpacing: NSObject, NSTextStorageDelegate {
     if let before = styles.previous(paragraph) { paragraph = before }
     let end = NSMaxRange(range)
     while true {
-      if paragraph.length > 0 { apply(styles.spacing(of: paragraph), to: paragraph, in: storage) }
+      // The title line keeps its own spacing.
+      if paragraph.length > 0, paragraph.location > 0 {
+        apply(styles.spacing(of: paragraph), to: paragraph, in: storage)
+      }
       guard NSMaxRange(paragraph) < storage.length else { break }
       let next = styles.paragraph(at: NSMaxRange(paragraph))
       // Stop after the first paragraph past the edit: it is the edit's lower neighbor.
@@ -173,6 +220,9 @@ final class BlockLayoutManager: NSLayoutManager {
   nonisolated(unsafe) var metrics = EditorMetrics()
   nonisolated(unsafe) var theme = EditorTheme()
   nonisolated(unsafe) var finalStyle = NoteDocument.Style()
+  /// Font and position of the title line, for its placeholder.
+  nonisolated(unsafe) var titleFont = NSFont.systemFont(ofSize: 30, weight: .semibold)
+  nonisolated(unsafe) var titleTop: CGFloat = 0
 
   override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
     super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
@@ -262,8 +312,16 @@ final class BlockLayoutManager: NSLayoutManager {
     let headerFont = theme.codeFont(size: max(9, CGFloat(metrics.fontSize) - 2), header: true)
     let lineHeight = CGFloat(metrics.lineHeight)
     for paragraph in paragraphs(glyphs, styles) {
-      let style = styles.style(atParagraphStarting: paragraph.location)
       let line = firstLine(paragraph)
+      if paragraph.location == 0 {
+        if styles.isEmpty(paragraph) {
+          ("タイトル" as NSString).draw(
+            at: NSPoint(x: origin.x, y: origin.y + line.minY + titleTop),
+            withAttributes: [.font: titleFont, .foregroundColor: NSColor.placeholderTextColor])
+        }
+        continue
+      }
+      let style = styles.style(atParagraphStarting: paragraph.location)
       if style.code && style.codeHeader {
         // An empty language line shows what to write there.
         guard styles.isEmpty(paragraph) else { continue }

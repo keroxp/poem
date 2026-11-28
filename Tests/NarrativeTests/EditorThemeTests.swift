@@ -15,6 +15,7 @@ struct EditorThemeTests {
     let editor = SourceTextView(
       frame: NSRect(x: 0, y: 0, width: 800, height: 600), textContainer: container)
     storage.delegate = editor.blockSpacing
+    layout.delegate = editor.blockSpacing
     editor.isRichText = true
     editor.allowsUndo = true
     return editor
@@ -36,7 +37,7 @@ struct EditorThemeTests {
       .init(style: .init(quote: true), runs: [.init(text: "引用")]),
       .init(),
     ]
-    editor.load(document)
+    editor.load(title: "Title", body: document)
     editor.selectedRanges = [
       NSValue(range: NSRange(location: 0, length: 1)),
       NSValue(range: NSRange(location: 4, length: 1)),
@@ -44,9 +45,9 @@ struct EditorThemeTests {
     let selections = editor.selectedRanges
     for preset in EditorThemePreset.allCases {
       editor.theme = EditorTheme(preset: preset, fontFamily: "Helvetica")
-      #expect(editor.readDocument() == document)
+      #expect(editor.readNote().body == document)
       #expect(editor.selectedRanges == selections)
-      #expect(editor.readDocument().markdown == document.markdown)
+      #expect(editor.readNote().body.markdown == document.markdown)
     }
   }
 
@@ -56,17 +57,17 @@ struct EditorThemeTests {
     document.paragraphs = [
       .init(runs: [.init(text: "Body"), .init(text: "code", decorations: [.code])])
     ]
-    editor.load(document)
+    editor.load(title: "Title", body: document)
     editor.theme = EditorTheme(preset: .sepia, fontFamily: "Helvetica")
     let storage = try #require(editor.textStorage)
-    let bodyFont = try #require(storage.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
-    let codeFont = try #require(storage.attribute(.font, at: 4, effectiveRange: nil) as? NSFont)
+    let bodyFont = try #require(storage.attribute(.font, at: 6, effectiveRange: nil) as? NSFont)
+    let codeFont = try #require(storage.attribute(.font, at: 10, effectiveRange: nil) as? NSFont)
     #expect(bodyFont.familyName == "Helvetica")
     #expect(codeFont.isFixedPitch)
     editor.theme = EditorTheme(fontFamily: "__UnavailableFont__")
-    let fallback = try #require(storage.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+    let fallback = try #require(storage.attribute(.font, at: 6, effectiveRange: nil) as? NSFont)
     #expect(fallback == NSFont.systemFont(ofSize: 15))
-    #expect(editor.readDocument() == document)
+    #expect(editor.readNote().body == document)
   }
 
   @Test func blockStylesUseIndependentColorsAndFonts() throws {
@@ -82,7 +83,7 @@ struct EditorThemeTests {
         runs: [.init(text: "swift")]),
       .init(style: .init(code: true, codeBlockID: codeID), runs: [.init(text: "Code")]),
     ]
-    editor.load(document)
+    editor.load(title: "Title", body: document)
     editor.theme = EditorTheme(
       fontFamily: "Helvetica", headingTextHex: "AA2233", quoteTextHex: "336644",
       quoteBackgroundHex: "F0F5F0", quoteBarHex: "115522", codeTextHex: "2233AA",
@@ -94,7 +95,7 @@ struct EditorThemeTests {
       editor.theme.codeText,
     ]
     let expectedFamilies = ["Helvetica", "Times", "Georgia", "Menlo", "Menlo"]
-    var offset = 0
+    var offset = 6
     for (index, paragraph) in document.paragraphs.enumerated() {
       let color = try #require(
         storage.attribute(.foregroundColor, at: offset, effectiveRange: nil) as? NSColor)
@@ -103,32 +104,52 @@ struct EditorThemeTests {
       #expect(font.familyName == expectedFamilies[index])
       offset += paragraph.text.utf16.count + 1
     }
-    #expect(editor.readDocument() == document)
+    #expect(editor.readNote().body == document)
     // Clearing overrides restores inheritance without altering document formatting.
     editor.theme = EditorTheme(fontFamily: "Helvetica")
     let headingColor = try #require(
-      storage.attribute(.foregroundColor, at: 5, effectiveRange: nil) as? NSColor)
-    let headingFont = try #require(storage.attribute(.font, at: 5, effectiveRange: nil) as? NSFont)
+      storage.attribute(.foregroundColor, at: 11, effectiveRange: nil) as? NSColor)
+    let headingFont = try #require(storage.attribute(.font, at: 11, effectiveRange: nil) as? NSFont)
     #expect(headingColor == editor.theme.text)
     #expect(headingFont.familyName == "Helvetica")
-    #expect(editor.readDocument() == document)
+    #expect(editor.readNote().body == document)
+  }
+
+  @Test func themeUpdatesTitleWithoutApplyingBodyFormatting() throws {
+    let editor = editor()
+    var body = NoteDocument()
+    body.paragraphs = [.init(runs: [.init(text: "Body")])]
+    editor.load(title: "Title", body: body)
+    editor.theme = EditorTheme(headingTextHex: "AA2233", headingFontFamily: "Times")
+    let storage = try #require(editor.textStorage)
+    let font = try #require(storage.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+    let color = try #require(
+      storage.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)
+    #expect(font.pointSize == 30)
+    #expect(font.familyName == "Times")
+    #expect(color == editor.theme.headingText)
+    #expect(storage.attribute(.titleLine, at: 0, effectiveRange: nil) as? Bool == true)
+    #expect(storage.attribute(.heading, at: 0, effectiveRange: nil) == nil)
+    #expect(editor.readNote().title == "Title")
+    #expect(editor.readNote().body == body)
   }
 
   @Test func themeWaitsForJapaneseComposition() throws {
     let editor = editor()
-    editor.load(NoteDocument())
+    editor.load(title: "Title", body: NoteDocument())
+    editor.setSelectedRange(NSRange(location: 6, length: 0))
     editor.setMarkedText(
       "にほん", selectedRange: NSRange(location: 3, length: 0),
       replacementRange: NSRange(location: NSNotFound, length: 0))
     #expect(editor.hasMarkedText())
     editor.theme = EditorTheme(preset: .midnight)
     #expect(editor.hasMarkedText())
-    #expect(editor.string == "にほん")
+    #expect(editor.string == "Title\nにほん")
     editor.unmarkText()
     #expect(!editor.hasMarkedText())
-    #expect(editor.string == "にほん")
+    #expect(editor.string == "Title\nにほん")
     let color = try #require(
-      editor.textStorage?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)
+      editor.textStorage?.attribute(.foregroundColor, at: 6, effectiveRange: nil) as? NSColor)
     #expect(color == EditorThemePreset.midnight.text)
   }
 
@@ -139,12 +160,13 @@ struct EditorThemeTests {
       backing: .buffered, defer: false)
     window.contentView = editor
     window.makeFirstResponder(editor)
-    editor.load(NoteDocument())
+    editor.load(title: "Title", body: NoteDocument())
+    editor.setSelectedRange(NSRange(location: 6, length: 0))
     editor.insertText("hello", replacementRange: NSRange(location: NSNotFound, length: 0))
     editor.breakUndoCoalescing()
     #expect(editor.undoManager?.canUndo == true)
     editor.theme = EditorTheme(preset: .midnight)
     editor.undoManager?.undo()
-    #expect(editor.string.isEmpty)
+    #expect(editor.string == "Title\n")
   }
 }
