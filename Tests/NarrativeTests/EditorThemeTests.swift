@@ -55,7 +55,9 @@ struct EditorThemeTests {
     let editor = editor()
     var document = NoteDocument()
     document.paragraphs = [
-      .init(runs: [.init(text: "Body"), .init(text: "code", decorations: [.code])])
+      .init(
+        style: .init(depth: 1),
+        runs: [.init(text: "Body"), .init(text: "code", decorations: [.code])])
     ]
     editor.load(title: "Title", body: document)
     editor.theme = EditorTheme(preset: .sepia, fontFamily: "Helvetica")
@@ -75,7 +77,7 @@ struct EditorThemeTests {
     var document = NoteDocument()
     let codeID = UUID()
     document.paragraphs = [
-      .init(runs: [.init(text: "Body")]),
+      .init(style: .init(depth: 1), runs: [.init(text: "Body")]),
       .init(style: .init(heading: true), runs: [.init(text: "Heading")]),
       .init(style: .init(quote: true), runs: [.init(text: "Quote")]),
       .init(
@@ -118,7 +120,7 @@ struct EditorThemeTests {
   @Test func themeUpdatesTitleWithoutApplyingBodyFormatting() throws {
     let editor = editor()
     var body = NoteDocument()
-    body.paragraphs = [.init(runs: [.init(text: "Body")])]
+    body.paragraphs = [.init(style: .init(depth: 1), runs: [.init(text: "Body")])]
     editor.load(title: "Title", body: body)
     editor.theme = EditorTheme(headingTextHex: "AA2233", headingFontFamily: "Times")
     let storage = try #require(editor.textStorage)
