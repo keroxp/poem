@@ -33,6 +33,8 @@ struct Workspace: View {
   @State private var query = ""
   private var themeSettings = EditorThemeSettings()
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.undoManager) private var undoManager
+  @State private var renamingNote: Note?
   @AppStorage(EditorMetrics.fontSizeKey) private var fontSize = EditorMetrics.defaultFontSize
   @AppStorage(EditorMetrics.lineHeightKey) private var lineHeight = EditorMetrics.defaultLineHeight
   @AppStorage(EditorMetrics.wrapWidthKey) private var wrapWidth = EditorMetrics.defaultWrapWidth
@@ -142,6 +144,19 @@ struct Workspace: View {
       copied = false
       if note?.title.isEmpty == true { query = "" }
     }
+    .onChange(of: store.notes.map(\.id)) { previous, current in
+      if let restored = current.first(where: { !previous.contains($0) }) {
+        query = ""
+        selection = restored
+      } else if let selection, !current.contains(selection) {
+        self.selection = visibleNotes.first?.id
+      }
+    }
+    .sheet(item: $renamingNote) { item in
+      RenameNoteSheet(note: item) { title in
+        store.rename(item.id, to: title, undoManager: undoManager)
+      }
+    }
   }
 
   @ViewBuilder
@@ -174,7 +189,17 @@ struct Workspace: View {
         }
         .padding(.vertical, 2)
         .tag(item.id)
+        .contextMenu {
+          Button("名前を変更…") { renamingNote = item }
+          Divider()
+          Button("ゴミ箱に入れる", systemImage: "trash") {
+            store.trash(item.id, undoManager: undoManager)
+          }
+        }
       }
+    }
+    .onDeleteCommand {
+      if let selection { store.trash(selection, undoManager: undoManager) }
     }
     .overlay {
       if !query.isEmpty && visibleNotes.isEmpty {
@@ -254,5 +279,48 @@ struct Workspace: View {
     } else if url.scheme == "http" || url.scheme == "https" {
       NSWorkspace.shared.open(url)
     }
+  }
+}
+
+private struct RenameNoteSheet: View {
+  let note: Note
+  var rename: (String) -> Bool
+  @State private var title: String
+  @State private var failed = false
+  @FocusState private var focused: Bool
+  @Environment(\.dismiss) private var dismiss
+
+  init(note: Note, rename: @escaping (String) -> Bool) {
+    self.note = note
+    self.rename = rename
+    _title = State(initialValue: note.title)
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      Text("名前を変更").font(.headline)
+      TextField("メモの名前", text: $title)
+        .focused($focused)
+        .onSubmit { commit() }
+      if failed {
+        Text("名前を変更できませんでした。保存先のファイルを確認してください。")
+          .font(.caption)
+          .foregroundStyle(.red)
+      }
+      HStack {
+        Spacer()
+        Button("キャンセル") { dismiss() }
+          .keyboardShortcut(.cancelAction)
+        Button("変更", action: commit)
+          .keyboardShortcut(.defaultAction)
+      }
+    }
+    .padding(24)
+    .frame(width: 360)
+    .onAppear { focused = true }
+  }
+
+  private func commit() {
+    if rename(title) { dismiss() } else { failed = true }
   }
 }

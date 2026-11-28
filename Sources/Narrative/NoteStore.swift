@@ -45,14 +45,25 @@ struct Note: Codable, Identifiable {
 @MainActor @Observable
 final class NoteStore {
   private(set) var notes: [Note] = []
-  var error: String? { saveError ?? loadError }
+  var error: String? { operationError ?? saveError ?? loadError }
   private var loadError: String?
   private var saveError: String?
+  private var operationError: String?
   private let library: URL
   private var canSave = false
   private var unsaved = Set<UUID>()
+  private let trashItem: (URL) throws -> URL
 
-  init(directory: URL = AppBuild.notesDirectory) {
+  init(
+    directory: URL = AppBuild.notesDirectory,
+    trashItem: @escaping (URL) throws -> URL = { url in
+      var destination: NSURL?
+      try FileManager.default.trashItem(at: url, resultingItemURL: &destination)
+      guard let destination else { throw CocoaError(.fileWriteUnknown) }
+      return destination as URL
+    }
+  ) {
+    self.trashItem = trashItem
     library = directory.appending(path: "Notes", directoryHint: .isDirectory)
     do {
       let files: [URL]
@@ -130,6 +141,75 @@ final class NoteStore {
     if let document { notes[index].document = document }
     notes[index].modified = .now
     persist(notes[index])
+  }
+
+  /// Sidebar operations commit to disk before changing the list or registering history.
+  @discardableResult
+  func rename(_ id: UUID, to title: String, undoManager: UndoManager?) -> Bool {
+    guard canSave, let index = notes.firstIndex(where: { $0.id == id }) else { return false }
+    let previous = notes[index]
+    guard previous.title != title else { return true }
+    var renamed = previous
+    renamed.title = title
+    renamed.modified = .now
+    do {
+      try NarrativeNoteFile.write(renamed, to: library)
+      notes[index] = renamed
+      unsaved.remove(id)
+      saveError = unsaved.isEmpty ? nil : saveError
+      operationError = nil
+      undoManager?.registerUndo(withTarget: self) { [weak undoManager] store in
+        store.rename(id, to: previous.title, undoManager: undoManager)
+      }
+      undoManager?.setActionName("名前の変更")
+      return true
+    } catch {
+      operationError = "名前を変更できませんでした。保存先のファイルを確認してください。"
+      return false
+    }
+  }
+
+  @discardableResult
+  func trash(_ id: UUID, undoManager: UndoManager?) -> Bool {
+    guard canSave, let index = notes.firstIndex(where: { $0.id == id }) else { return false }
+    let note = notes[index]
+    do {
+      // A failed autosave must never cause the latest edits to be left out of the trash.
+      if unsaved.contains(id) { try NarrativeNoteFile.write(note, to: library) }
+      let url = library.appending(path: NarrativeNoteFile.filename(for: id))
+      let trashedURL = try trashItem(url)
+      notes.remove(at: index)
+      unsaved.remove(id)
+      saveError = unsaved.isEmpty ? nil : saveError
+      operationError = nil
+      undoManager?.registerUndo(withTarget: self) { [weak undoManager] store in
+        store.restore(note, at: index, from: trashedURL, undoManager: undoManager)
+      }
+      undoManager?.setActionName("ゴミ箱に入れる")
+      return true
+    } catch {
+      operationError = "メモをゴミ箱に移動できませんでした。ファイルは削除していません。"
+      return false
+    }
+  }
+
+  private func restore(_ note: Note, at index: Int, from url: URL, undoManager: UndoManager?) {
+    do {
+      guard !notes.contains(where: { $0.id == note.id }) else {
+        throw CocoaError(.fileWriteFileExists)
+      }
+      // moveItem refuses to overwrite an existing file, including one created externally.
+      try FileManager.default.moveItem(
+        at: url, to: library.appending(path: NarrativeNoteFile.filename(for: note.id)))
+      notes.insert(note, at: min(index, notes.count))
+      operationError = nil
+      undoManager?.registerUndo(withTarget: self) { [weak undoManager] store in
+        store.trash(note.id, undoManager: undoManager)
+      }
+      undoManager?.setActionName("ゴミ箱に入れる")
+    } catch {
+      operationError = "メモを復元できませんでした。ゴミ箱と保存先のファイルを確認してください。"
+    }
   }
 
   func applyCorrection(
