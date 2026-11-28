@@ -14,25 +14,14 @@ struct Note: Codable, Identifiable {
     modified = .now
   }
 
-  private enum CodingKeys: String, CodingKey {
-    case id, title, content, document, modified, body, bodyFormat
-  }
+  private enum CodingKeys: String, CodingKey { case id, title, content, modified }
 
   init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
     id = try values.decode(UUID.self, forKey: .id)
     title = try values.decode(String.self, forKey: .title)
+    document = try values.decode(NoteDocument.self, forKey: .content)
     modified = try values.decode(Date.self, forKey: .modified)
-    if values.contains(.content) {
-      document = try values.decode(NoteDocument.self, forKey: .content)
-    } else if values.contains(.document) {
-      document = NoteDocument(legacy: try values.decode(LegacyDocument.self, forKey: .document))
-    } else {
-      let body = try values.decode(String.self, forKey: .body)
-      let format = try values.decodeIfPresent(String.self, forKey: .bodyFormat)
-      document = NoteDocument(
-        legacy: LegacyDocument(markdown: format == nil ? Scrapbox.toMarkdown(body) : body))
-    }
   }
 
   func encode(to encoder: any Encoder) throws {

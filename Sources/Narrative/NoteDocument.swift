@@ -1,29 +1,8 @@
 import Foundation
 
-@propertyWrapper
-struct HeadingFlag: Codable, Equatable {
-  var wrappedValue: Bool
-
-  init(wrappedValue: Bool) { self.wrappedValue = wrappedValue }
-
-  init(from decoder: Decoder) throws {
-    let value = try decoder.singleValueContainer()
-    if let enabled = try? value.decode(Bool.self) {
-      wrappedValue = enabled
-    } else {
-      wrappedValue = try value.decode(Int.self) > 0
-    }
-  }
-
-  func encode(to encoder: Encoder) throws {
-    var value = encoder.singleValueContainer()
-    try value.encode(wrappedValue)
-  }
-}
-
 struct NoteDocument: Codable, Equatable {
   struct Style: Codable, Equatable {
-    @HeadingFlag var heading = false
+    var heading = false
     var depth = 0
     var number: Int?
     var code = false
@@ -47,7 +26,7 @@ struct NoteDocument: Codable, Equatable {
   // AppKit exposes a linear text buffer. The document owns an ordered tree.
   private struct Node: Codable, Equatable {
     var runs: [Run]
-    @HeadingFlag var heading: Bool
+    var heading: Bool
     var number: Int?
     var code: Bool
     var codeBlockID: UUID?
@@ -56,7 +35,7 @@ struct NoteDocument: Codable, Equatable {
   }
 
   private var roots: [Node] = []
-  private enum Keys: CodingKey { case roots, paragraphs }
+  private enum Keys: CodingKey { case roots }
 
   var paragraphs: [Paragraph] {
     get {
@@ -100,12 +79,8 @@ struct NoteDocument: Codable, Equatable {
 
   init(from decoder: Decoder) throws {
     let values = try decoder.container(keyedBy: Keys.self)
-    if values.contains(.roots) {
-      roots = try values.decode([Node].self, forKey: .roots)
-      paragraphs = paragraphs
-    } else {
-      paragraphs = try values.decode([Paragraph].self, forKey: .paragraphs)
-    }
+    roots = try values.decode([Node].self, forKey: .roots)
+    paragraphs = paragraphs
     if roots.isEmpty { paragraphs = [Paragraph()] }
   }
 
@@ -130,47 +105,6 @@ struct NoteDocument: Codable, Equatable {
   var plainText: String { paragraphs.map(\.text).joined(separator: "\n") }
 
   init() { paragraphs = [Paragraph()] }
-  init(legacy: LegacyDocument) {
-    var rows: [Paragraph] = []
-    var ended = false
-    for block in legacy.blocks {
-      var style = Style()
-      switch block {
-      case .heading: style.heading = true
-      case .listItem(let indent, let marker, _, _, _):
-        style.depth = 1 + indent.reduce(0) { $0 + ($1 == "\t" ? 2 : 1) } / 2
-        if case .ordered(let n, _) = marker { style.number = Int(n) }
-      case .codeBlock(_, let body, let closing):
-        style.code = true
-        var lines = body.components(separatedBy: "\n")
-        if lines.count > 1 && lines.last == "" { lines.removeLast() }
-        rows += lines.map { Paragraph(style: style, runs: [Run(text: $0)]) }
-        ended = (closing ?? body).last?.isNewline == true
-        continue
-      case .paragraph: break
-      }
-      let runs = (block.inlines ?? []).map { inline -> Run in
-        var run = Run(text: inline.text)
-        switch inline {
-        case .text: break
-        case .code: run.decorations = [.code]
-        case .link(_, let url, _): run.link = url
-        case .emphasis(let emphasis, _, _):
-          switch emphasis {
-          case .bold: run.decorations = [.bold]
-          case .italic: run.decorations = [.italic]
-          case .boldItalic: run.decorations = [.bold, .italic]
-          case .strikethrough: run.decorations = [.strike]
-          }
-        }
-        return run
-      }
-      rows.append(Paragraph(style: style, runs: runs))
-      ended = block.text.last?.isNewline == true
-    }
-    if ended { rows.append(Paragraph()) }
-    paragraphs = rows
-  }
 
   func containsProse(_ value: String) -> Bool {
     paragraphs.contains {
