@@ -56,7 +56,7 @@ final class SourceTextView: NSTextView {
     para.firstLineHeadIndent = CGFloat(style.depth * 19)
     if style.code { para.tailIndent = -Self.blockInset }
     para.headIndent = para.firstLineHeadIndent
-    let size = CGFloat(metrics.fontSize) + (style.heading ? 3 : 0)
+    let size = CGFloat(style.heading ? metrics.headingFontSize : metrics.fontSize)
     var font =
       style.code || run.decorations.contains(.code)
       ? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
@@ -69,7 +69,8 @@ final class SourceTextView: NSTextView {
     }
     // A fixed line box like CSS line-height, with the glyphs centered in it.
     let glyphHeight = font.ascender - font.descender
-    let lineHeight = max(CGFloat(metrics.lineHeight), ceil(glyphHeight))
+    let lineHeight = max(
+      CGFloat(style.heading ? metrics.headingLineHeight : metrics.lineHeight), ceil(glyphHeight))
     para.minimumLineHeight = lineHeight
     para.maximumLineHeight = lineHeight
     var result: [NSAttributedString.Key: Any] = [

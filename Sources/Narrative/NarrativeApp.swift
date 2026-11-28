@@ -31,6 +31,10 @@ struct Workspace: View {
   @AppStorage(EditorMetrics.fontSizeKey) private var fontSize = EditorMetrics.defaultFontSize
   @AppStorage(EditorMetrics.lineHeightKey) private var lineHeight = EditorMetrics.defaultLineHeight
   @AppStorage(EditorMetrics.wrapWidthKey) private var wrapWidth = EditorMetrics.defaultWrapWidth
+  @AppStorage(EditorMetrics.headingFontSizeKey) private var headingFontSize =
+    EditorMetrics.defaultHeadingFontSize
+  @AppStorage(EditorMetrics.headingLineHeightKey) private var headingLineHeight =
+    EditorMetrics.defaultHeadingLineHeight
   @State private var chatVisible = true
   @State private var copied = false
 
@@ -200,7 +204,9 @@ struct Workspace: View {
         set: { store.edit(note.id, document: $0) }
       ),
       command: command,
-      metrics: EditorMetrics(fontSize: fontSize, lineHeight: lineHeight, wrapWidth: wrapWidth),
+      metrics: EditorMetrics(
+        fontSize: fontSize, lineHeight: lineHeight, wrapWidth: wrapWidth,
+        headingFontSize: headingFontSize, headingLineHeight: headingLineHeight),
       open: openLink
     )
     .frame(maxWidth: .infinity, maxHeight: .infinity)
