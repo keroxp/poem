@@ -14,14 +14,27 @@ extension NSAttributedString.Key {
 final class SourceTextView: NSTextView {
   // Code and quote blocks extend left into the gutter where a list bullet would sit.
   static let blockInset: CGFloat = 12
-  // The scroll view spans the whole pane; the text stays in a centered reading column.
-  static let columnWidth: CGFloat = 660
+  // The scroll view spans the whole pane; the text wraps within a centered column.
   static let columnMargin: CGFloat = 32
+
+  var metrics = EditorMetrics() {
+    didSet {
+      guard metrics != oldValue else { return }
+      load(readDocument())
+      updateInset()
+    }
+  }
 
   override func setFrameSize(_ newSize: NSSize) {
     super.setFrameSize(newSize)
-    let column = min(Self.columnWidth, max(0, newSize.width - Self.columnMargin * 2))
-    let inset = ((newSize.width - column) / 2 + Self.blockInset).rounded()
+    updateInset()
+  }
+
+  private func updateInset() {
+    let width = frame.width
+    let column = min(
+      CGFloat(metrics.wrapWidth) + Self.blockInset * 2, max(0, width - Self.columnMargin * 2))
+    let inset = ((width - column) / 2 + Self.blockInset).rounded()
     if textContainerInset.width != inset {
       textContainerInset = NSSize(width: inset, height: textContainerInset.height)
     }
@@ -37,11 +50,10 @@ final class SourceTextView: NSTextView {
     -> [NSAttributedString.Key: Any]
   {
     let para = NSMutableParagraphStyle()
-    para.lineSpacing = 6
     para.firstLineHeadIndent = CGFloat(style.depth * 19)
     if style.code { para.tailIndent = -Self.blockInset }
     para.headIndent = para.firstLineHeadIndent
-    let size = CGFloat(style.heading ? 18 : 15)
+    let size = CGFloat(metrics.fontSize) + (style.heading ? 3 : 0)
     var font =
       style.code || run.decorations.contains(.code)
       ? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
@@ -52,8 +64,13 @@ final class SourceTextView: NSTextView {
     if run.decorations.contains(.italic) {
       font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
     }
+    // A fixed line box like CSS line-height, with the glyphs centered in it.
+    let glyphHeight = font.ascender - font.descender
+    let lineHeight = max(CGFloat(metrics.lineHeight), ceil(glyphHeight))
+    para.minimumLineHeight = lineHeight
+    para.maximumLineHeight = lineHeight
     var result: [NSAttributedString.Key: Any] = [
-      .font: font, .paragraphStyle: para,
+      .font: font, .paragraphStyle: para, .baselineOffset: (lineHeight - glyphHeight) / 2,
       .foregroundColor: style.quote ? NSColor.secondaryLabelColor : NSColor.labelColor,
       .heading: style.heading, .depth: style.depth, .codeBlock: style.code,
       .quote: style.quote,
@@ -924,7 +941,9 @@ final class SourceTextView: NSTextView {
       if i == positions.count && positions[i - 1].location == length {
         layoutManager.ensureLayout(for: textContainer)
         let extra = layoutManager.extraLineFragmentRect
-        let fallback = NSRect(x: 0, y: fragment.isNull ? 0 : fragment.maxY, width: 0, height: 21)
+        let fallback = NSRect(
+          x: 0, y: fragment.isNull ? 0 : fragment.maxY, width: 0,
+          height: CGFloat(metrics.lineHeight))
         fragment = fragment.union(extra.height > 0 ? extra : fallback)
       }
       if !fragment.isNull {
@@ -972,14 +991,16 @@ final class SourceTextView: NSTextView {
         let glyph = layoutManager.glyphIndexForCharacter(at: line.location)
         rect = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
       }
+      let font = NSFont.systemFont(ofSize: CGFloat(metrics.fontSize) - 1)
+      let lineHeight = max(CGFloat(metrics.lineHeight), ceil(font.ascender - font.descender))
       let x = textContainerOrigin.x + CGFloat(style.depth * 19) - 18
-      let y = textContainerOrigin.y + rect.minY
+      let y =
+        textContainerOrigin.y + rect.minY
+        + (min(rect.height, lineHeight) - font.ascender + font.descender) / 2
       let marker = style.number.map { "\($0)." } ?? "•"
       (marker as NSString).draw(
         at: NSPoint(x: x, y: y),
-        withAttributes: [
-          .font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.secondaryLabelColor,
-        ])
+        withAttributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])
     }
   }
 }

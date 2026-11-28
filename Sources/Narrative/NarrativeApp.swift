@@ -18,6 +18,9 @@ struct NarrativeApp: App {
           .keyboardShortcut("n")
       }
     }
+    Settings {
+      EditorSettingsView()
+    }
   }
 }
 
@@ -25,6 +28,9 @@ struct Workspace: View {
   let store: NoteStore
   @Binding var selection: UUID?
   @State private var query = ""
+  @AppStorage(EditorMetrics.fontSizeKey) private var fontSize = EditorMetrics.defaultFontSize
+  @AppStorage(EditorMetrics.lineHeightKey) private var lineHeight = EditorMetrics.defaultLineHeight
+  @AppStorage(EditorMetrics.wrapWidthKey) private var wrapWidth = EditorMetrics.defaultWrapWidth
   @State private var chatVisible = true
   @State private var copied = false
 
@@ -194,6 +200,7 @@ struct Workspace: View {
         set: { store.edit(note.id, document: $0) }
       ),
       command: command,
+      metrics: EditorMetrics(fontSize: fontSize, lineHeight: lineHeight, wrapWidth: wrapWidth),
       open: openLink
     )
     .frame(maxWidth: .infinity, maxHeight: .infinity)

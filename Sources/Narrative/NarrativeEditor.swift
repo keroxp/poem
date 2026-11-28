@@ -79,6 +79,7 @@ struct NarrativeEditor: NSViewRepresentable {
   @Binding var title: String
   @Binding var document: NoteDocument
   var command: EditorCommand?
+  var metrics = EditorMetrics()
   var open: (URL) -> Void
 
   func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -117,6 +118,7 @@ struct NarrativeEditor: NSViewRepresentable {
     let coordinator = context.coordinator
     editor.coordinator = coordinator
     editor.delegate = coordinator
+    editor.metrics = metrics
     editor.load(document)
     content.titleField.stringValue = title
     content.titleField.delegate = coordinator
@@ -135,6 +137,10 @@ struct NarrativeEditor: NSViewRepresentable {
     coordinator.parent = self
     guard let content = scroll.documentView as? EditorDocumentView else { return }
     let editor = content.textView
+    if editor.metrics != metrics {
+      editor.metrics = metrics
+      content.relayout()
+    }
     if content.titleField.currentEditor() == nil, content.titleField.stringValue != title {
       content.titleField.stringValue = title
     }
