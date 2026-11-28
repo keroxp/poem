@@ -11,9 +11,73 @@ struct EditorCommand: Equatable {
   let action: Action
 }
 
+// Scrolls the title together with the body: a flipped document view stacking both.
+final class EditorDocumentView: NSView {
+  static let titleTop: CGFloat = 34
+  static let spacing: CGFloat = 14
+
+  let titleField = NSTextField(string: "")
+  let textView: SourceTextView
+  private var laying = false
+
+  override var isFlipped: Bool { true }
+
+  init(textView: SourceTextView) {
+    self.textView = textView
+    super.init(frame: .zero)
+    titleField.isBordered = false
+    titleField.drawsBackground = false
+    titleField.focusRingType = .none
+    titleField.font = .systemFont(ofSize: 30, weight: .semibold)
+    titleField.placeholderString = "タイトル"
+    titleField.usesSingleLineMode = true
+    titleField.lineBreakMode = .byTruncatingTail
+    titleField.cell?.isScrollable = true
+    titleField.setAccessibilityLabel("メモのタイトル")
+    addSubview(titleField)
+    addSubview(textView)
+    textView.postsFrameChangedNotifications = true
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(relayout), name: NSView.frameDidChangeNotification,
+      object: textView)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError() }
+
+  override func viewDidMoveToSuperview() {
+    super.viewDidMoveToSuperview()
+    guard let clip = superview else { return }
+    clip.postsFrameChangedNotifications = true
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(relayout), name: NSView.frameDidChangeNotification, object: clip)
+    relayout()
+  }
+
+  @objc func relayout() {
+    guard !laying, let clip = superview else { return }
+    laying = true
+    defer { laying = false }
+    let width = clip.bounds.width
+    let titleHeight = ceil(titleField.intrinsicContentSize.height)
+    let textTop = Self.titleTop + titleHeight + Self.spacing
+    textView.minSize = NSSize(width: 0, height: max(0, clip.bounds.height - textTop))
+    if textView.frame.minY != textTop || textView.frame.width != width {
+      textView.frame = NSRect(
+        x: 0, y: textTop, width: width, height: max(textView.frame.height, textView.minSize.height))
+    }
+    textView.sizeToFit()
+    let inset = textView.textContainerInset.width
+    titleField.frame = NSRect(
+      x: inset, y: Self.titleTop, width: max(0, width - inset * 2), height: titleHeight)
+    let size = NSSize(width: width, height: max(clip.bounds.height, textView.frame.maxY))
+    if frame.size != size { setFrameSize(size) }
+  }
+}
+
 struct NarrativeEditor: NSViewRepresentable {
+  @Binding var title: String
   @Binding var document: NoteDocument
-  var focusRequest: Int
   var command: EditorCommand?
   var open: (URL) -> Void
 
@@ -36,7 +100,6 @@ struct NarrativeEditor: NSViewRepresentable {
     editor.maxSize = NSSize(
       width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
     editor.isVerticallyResizable = true
-    editor.autoresizingMask = [.width]
     editor.drawsBackground = false
     editor.textContainerInset = NSSize(width: SourceTextView.blockInset, height: 8)
     editor.isRichText = true
@@ -48,26 +111,32 @@ struct NarrativeEditor: NSViewRepresentable {
     editor.isContinuousSpellCheckingEnabled = false
     editor.setAccessibilityLabel("本文")
     editor.setAccessibilityHelp("Tabでリスト。ルートでEnterを押すと見出し。文字装飾はツールバーから行えます。")
-    scroll.documentView = editor
+    let content = EditorDocumentView(textView: editor)
+    scroll.documentView = content
 
     let coordinator = context.coordinator
     editor.coordinator = coordinator
     editor.delegate = coordinator
     editor.load(document)
+    content.titleField.stringValue = title
+    content.titleField.delegate = coordinator
+    if title.isEmpty {
+      DispatchQueue.main.async { [weak content] in
+        guard let content else { return }
+        content.window?.makeFirstResponder(content.titleField)
+      }
+    }
     return scroll
   }
 
   func updateNSView(_ scroll: NSScrollView, context: Context) {
     let coordinator = context.coordinator
-    let shouldFocus = coordinator.parent.focusRequest != focusRequest
     let pending = coordinator.parent.command?.id != command?.id ? command : nil
     coordinator.parent = self
-    guard let editor = scroll.documentView as? SourceTextView else { return }
-    if shouldFocus {
-      DispatchQueue.main.async { [weak editor] in
-        guard let editor else { return }
-        editor.window?.makeFirstResponder(editor)
-      }
+    guard let content = scroll.documentView as? EditorDocumentView else { return }
+    let editor = content.textView
+    if content.titleField.currentEditor() == nil, content.titleField.stringValue != title {
+      content.titleField.stringValue = title
     }
     if !editor.hasMarkedText(), editor.lastDocument != document { editor.load(document) }
     if let pending {
@@ -80,10 +149,24 @@ struct NarrativeEditor: NSViewRepresentable {
   }
 
   @MainActor
-  final class Coordinator: NSObject, NSTextViewDelegate {
+  final class Coordinator: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
     var parent: NarrativeEditor
 
     init(_ parent: NarrativeEditor) { self.parent = parent }
+
+    func controlTextDidChange(_ notification: Notification) {
+      guard let field = notification.object as? NSTextField else { return }
+      if parent.title != field.stringValue { parent.title = field.stringValue }
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool
+    {
+      guard selector == #selector(NSResponder.insertNewline(_:)),
+        let content = control.superview as? EditorDocumentView
+      else { return false }
+      content.window?.makeFirstResponder(content.textView)
+      return true
+    }
 
     func textDidChange(_ notification: Notification) {
       guard let editor = notification.object as? SourceTextView else { return }

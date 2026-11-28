@@ -27,8 +27,6 @@ struct Workspace: View {
   @State private var query = ""
   @State private var chatVisible = true
   @State private var copied = false
-  @State private var bodyFocusRequest = 0
-  @FocusState private var titleFocused: Bool
 
   private var note: Note? { store.notes.first { $0.id == selection } }
   private var visibleNotes: [Note] {
@@ -53,6 +51,7 @@ struct Workspace: View {
         }
       }
       .frame(minWidth: 365, maxWidth: .infinity, maxHeight: .infinity)
+      .navigationTitle(note?.displayTitle ?? "narrative")
       .safeAreaInset(edge: .top, spacing: 0) { errorBanner }
       .inspector(isPresented: $chatVisible) {
         MockChat(note: note, store: store)
@@ -126,10 +125,7 @@ struct Workspace: View {
     .onChange(of: note?.title) { copied = false }
     .onChange(of: selection) {
       copied = false
-      if note?.title.isEmpty == true {
-        query = ""
-        titleFocused = true
-      }
+      if note?.title.isEmpty == true { query = "" }
     }
   }
 
@@ -188,37 +184,19 @@ struct Workspace: View {
   }
 
   private func editor(_ note: Note) -> some View {
-    VStack(spacing: 0) {
-      VStack(alignment: .leading, spacing: 14) {
-        TextField(
-          "タイトル",
-          text: Binding(
-            get: { store.notes.first { $0.id == note.id }?.title ?? "" },
-            set: { store.edit(note.id, title: $0) }
-          )
-        )
-        .textFieldStyle(.plain)
-        .font(.system(size: 30, weight: .semibold))
-        .focused($titleFocused)
-        .onSubmit { bodyFocusRequest += 1 }
-        .padding(.top, 34)
-        .padding(.leading, SourceTextView.blockInset)
-        .accessibilityLabel("メモのタイトル")
-        .frame(maxWidth: SourceTextView.columnWidth)
-        .padding(.horizontal, SourceTextView.columnMargin)
-        .frame(maxWidth: .infinity)
-
-        NarrativeEditor(
-          document: Binding(
-            get: { store.notes.first { $0.id == note.id }?.document ?? NoteDocument() },
-            set: { store.edit(note.id, document: $0) }
-          ),
-          focusRequest: bodyFocusRequest,
-          command: command,
-          open: openLink)
-      }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
+    NarrativeEditor(
+      title: Binding(
+        get: { store.notes.first { $0.id == note.id }?.title ?? "" },
+        set: { store.edit(note.id, title: $0) }
+      ),
+      document: Binding(
+        get: { store.notes.first { $0.id == note.id }?.document ?? NoteDocument() },
+        set: { store.edit(note.id, document: $0) }
+      ),
+      command: command,
+      open: openLink
+    )
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
     .safeAreaInset(edge: .bottom, spacing: 0) {
       HStack {
         Text("\(note.document.plainText.count) 文字")
