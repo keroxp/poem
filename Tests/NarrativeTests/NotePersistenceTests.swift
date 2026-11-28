@@ -38,10 +38,43 @@ struct NotePersistenceTests {
     #expect(rows[3].style.isCode)
     #expect(NoteDocument.sameCodeBlock(rows[3].style, rows[4].style))
     #expect(try Data(contentsOf: file) == original)
-    store.save()
+    let migrated = directory.appending(path: "Notes")
+      .appending(path: NarrativeNoteFile.filename(for: note.id))
+    let stored = try JSONDecoder().decode(NarrativeNoteFile.self, from: Data(contentsOf: migrated))
+    #expect(stored.note.id == note.id)
+    #expect(stored.note.modified == note.modified)
     let reopened = NoteStore(directory: directory)
     #expect(reopened.error == nil)
     #expect(reopened.notes.first?.document == note.document)
+  }
+
+  @Test func editingOneNoteLeavesOtherFilesAlone() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = NoteStore(directory: directory)
+    let first = try #require(store.notes.first)
+    let second = try #require(store.notes.dropFirst().first)
+    let library = directory.appending(path: "Notes")
+    let firstFile = library.appending(path: NarrativeNoteFile.filename(for: first.id))
+    let secondFile = library.appending(path: NarrativeNoteFile.filename(for: second.id))
+    // A distinctive suffix detects a rewrite even if the decoded content stays the same.
+    var untouched = try Data(contentsOf: secondFile)
+    untouched.append(0x0A)
+    try untouched.write(to: secondFile)
+    store.edit(first.id, title: "Renamed")
+    #expect(try Data(contentsOf: secondFile) == untouched)
+    let saved = try JSONDecoder().decode(NarrativeNoteFile.self, from: Data(contentsOf: firstFile))
+    #expect(saved.note.title == "Renamed")
+    #expect(saved.note.id == first.id)
+
+    let corrupt = Data("broken".utf8)
+    try corrupt.write(to: secondFile)
+    let reopened = NoteStore(directory: directory)
+    #expect(reopened.error != nil)
+    #expect(reopened.notes.count == store.notes.count - 1)
+    reopened.edit(first.id, title: "Still editable")
+    #expect(try Data(contentsOf: secondFile) == corrupt)
+    #expect(reopened.error != nil)
   }
 
   @Test func oldFlagsStillRoundTripAndNewKindsAreWritten() throws {

@@ -147,7 +147,7 @@ struct Workspace: View {
       HStack {
         Label(error, systemImage: "exclamationmark.circle")
         Spacer()
-        if !store.notes.isEmpty { Button("再試行", action: store.save) }
+        if store.hasUnsavedNotes { Button("再試行", action: store.save) }
       }
       .padding(10)
       .glassEffect(.regular.tint(.orange.opacity(0.25)), in: .rect(cornerRadius: 12))

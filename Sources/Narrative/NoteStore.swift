@@ -45,16 +45,53 @@ struct Note: Codable, Identifiable {
 @MainActor @Observable
 final class NoteStore {
   private(set) var notes: [Note] = []
-  private(set) var error: String?
-  private let file: URL
+  var error: String? { saveError ?? loadError }
+  private var loadError: String?
+  private var saveError: String?
+  private let library: URL
+  private var canSave = false
+  private var unsaved = Set<UUID>()
 
   init(
     directory: URL = URL.applicationSupportDirectory.appending(
       path: "Narrative", directoryHint: .isDirectory)
   ) {
-    file = directory.appending(path: "notes.json")
+    library = directory.appending(path: "Notes", directoryHint: .isDirectory)
     do {
-      notes = try JSONDecoder().decode([Note].self, from: Data(contentsOf: file))
+      let files: [URL]
+      do {
+        files = try FileManager.default.contentsOfDirectory(
+          at: library, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
+      } catch let failure as CocoaError where failure.code == .fileReadNoSuchFile {
+        notes = try Self.initialNotes(in: directory)
+        try installLibrary(in: directory)
+        canSave = true
+        return
+      }
+
+      for file in files where file.pathExtension == NarrativeNoteFile.fileExtension {
+        do {
+          let note = try JSONDecoder().decode(NarrativeNoteFile.self, from: Data(contentsOf: file))
+            .note
+          guard file.lastPathComponent == NarrativeNoteFile.filename(for: note.id) else {
+            throw CocoaError(.fileReadCorruptFile)
+          }
+          notes.append(note)
+        } catch {
+          loadError = "一部のメモを開けませんでした。保存先のファイルを確認してください。"
+        }
+      }
+      canSave = true
+    } catch {
+      notes = []
+      loadError = "メモを開けませんでした。保存先のファイルを確認してから、アプリを再起動してください。"
+    }
+  }
+
+  private static func initialNotes(in directory: URL) throws -> [Note] {
+    let legacy = directory.appending(path: "notes.json")
+    do {
+      return try JSONDecoder().decode([Note].self, from: Data(contentsOf: legacy))
     } catch let failure as CocoaError where failure.code == .fileReadNoSuchFile {
       var sample = NoteDocument()
       sample.lines = [
@@ -62,30 +99,40 @@ final class NoteStore {
         .init(runs: [.init(text: "あとで書き足すこと")]),
         .init(style: .init(depth: 1), runs: [.init(text: "川沿いで見つけた小さな店")]),
       ]
-      notes = [Note(title: "朝の散歩", document: sample), Note(title: "記事の種"), Note(title: "読書メモ")]
-      save()
-    } catch {
-      self.error = "メモを開けませんでした。保存先のファイルを確認してから、アプリを再起動してください。"
-      canSave = false
+      return [Note(title: "朝の散歩", document: sample), Note(title: "記事の種"), Note(title: "読書メモ")]
     }
   }
 
-  private var canSave = true
+  /// Publish the library only after every note has been written. A failed migration can retry
+  /// from the untouched legacy file on the next launch.
+  private func installLibrary(in directory: URL) throws {
+    let manager = FileManager.default
+    let staging = directory.appending(
+      path: ".notes-" + UUID().uuidString, directoryHint: .isDirectory)
+    try manager.createDirectory(at: staging, withIntermediateDirectories: true)
+    defer { try? manager.removeItem(at: staging) }
+    var ids = Set<UUID>()
+    for note in notes {
+      guard ids.insert(note.id).inserted else { throw CocoaError(.fileReadCorruptFile) }
+      try NarrativeNoteFile.write(note, to: staging)
+    }
+    try manager.moveItem(at: staging, to: library)
+  }
 
   func create() -> UUID? {
     guard canSave else { return nil }
     let note = Note(title: "")
     notes.insert(note, at: 0)
-    save()
+    persist(note)
     return note.id
   }
 
   func edit(_ id: UUID, title: String? = nil, document: NoteDocument? = nil) {
-    guard let index = notes.firstIndex(where: { $0.id == id }) else { return }
+    guard canSave, let index = notes.firstIndex(where: { $0.id == id }) else { return }
     if let title { notes[index].title = title }
     if let document { notes[index].document = document }
     notes[index].modified = .now
-    save()
+    persist(notes[index])
   }
 
   func applyCorrection(
@@ -98,15 +145,21 @@ final class NoteStore {
     return true
   }
 
+  var hasUnsavedNotes: Bool { !unsaved.isEmpty }
+
   func save() {
-    guard canSave else { return }
-    do {
-      try FileManager.default.createDirectory(
-        at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-      try JSONEncoder().encode(notes).write(to: file, options: .atomic)
-      error = nil
-    } catch {
-      self.error = "メモを保存できませんでした。"
+    for note in notes where unsaved.contains(note.id) {
+      persist(note)
     }
+  }
+
+  private func persist(_ note: Note) {
+    do {
+      try NarrativeNoteFile.write(note, to: library)
+      unsaved.remove(note.id)
+    } catch {
+      unsaved.insert(note.id)
+    }
+    saveError = unsaved.isEmpty ? nil : "メモを保存できませんでした。"
   }
 }
