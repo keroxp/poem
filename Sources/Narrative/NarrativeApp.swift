@@ -217,6 +217,7 @@ struct Workspace: View {
             set: { store.edit(note.id, document: $0) }
           ),
           focusRequest: bodyFocusRequest,
+          codeBlockRequest: codeBlockRequest,
           open: openLink)
       }
       .frame(maxWidth: 660)
@@ -227,15 +228,20 @@ struct Workspace: View {
       HStack {
         Text("\(note.document.plainText.count) 文字")
         Spacer()
-        Button {
-          showSyntax.toggle()
+        Menu {
+          Button("コードブロックを挿入／終了") { codeBlockRequest += 1 }
+          Button("編集操作") { showSyntax = true }
         } label: {
-          Label("編集操作", systemImage: "questionmark.circle")
+          Label("編集操作", systemImage: "ellipsis.circle")
         }
-        .buttonStyle(.plain)
+        .menuStyle(.borderlessButton)
+        .fixedSize()
         .popover(isPresented: $showSyntax) {
           VStack(alignment: .leading, spacing: 9) {
             Text("ルートで ⌘Enter  子リストを開始")
+            Text("見出し直下で ⌘Enter  ブロックを分割")
+            Text("⌃⌘C  コードブロックを挿入／終了")
+            Text("コードブロック内で ⌘Enter  通常行に戻る")
             Text("文字を選択して右クリック  文字装飾")
             Text("Tab / Shift-Tab  リスト・字下げ")
             Text("Control + 矢印キー  行の移動")
@@ -253,6 +259,7 @@ struct Workspace: View {
   }
 
   @State private var showSyntax = false
+  @State private var codeBlockRequest = 0
 
   private func copy(_ text: String) {
     NSPasteboard.general.clearContents()

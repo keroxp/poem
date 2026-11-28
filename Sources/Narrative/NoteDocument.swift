@@ -27,6 +27,7 @@ struct NoteDocument: Codable, Equatable {
     var depth = 0
     var number: Int?
     var code = false
+    var codeBlockID: UUID?
   }
 
   enum Decoration: String, Codable, CaseIterable { case bold, italic, strike, code }
@@ -49,6 +50,7 @@ struct NoteDocument: Codable, Equatable {
     @HeadingFlag var heading: Bool
     var number: Int?
     var code: Bool
+    var codeBlockID: UUID?
     var children: [Node]
     var extraIndent: Int?
   }
@@ -64,7 +66,7 @@ struct NoteDocument: Codable, Equatable {
           let level = depth + (node.extraIndent ?? 0)
           let style = Style(
             heading: level == 0 && node.heading, depth: level, number: node.number,
-            code: node.code)
+            code: node.code, codeBlockID: node.codeBlockID)
           result.append(Paragraph(style: style, runs: node.runs))
           append(node.children, depth: level + 1)
         }
@@ -86,7 +88,8 @@ struct NoteDocument: Codable, Equatable {
           nodes.append(
             Node(
               runs: row.runs, heading: level == 0 && row.style.heading, number: row.style.number,
-              code: row.style.code, children: siblings(parentDepth: level),
+              code: row.style.code, codeBlockID: row.style.codeBlockID,
+              children: siblings(parentDepth: level),
               extraIndent: extra > 0 ? extra : nil))
         }
         return nodes
@@ -117,6 +120,11 @@ struct NoteDocument: Codable, Equatable {
     var end = index + 1
     while end < paragraphs.count && paragraphs[end].style.depth > depth { end += 1 }
     return end
+  }
+
+  static func sameCodeBlock(_ first: Style, _ second: Style) -> Bool {
+    first.code && second.code && first.depth == second.depth
+      && first.codeBlockID == second.codeBlockID
   }
 
   var plainText: String { paragraphs.map(\.text).joined(separator: "\n") }

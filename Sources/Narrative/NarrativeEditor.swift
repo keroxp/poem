@@ -4,6 +4,7 @@ import SwiftUI
 struct NarrativeEditor: NSViewRepresentable {
   @Binding var document: NoteDocument
   var focusRequest: Int
+  var codeBlockRequest: Int
   var open: (URL) -> Void
 
   func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -49,6 +50,7 @@ struct NarrativeEditor: NSViewRepresentable {
   func updateNSView(_ scroll: NSScrollView, context: Context) {
     let coordinator = context.coordinator
     let shouldFocus = coordinator.parent.focusRequest != focusRequest
+    let insertCodeBlock = coordinator.parent.codeBlockRequest != codeBlockRequest
     coordinator.parent = self
     guard let editor = scroll.documentView as? SourceTextView else { return }
     if shouldFocus {
@@ -57,8 +59,14 @@ struct NarrativeEditor: NSViewRepresentable {
         editor.window?.makeFirstResponder(editor)
       }
     }
-    guard !editor.hasMarkedText(), editor.lastDocument != document else { return }
-    editor.load(document)
+    if !editor.hasMarkedText(), editor.lastDocument != document { editor.load(document) }
+    if insertCodeBlock {
+      DispatchQueue.main.async { [weak editor] in
+        guard let editor, let window = editor.window else { return }
+        window.makeFirstResponder(editor)
+        editor.toggleCodeBlock()
+      }
+    }
   }
 
   @MainActor

@@ -12,13 +12,19 @@ extension NoteDocument {
       while let last = sections.last, last >= depth { sections.removeLast() }
       if paragraph.style.code {
         var code = [String]()
-        while index < paragraphs.count && paragraphs[index].style.code {
+        while index < paragraphs.count
+          && Self.sameCodeBlock(paragraph.style, paragraphs[index].style)
+        {
           code.append(paragraphs[index].text)
           index += 1
         }
         let fence = String(
           repeating: "`", count: max(3, longestBackticks(code.joined(separator: "\n")) + 1))
-        lines += [fence] + code + [fence]
+        let indentation = max(0, depth - (sections.last ?? 0) - 1)
+        let prefix = String(repeating: "  ", count: indentation)
+        if let last = lines.last, !last.isEmpty { lines.append("") }
+        lines += ([fence] + code + [fence]).map { prefix + $0 }
+        lines.append("")
         continue
       }
       let text = paragraph.runs.map(exportRun).joined()
@@ -65,13 +71,15 @@ extension NoteDocument {
   }
 
   var scrapbox: String {
-    var inCode = false
+    var previousCode: Style?
     return paragraphs.map { p in
       if p.style.code {
-        defer { inCode = true }
-        return (inCode ? "" : "code:\n") + " " + p.text
+        let indent = String(repeating: " ", count: max(0, p.style.depth))
+        let continued = previousCode.map { Self.sameCodeBlock($0, p.style) } ?? false
+        previousCode = p.style
+        return (continued ? "" : indent + "code:\n") + indent + " " + p.text
       }
-      inCode = false
+      previousCode = nil
       var line = p.runs.map { run in
         var value = run.text
         if let link = run.link {

@@ -6,6 +6,7 @@ extension NSAttributedString.Key {
   fileprivate static let depth = Self("Narrative.depth")
   fileprivate static let number = Self("Narrative.number")
   fileprivate static let codeBlock = Self("Narrative.codeBlock")
+  fileprivate static let codeBlockID = Self("Narrative.codeBlockID")
   fileprivate static let decorations = Self("Narrative.decorations")
 }
 
@@ -23,6 +24,10 @@ final class SourceTextView: NSTextView {
     let para = NSMutableParagraphStyle()
     para.lineSpacing = 6
     para.firstLineHeadIndent = CGFloat(style.depth * 19)
+    if style.code {
+      para.firstLineHeadIndent += 10
+      para.tailIndent = -10
+    }
     para.headIndent = para.firstLineHeadIndent
     let size = CGFloat(style.heading ? 18 : 15)
     var font =
@@ -41,6 +46,7 @@ final class SourceTextView: NSTextView {
       .decorations: run.decorations.map(\.rawValue).sorted(),
     ]
     if let n = style.number { result[.number] = n }
+    if let id = style.codeBlockID { result[.codeBlockID] = id.uuidString }
     if run.decorations.contains(.strike) { result[.strikethroughStyle] = 1 }
     if let link = run.link { result[.link] = URL(string: link) ?? (link as Any) }
     return result
@@ -49,7 +55,8 @@ final class SourceTextView: NSTextView {
   private func style(_ attrs: [NSAttributedString.Key: Any]) -> NoteDocument.Style {
     .init(
       heading: attrs[.heading] as? Bool ?? false, depth: attrs[.depth] as? Int ?? 0,
-      number: attrs[.number] as? Int, code: attrs[.codeBlock] as? Bool ?? false)
+      number: attrs[.number] as? Int, code: attrs[.codeBlock] as? Bool ?? false,
+      codeBlockID: (attrs[.codeBlockID] as? String).flatMap(UUID.init(uuidString:)))
   }
 
   private func run(_ text: String, _ attrs: [NSAttributedString.Key: Any]) -> NoteDocument.Run {
@@ -313,17 +320,33 @@ final class SourceTextView: NSTextView {
         location: start + selection.location - positions[first].location, length: selection.length))
   }
 
-  override func insertTab(_ sender: Any?) { indent(1) }
+  override func insertTab(_ sender: Any?) {
+    if !hasMarkedText(), selectedRanges.count == 1,
+      let line = lines.last(where: { $0.location <= selectedRange().location }),
+      paragraphStyle(at: line.location).code
+    {
+      insertText("\t", replacementRange: selectedRange())
+    } else {
+      indent(1)
+    }
+  }
   override func insertBacktab(_ sender: Any?) { indent(-1) }
 
   override func deleteBackward(_ sender: Any?) {
     if replaceAcrossSelections(with: "", deleting: #selector(deleteBackward(_:))) { return }
     let selection = selectedRange()
-    if !hasMarkedText(), selectedRanges.count == 1, selection.length == 0,
-      lines.contains(where: { $0.location == selection.location })
-    {
+    if !hasMarkedText(), selectedRanges.count == 1, selection.length == 0 {
+      let positions = lines
+      guard let index = positions.firstIndex(where: { $0.location == selection.location }) else {
+        super.deleteBackward(sender)
+        return
+      }
+      if positions[index].length == 0, positions.count > 1 {
+        deleteEmptyLine(at: index, positions: positions)
+        return
+      }
       let current = paragraphStyle(at: selection.location)
-      if current.depth > 0 {
+      if current.depth > 0 && !current.code {
         indent(-1)
         return
       }
@@ -335,6 +358,21 @@ final class SourceTextView: NSTextView {
     super.deleteBackward(sender)
   }
 
+  private func deleteEmptyLine(at index: Int, positions: [NSRange]) {
+    var document = readDocument()
+    var rows = document.paragraphs
+    let end = document.subtreeEnd(at: index)
+    // Promote any children so they keep their order when their empty parent is removed.
+    for child in (index + 1)..<end {
+      rows[child].style.depth -= 1
+      if rows[child].style.depth == 0 { rows[child].style.number = nil }
+    }
+    rows.remove(at: index)
+    document.paragraphs = rows
+    let caret = index == 0 ? 0 : NSMaxRange(positions[index - 1])
+    restore(document, selection: NSRange(location: caret, length: 0))
+  }
+
   override func insertNewline(_ sender: Any?) {
     if replaceAcrossSelections(with: "\n") { return }
     guard !hasMarkedText(), selectedRanges.count == 1 else {
@@ -342,13 +380,12 @@ final class SourceTextView: NSTextView {
       return
     }
     let selection = selectedRange()
-    guard let line = lines.last(where: { $0.location <= selection.location }) else { return }
-    let current = paragraphStyle(at: line.location)
-    if selection.length == 0, line.length == 0, current.depth > 0 {
-      indent(-1)
+    let positions = lines
+    guard let index = positions.lastIndex(where: { $0.location <= selection.location }) else {
       return
     }
-
+    let line = positions[index]
+    let current = paragraphStyle(at: line.location)
     let startsBlock =
       current.depth == 0 && !current.code && line.length > 0
     if startsBlock && NSMaxRange(selection) <= NSMaxRange(line) {
@@ -387,6 +424,14 @@ final class SourceTextView: NSTextView {
     guard row.style.depth == 0, !row.style.code, !row.text.isEmpty else { return }
     let split =
       splitAtCursor ? selection.location - positions[index].location : row.text.utf16.count
+    if !row.style.heading, split == row.text.utf16.count, index + 1 < rows.count,
+      rows[index + 1].style.depth > 0
+    {
+      rows[index].style.heading = true
+      doc.paragraphs = rows
+      restore(doc, selection: NSRange(location: positions[index + 1].location, length: 0))
+      return
+    }
     let suffix = split + (splitAtCursor ? selection.length : 0)
     var consumed = 0
     var left: [NoteDocument.Run] = []
@@ -432,6 +477,12 @@ final class SourceTextView: NSTextView {
     guard !hasMarkedText() else { return false }
     let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
     // Some layouts switch mappings while Command is down (for example Dvorak–QWERTY ⌘).
+    if mods == [.control, .command],
+      event.characters(byApplyingModifiers: .command)?.lowercased() == "c"
+    {
+      toggleCodeBlock()
+      return true
+    }
     let key = event.characters?.lowercased()
     if mods == .command {
       switch key {
@@ -464,10 +515,89 @@ final class SourceTextView: NSTextView {
     return false
   }
 
+  func toggleCodeBlock() {
+    guard !hasMarkedText(), selectedRanges.count == 1, insertionCarets.isEmpty else { return }
+    let positions = lines
+    let selection = selectedRange()
+    guard let index = positions.lastIndex(where: { $0.location <= selection.location }) else {
+      return
+    }
+    var document = readDocument()
+    var rows = document.paragraphs
+    let current = rows[index]
+    let start: Int
+    if current.style.code {
+      var end = index + 1
+      while end < rows.count && NoteDocument.sameCodeBlock(current.style, rows[end].style) {
+        end += 1
+      }
+      let following = NoteDocument.Paragraph(style: .init(depth: current.style.depth))
+      if end < rows.count, rows[end].text.isEmpty, rows[end].style == following.style {
+        start = end
+      } else {
+        rows.insert(following, at: end)
+        start = end
+      }
+    } else {
+      let end = document.subtreeEnd(at: index)
+      let depth = current.style.depth + (current.style.heading ? 1 : 0)
+      let row = NoteDocument.Paragraph(style: .init(depth: depth, code: true, codeBlockID: UUID()))
+      if current.text.isEmpty && !current.style.heading && end == index + 1 {
+        rows[index] = row
+        start = index
+      } else if current.style.heading {
+        start = index + 1
+        rows.insert(row, at: start)
+      } else {
+        start = end
+        rows.insert(row, at: start)
+      }
+    }
+    document.paragraphs = rows
+    let offset = rows.prefix(start).reduce(0) { $0 + $1.text.utf16.count + 1 }
+    restore(document, selection: NSRange(location: offset, length: 0))
+    scrollRangeToVisible(selectedRange())
+  }
+
   private func handleCommandReturn(_ event: NSEvent) -> Bool {
     guard [36, 76].contains(event.keyCode) else { return false }
-    startChild(splitAtCursor: false)
+    guard selectedRanges.count == 1, insertionCarets.isEmpty else { return true }
+    let positions = lines
+    guard let index = positions.lastIndex(where: { $0.location <= selectedRange().location })
+    else { return true }
+    let style = paragraphStyle(at: positions[index].location)
+    if style.code {
+      toggleCodeBlock()
+    } else if style.depth == 0 {
+      startChild(splitAtCursor: false)
+    } else if style.depth == 1 {
+      splitOutlineSection(at: index)
+    }
     return true
+  }
+
+  private func splitOutlineSection(at index: Int) {
+    var document = readDocument()
+    var rows = document.paragraphs
+    guard let parent = rows[..<index].last(where: { $0.style.depth == 0 }),
+      parent.style.heading
+    else { return }
+
+    let end = document.subtreeEnd(at: index)
+    let titleIndex: Int
+    if rows[index].text.isEmpty {
+      // The old children become direct children of the new heading.
+      for child in (index + 1)..<end { rows[child].style.depth -= 1 }
+      rows[index] = .init()
+      titleIndex = index
+    } else {
+      rows.insert(.init(), at: end)
+      titleIndex = end
+    }
+    document.paragraphs = rows
+    let offset = rows.prefix(titleIndex).reduce(0) { $0 + $1.text.utf16.count + 1 }
+    restore(document, selection: NSRange(location: offset, length: 0))
+    scrollRangeToVisible(selectedRange())
   }
 
   private func selectOutlineLine() {
@@ -752,7 +882,59 @@ final class SourceTextView: NSTextView {
     return before + inside + after
   }
 
+  func codeBlockRects() -> [NSRect] {
+    guard let layoutManager, let textContainer else { return [] }
+    let positions = lines
+    let origin = textContainerOrigin
+    let length = (string as NSString).length
+    var rects: [NSRect] = []
+    var i = 0
+    while i < positions.count {
+      let style = paragraphStyle(at: positions[i].location)
+      guard style.code else {
+        i += 1
+        continue
+      }
+      let first = i
+      i += 1
+      while i < positions.count
+        && NoteDocument.sameCodeBlock(style, paragraphStyle(at: positions[i].location))
+      {
+        i += 1
+      }
+      let start = positions[first].location
+      let end = i < positions.count ? positions[i].location : length
+      var fragment = NSRect.null
+      if end > start {
+        let glyphs = layoutManager.glyphRange(
+          forCharacterRange: NSRange(location: start, length: end - start),
+          actualCharacterRange: nil)
+        layoutManager.enumerateLineFragments(forGlyphRange: glyphs) { rect, _, _, _, _ in
+          fragment = fragment.union(rect)
+        }
+      }
+      if i == positions.count && positions[i - 1].location == length {
+        layoutManager.ensureLayout(for: textContainer)
+        let extra = layoutManager.extraLineFragmentRect
+        let fallback = NSRect(x: 0, y: fragment.isNull ? 0 : fragment.maxY, width: 0, height: 21)
+        fragment = fragment.union(extra.height > 0 ? extra : fallback)
+      }
+      if !fragment.isNull {
+        let left = origin.x + CGFloat(style.depth * 19)
+        rects.append(
+          NSRect(
+            x: left, y: origin.y + fragment.minY,
+            width: max(0, bounds.width - origin.x - left), height: fragment.height))
+      }
+    }
+    return rects
+  }
+
   override func draw(_ dirtyRect: NSRect) {
+    NSColor.quaternaryLabelColor.withAlphaComponent(0.09).setFill()
+    for rect in codeBlockRects() where rect.intersects(dirtyRect) {
+      NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6).fill()
+    }
     super.draw(dirtyRect)
     guard let layoutManager else { return }
     if let window, window.firstResponder === self {
@@ -766,7 +948,7 @@ final class SourceTextView: NSTextView {
     }
     for line in lines {
       let style = paragraphStyle(at: line.location)
-      guard style.depth > 0 && !style.heading else { continue }
+      guard style.depth > 0 && !style.heading && !style.code else { continue }
       let rect: NSRect
       if line.location == (string as NSString).length {
         rect = layoutManager.extraLineFragmentRect
