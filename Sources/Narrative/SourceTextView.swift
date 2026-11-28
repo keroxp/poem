@@ -119,6 +119,29 @@ final class SourceTextView: NSTextView {
     ]
   }
 
+  /// Every root line with text is a heading; empty root lines stay plain. The title line
+  /// and code and quote blocks are left alone.
+  static func normalizingRoots(_ document: NoteDocument) -> NoteDocument {
+    var rows = document.paragraphs
+    for i in rows.indices.dropFirst()
+    where rows[i].style.depth == 0 && !rows[i].style.code && !rows[i].style.quote {
+      rows[i].style.heading = !rows[i].text.isEmpty
+      rows[i].style.number = nil
+    }
+    var result = document
+    if rows != document.paragraphs { result.paragraphs = rows }
+    return result
+  }
+
+  /// Reapplies the root heading rule after an edit; true when the text was reloaded.
+  func normalizeRootsIfNeeded() -> Bool {
+    let current = readDocument()
+    let normalized = Self.normalizingRoots(current)
+    guard normalized != current else { return false }
+    load(normalized)
+    return true
+  }
+
   /// Splits the text into the note's title (first line) and body (the rest).
   func readNote() -> (title: String, body: NoteDocument) {
     let rows = readDocument().paragraphs
@@ -236,6 +259,7 @@ final class SourceTextView: NSTextView {
   }
 
   func load(_ document: NoteDocument) {
+    let document = Self.normalizingRoots(document)
     externalUpdate = true
     defer { externalUpdate = false }
     let selected = selectedRange()
@@ -445,7 +469,9 @@ final class SourceTextView: NSTextView {
       typingAttributes = titleAttributes
       return
     }
-    let current = paragraphStyle(at: line.location)
+    var current = paragraphStyle(at: line.location)
+    // Text typed on a root line makes it a heading.
+    if current.depth == 0, !current.code, !current.quote { current.heading = true }
     var span = NoteDocument.Run(text: "")
     if offset > line.location {
       span = run("", storage.attributes(at: offset - 1, effectiveRange: nil))
@@ -706,7 +732,10 @@ final class SourceTextView: NSTextView {
     }
 
     var target = first
-    if amount < 0, let parent = rows[..<first].lastIndex(where: { $0.style.depth < depth }) {
+    // The title line is never a parent. A line returning to the root stays where it is.
+    if amount < 0, depth > 1,
+      let parent = rows[1..<first].lastIndex(where: { $0.style.depth < depth })
+    {
       // Keep the remaining siblings under their original parent.
       target = document.subtreeEnd(at: parent) - (end - first)
     }
@@ -740,7 +769,14 @@ final class SourceTextView: NSTextView {
       indent(1)
     }
   }
-  override func insertBacktab(_ sender: Any?) { indent(-1) }
+  /// Shift-Tab moves a line up one level but never takes it out of its list.
+  override func insertBacktab(_ sender: Any?) {
+    guard selectedRanges.count == 1,
+      let line = lines.last(where: { $0.location <= selectedRange().location }),
+      paragraphStyle(at: line.location).depth > 1
+    else { return }
+    indent(-1)
+  }
 
   override func deleteBackward(_ sender: Any?) {
     if replaceAcrossSelections(with: "", deleting: #selector(deleteBackward(_:))) { return }
@@ -756,16 +792,24 @@ final class SourceTextView: NSTextView {
         return
       }
       let current = paragraphStyle(at: selection.location)
-      if current.depth > 0 && !current.code {
-        indent(-1)
-        return
-      }
-      if current.heading {
-        change { doc, range in doc.paragraphs[range.lowerBound].style.heading = false }
+      if current.depth > 0 && !current.code && index > 0 {
+        joinWithPreviousLine(at: index, positions: positions)
         return
       }
     }
     super.deleteBackward(sender)
+  }
+
+  /// Backspace at the start of a list item joins it onto the end of the line above, keeping
+  /// that line's style, as in a plain text editor. Lines below keep their levels.
+  private func joinWithPreviousLine(at index: Int, positions: [NSRange]) {
+    var document = readDocument()
+    var rows = document.paragraphs
+    let caret = NSMaxRange(positions[index - 1])
+    rows[index - 1].runs += rows[index].runs
+    rows.remove(at: index)
+    document.paragraphs = rows
+    restore(document, selection: NSRange(location: caret, length: 0))
   }
 
   private func deleteEmptyLine(at index: Int, positions: [NSRange]) {
@@ -805,6 +849,19 @@ final class SourceTextView: NSTextView {
     }
     let line = positions[index]
     let current = paragraphStyle(at: line.location)
+    if current.depth > 0, !current.code, !current.quote, line.length == 0,
+      NSMaxRange(selection) <= NSMaxRange(line)
+    {
+      // Enter on an empty list item leaves the list: the line returns to the root.
+      var document = readDocument()
+      var rows = document.paragraphs
+      let end = document.subtreeEnd(at: index)
+      for child in (index + 1)..<end { rows[child].style.depth -= current.depth }
+      rows[index].style = NoteDocument.Style()
+      document.paragraphs = rows
+      restore(document, selection: NSRange(location: line.location, length: 0))
+      return
+    }
     let startsBlock =
       current.depth == 0 && !current.code && !current.quote && line.length > 0
     if startsBlock && NSMaxRange(selection) <= NSMaxRange(line) {
@@ -1067,14 +1124,16 @@ final class SourceTextView: NSTextView {
     else { return }
 
     let end = document.subtreeEnd(at: index)
+    // The split opens a new heading; the items after it form that heading's group.
+    let heading = NoteDocument.Paragraph(style: .init(heading: true))
     let titleIndex: Int
     if rows[index].text.isEmpty {
       // The old children become direct children of the new heading.
       for child in (index + 1)..<end { rows[child].style.depth -= 1 }
-      rows[index] = .init()
+      rows[index] = heading
       titleIndex = index
     } else {
-      rows.insert(.init(), at: end)
+      rows.insert(heading, at: end)
       titleIndex = end
     }
     document.paragraphs = rows

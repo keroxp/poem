@@ -94,6 +94,11 @@ struct NarrativeEditor: NSViewRepresentable {
     if editor.metrics != metrics { editor.metrics = metrics }
     if !editor.hasMarkedText(), editor.lastTitle != title || editor.lastBody != document {
       editor.load(title: title, body: document)
+      // Loading applies the root heading rule; store the note in that shape.
+      if editor.lastBody != document {
+        let body = editor.lastBody
+        DispatchQueue.main.async { [binding = $document] in binding.wrappedValue = body }
+      }
     }
     if let pending {
       DispatchQueue.main.async { [weak editor] in
@@ -130,6 +135,7 @@ struct NarrativeEditor: NSViewRepresentable {
 
     func sourceChanged(_ editor: SourceTextView) {
       guard !editor.hasMarkedText(), !editor.externalUpdate else { return }
+      _ = editor.normalizeRootsIfNeeded()
       let (title, body) = editor.readNote()
       editor.lastTitle = title
       editor.lastBody = body
