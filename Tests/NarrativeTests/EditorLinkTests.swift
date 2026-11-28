@@ -19,7 +19,7 @@ struct EditorLinkTests {
     editor.isRichText = true
     editor.allowsUndo = true
     var body = NoteDocument()
-    body.paragraphs = [.init(runs: [.init(text: text)])]
+    body.lines = [.init(runs: [.init(text: text)])]
     editor.load(title: "Title", body: body)
     editor.setSelectedRange(NSRange(location: 6 + text.utf16.count, length: 0))
     editor.syncTypingStyle()
@@ -39,7 +39,7 @@ struct EditorLinkTests {
     editor.insertText(" next", replacementRange: editor.selectedRange())
     #expect(address(editor, at: 6) == "https://example.com/path")
     #expect(address(editor, at: editor.string.utf16.count - 1) == nil)
-    #expect(editor.readNote().body.paragraphs[0].runs.first?.linkMode == .automatic)
+    #expect(editor.readNote().body.lines[0].runs.first?.linkMode == .automatic)
     #expect(editor.readNote().body.markdown.contains("https://example.com/path"))
     editor.insertText("broken", replacementRange: NSRange(location: 6, length: 24))
     #expect(address(editor, at: 6) == nil)
@@ -58,21 +58,21 @@ struct EditorLinkTests {
   @Test func titleAndCodeAreExcluded() {
     let editor = editor()
     var body = NoteDocument()
-    body.paragraphs = [
+    body.lines = [
       .init(
-        style: .init(code: true, codeBlockID: UUID()), runs: [.init(text: "https://example.com")]),
+        style: .init(kind: .code, codeBlockID: UUID()), runs: [.init(text: "https://example.com")]),
       .init(runs: [.init(text: "https://example.org", decorations: [.code])]),
     ]
     editor.load(title: "https://example.net", body: body)
     editor.refreshAutomaticLinks()
-    #expect(editor.readNote().body.paragraphs.allSatisfy { $0.runs.allSatisfy { $0.link == nil } })
+    #expect(editor.readNote().body.lines.allSatisfy { $0.runs.allSatisfy { $0.link == nil } })
     #expect(address(editor, at: 0) == nil)
   }
 
   @Test func existingLinkEditingExpandsAcrossDecoratedRuns() throws {
     let editor = editor()
     var body = NoteDocument()
-    body.paragraphs = [
+    body.lines = [
       .init(runs: [
         .init(text: "Hello", decorations: [.bold], link: "https://example.com"),
         .init(text: " world", link: "https://example.com"),
@@ -85,9 +85,9 @@ struct EditorLinkTests {
     #expect(context.label == "Hello world")
     #expect(context.address == "https://example.com")
     editor.updateLink(in: context, label: context.label, url: URL(string: "https://example.org")!)
-    #expect(editor.readNote().body.paragraphs[0].runs[0].decorations == [.bold])
+    #expect(editor.readNote().body.lines[0].runs[0].decorations == [.bold])
     #expect(
-      editor.readNote().body.paragraphs[0].runs.allSatisfy { $0.link == "https://example.org" })
+      editor.readNote().body.lines[0].runs.allSatisfy { $0.link == "https://example.org" })
     #expect(editor.readNote().title == "Title")
   }
 
@@ -100,7 +100,7 @@ struct EditorLinkTests {
     editor.setSelectedRange(NSRange(location: 8, length: 0))
     let linked = try #require(editor.linkEditingContext())
     editor.updateLink(in: linked, label: linked.label, url: nil)
-    #expect(editor.readNote().body.paragraphs[0].runs.allSatisfy { $0.link == nil })
+    #expect(editor.readNote().body.lines[0].runs.allSatisfy { $0.link == nil })
     editor.setSelectedRange(NSRange(location: editor.string.utf16.count, length: 0))
     let empty = try #require(editor.linkEditingContext())
     editor.updateLink(in: empty, label: "Added", url: URL(string: "https://example.org")!)
@@ -119,7 +119,7 @@ struct EditorLinkTests {
     editor.load(title: "Title", body: decoded)
     editor.refreshAutomaticLinks()
     #expect(address(editor, at: 6) == nil)
-    #expect(editor.readNote().body.paragraphs[0].runs.first?.linkMode == .suppressed)
+    #expect(editor.readNote().body.lines[0].runs.first?.linkMode == .suppressed)
   }
 
   @Test func explicitDestinationSurvivesAutomaticDetection() {
@@ -147,8 +147,8 @@ struct EditorLinkTests {
       #"{"roots":[{"runs":[{"text":"Link","decorations":[],"link":"https://example.com"}],"heading":false,"code":false,"children":[]}]}"#
         .utf8)
     let document = try JSONDecoder().decode(NoteDocument.self, from: data)
-    #expect(document.paragraphs[0].runs[0].link == "https://example.com")
-    #expect(document.paragraphs[0].runs[0].linkMode == nil)
+    #expect(document.lines[0].runs[0].link == "https://example.com")
+    #expect(document.lines[0].runs[0].linkMode == nil)
   }
 
   @Test func automaticLinkAndRemovalSupportUndoRedo() throws {

@@ -108,9 +108,9 @@ struct EditorTheme: Equatable {
   }
 
   func foreground(for style: NoteDocument.Style) -> NSColor {
-    if style.code { return style.codeHeader ? codeHeader : codeText }
-    if style.quote { return quoteText }
-    return style.heading ? headingText : text
+    if style.isCode { return style.codeHeader ? codeHeader : codeText }
+    if style.isQuote { return quoteText }
+    return style.isHeading ? headingText : text
   }
 }
 

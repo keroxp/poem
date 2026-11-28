@@ -25,16 +25,16 @@ struct EditorThemeTests {
     let editor = editor()
     var document = NoteDocument()
     let codeID = UUID()
-    document.paragraphs = [
-      .init(style: .init(heading: true), runs: [.init(text: "見出し")]),
+    document.lines = [
+      .init(runs: [.init(text: "見出し")]),
       .init(
         style: .init(depth: 1, number: 1),
         runs: [
           .init(text: "太字", decorations: [.bold, .italic, .strike]),
           .init(text: "リンク", link: "https://example.com"),
         ]),
-      .init(style: .init(code: true, codeBlockID: codeID), runs: [.init(text: "let x = 1")]),
-      .init(style: .init(quote: true), runs: [.init(text: "引用")]),
+      .init(style: .init(kind: .code, codeBlockID: codeID), runs: [.init(text: "let x = 1")]),
+      .init(style: .init(kind: .quote), runs: [.init(text: "引用")]),
       .init(),
     ]
     editor.load(title: "Title", body: document)
@@ -54,7 +54,8 @@ struct EditorThemeTests {
   @Test func customFontKeepsCodeMonospacedAndMissingFontsFallBack() throws {
     let editor = editor()
     var document = NoteDocument()
-    document.paragraphs = [
+    // Body text is a line below the root; root text lines are headings.
+    document.lines = [
       .init(
         style: .init(depth: 1),
         runs: [.init(text: "Body"), .init(text: "code", decorations: [.code])])
@@ -76,14 +77,14 @@ struct EditorThemeTests {
     let editor = editor()
     var document = NoteDocument()
     let codeID = UUID()
-    document.paragraphs = [
+    document.lines = [
       .init(style: .init(depth: 1), runs: [.init(text: "Body")]),
-      .init(style: .init(heading: true), runs: [.init(text: "Heading")]),
-      .init(style: .init(quote: true), runs: [.init(text: "Quote")]),
+      .init(runs: [.init(text: "Heading")]),
+      .init(style: .init(kind: .quote), runs: [.init(text: "Quote")]),
       .init(
-        style: .init(code: true, codeBlockID: codeID, codeHeader: true),
+        style: .init(kind: .code, codeBlockID: codeID, codeHeader: true),
         runs: [.init(text: "swift")]),
-      .init(style: .init(code: true, codeBlockID: codeID), runs: [.init(text: "Code")]),
+      .init(style: .init(kind: .code, codeBlockID: codeID), runs: [.init(text: "Code")]),
     ]
     editor.load(title: "Title", body: document)
     editor.theme = EditorTheme(
@@ -98,7 +99,7 @@ struct EditorThemeTests {
     ]
     let expectedFamilies = ["Helvetica", "Times", "Georgia", "Menlo", "Menlo"]
     var offset = 6
-    for (index, paragraph) in document.paragraphs.enumerated() {
+    for (index, paragraph) in document.lines.enumerated() {
       let color = try #require(
         storage.attribute(.foregroundColor, at: offset, effectiveRange: nil) as? NSColor)
       let font = try #require(storage.attribute(.font, at: offset, effectiveRange: nil) as? NSFont)
@@ -120,7 +121,7 @@ struct EditorThemeTests {
   @Test func themeUpdatesTitleWithoutApplyingBodyFormatting() throws {
     let editor = editor()
     var body = NoteDocument()
-    body.paragraphs = [.init(style: .init(depth: 1), runs: [.init(text: "Body")])]
+    body.lines = [.init(runs: [.init(text: "Body")])]
     editor.load(title: "Title", body: body)
     editor.theme = EditorTheme(headingTextHex: "AA2233", headingFontFamily: "Times")
     let storage = try #require(editor.textStorage)

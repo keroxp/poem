@@ -2,55 +2,55 @@ import Foundation
 
 extension NoteDocument {
   var markdown: String {
-    let paragraphs = paragraphs
-    var lines = [String]()
+    let rows = lines
+    var output = [String]()
     var sections: [Int] = []
     var index = 0
-    while index < paragraphs.count {
-      let paragraph = paragraphs[index]
-      let depth = paragraph.style.depth
+    while index < rows.count {
+      let row = rows[index]
+      let depth = row.style.depth
       while let last = sections.last, last >= depth { sections.removeLast() }
-      if paragraph.style.code {
+      if row.style.isCode {
         var code = [String]()
-        let language = Self.codeLanguage(paragraph)
-        while index < paragraphs.count
-          && Self.sameCodeBlock(paragraph.style, paragraphs[index].style)
+        let language = Self.codeLanguage(row)
+        while index < rows.count
+          && Self.sameCodeBlock(row.style, rows[index].style)
         {
-          if !paragraphs[index].style.codeHeader { code.append(paragraphs[index].text) }
+          if !rows[index].style.codeHeader { code.append(rows[index].text) }
           index += 1
         }
         let fence = String(
           repeating: "`", count: max(3, longestBackticks(code.joined(separator: "\n")) + 1))
         let indentation = max(0, depth - (sections.last ?? 0) - 1)
         let prefix = String(repeating: "  ", count: indentation)
-        if let last = lines.last, !last.isEmpty { lines.append("") }
-        lines += ([fence + (language ?? "")] + code + [fence]).map { prefix + $0 }
-        lines.append("")
+        if let last = output.last, !last.isEmpty { output.append("") }
+        output += ([fence + (language ?? "")] + code + [fence]).map { prefix + $0 }
+        output.append("")
         continue
       }
-      let text = paragraph.runs.map(exportRun).joined()
-      let firstLine = lines.count
-      if paragraph.style.heading {
-        if let last = lines.last, !last.isEmpty { lines.append("") }
-        lines.append("## " + text)
-        lines.append("")
+      let text = row.runs.map(exportRun).joined()
+      let firstLine = output.count
+      if row.style.isHeading && !text.isEmpty {
+        if let last = output.last, !last.isEmpty { output.append("") }
+        output.append("## " + text)
+        output.append("")
         sections.append(depth)
-      } else if depth > 0 && !paragraph.style.quote {
+      } else if depth > 0 && !row.style.isQuote {
         let indent = max(0, depth - (sections.last ?? 0) - 1)
-        let marker = paragraph.style.number.map { "\($0). " } ?? "- "
-        lines.append(String(repeating: "  ", count: indent) + marker + text)
+        let marker = row.style.number.map { "\($0). " } ?? "- "
+        output.append(String(repeating: "  ", count: indent) + marker + text)
       } else {
-        lines.append(text)
+        output.append(text)
       }
-      if paragraph.style.quote {
-        let continues = index + 1 < paragraphs.count && paragraphs[index + 1].style.quote
-        for i in firstLine..<lines.count {
-          lines[i] = lines[i].isEmpty ? ">" : "> " + lines[i] + (continues ? "  " : "")
+      if row.style.isQuote {
+        let continues = index + 1 < rows.count && rows[index + 1].style.isQuote
+        for i in firstLine..<output.count {
+          output[i] = output[i].isEmpty ? ">" : "> " + output[i] + (continues ? "  " : "")
         }
       }
       index += 1
     }
-    return lines.joined(separator: "\n")
+    return output.joined(separator: "\n")
   }
 
   private func longestBackticks(_ text: String) -> Int {
@@ -80,8 +80,8 @@ extension NoteDocument {
 
   var scrapbox: String {
     var previousCode: Style?
-    return paragraphs.map { p in
-      if p.style.code {
+    return lines.map { p in
+      if p.style.isCode {
         let indent = String(repeating: " ", count: max(0, p.style.depth))
         let continued = previousCode.map { Self.sameCodeBlock($0, p.style) } ?? false
         previousCode = p.style
@@ -109,10 +109,10 @@ extension NoteDocument {
         if run.decorations.contains(.strike) { flags += "-" }
         return flags.isEmpty ? value : "[" + flags + " " + value + "]"
       }.joined()
-      if p.style.heading {
+      if p.style.isHeading && !line.isEmpty {
         line = "[** " + line + "]"
       }
-      if p.style.quote { line = "> " + line }
+      if p.style.isQuote { line = "> " + line }
       return String(repeating: " ", count: max(0, p.style.depth)) + line
     }.joined(separator: "\n")
   }

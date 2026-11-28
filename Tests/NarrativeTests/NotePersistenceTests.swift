@@ -28,13 +28,13 @@ struct NotePersistenceTests {
     #expect(store.notes.count == 1)
     let note = try #require(store.notes.first)
     #expect(note.title == "Saved note")
-    let rows = note.document.paragraphs
+    let rows = note.document.lines
     #expect(rows.map(\.text) == ["Heading", "Link", "Quote", "swift", "let x = 1"])
     #expect(rows[1].style.depth == 1)
     #expect(rows[1].runs[0].decorations == [.bold])
     #expect(rows[1].runs[0].link == "https://example.com")
-    #expect(rows[2].style.quote)
-    #expect(rows[3].style.code && rows[3].style.codeHeader)
+    #expect(rows[2].style.isQuote)
+    #expect(rows[3].style.isCode && rows[3].style.codeHeader)
     #expect(NoteDocument.sameCodeBlock(rows[3].style, rows[4].style))
     #expect(try Data(contentsOf: file) == original)
     store.save()
@@ -47,14 +47,13 @@ struct NotePersistenceTests {
     let old =
       #"{"roots":[{"runs":[{"text":"Old heading","decorations":[]}],"heading":true,"code":false,"children":[]},{"runs":[{"text":"Old quote","decorations":[]}],"heading":false,"code":false,"quote":true,"children":[]}]}"#
     let document = try JSONDecoder().decode(NoteDocument.self, from: Data(old.utf8))
-    #expect(document.paragraphs[0].style.heading)
-    #expect(document.paragraphs[1].style.quote)
+    #expect(document.lines[0].style.isHeading)
+    #expect(document.lines[1].style.isQuote)
     let saved = try JSONEncoder().encode(document)
     #expect(try JSONDecoder().decode(NoteDocument.self, from: saved) == document)
     let json = try #require(JSONSerialization.jsonObject(with: saved) as? [String: Any])
     let roots = try #require(json["roots"] as? [[String: Any]])
-    #expect(roots[0]["kind"] as? String == "text")
+    #expect(roots[0]["kind"] == nil)
     #expect(roots[1]["kind"] as? String == "quote")
-    #expect(roots[0]["heading"] as? Bool == true)
   }
 }
