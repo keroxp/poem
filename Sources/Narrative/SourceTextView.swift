@@ -8,6 +8,7 @@ extension NSAttributedString.Key {
   fileprivate static let codeBlock = Self("Narrative.codeBlock")
   fileprivate static let codeBlockID = Self("Narrative.codeBlockID")
   fileprivate static let quote = Self("Narrative.quote")
+  fileprivate static let codeHeader = Self("Narrative.codeHeader")
   fileprivate static let decorations = Self("Narrative.decorations")
 }
 
@@ -31,6 +32,7 @@ final class SourceTextView: NSTextView {
   override func setFrameSize(_ newSize: NSSize) {
     super.setFrameSize(newSize)
     updateInset()
+    scheduleControlsUpdate()
   }
 
   private func updateInset() {
@@ -55,12 +57,17 @@ final class SourceTextView: NSTextView {
     let para = NSMutableParagraphStyle()
     para.firstLineHeadIndent = CGFloat(style.depth * 19)
     if style.code { para.tailIndent = -Self.blockInset }
+    if style.code && style.codeHeader {
+      para.tailIndent = -(Self.blockInset + CodeBlockControls.reservedWidth)
+    }
     para.headIndent = para.firstLineHeadIndent
     let size = CGFloat(style.heading ? metrics.headingFontSize : metrics.fontSize)
     var font =
-      style.code || run.decorations.contains(.code)
-      ? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
-      : NSFont.systemFont(ofSize: size, weight: style.heading ? .semibold : .regular)
+      style.code && style.codeHeader
+      ? headerFont
+      : style.code || run.decorations.contains(.code)
+        ? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        : NSFont.systemFont(ofSize: size, weight: style.heading ? .semibold : .regular)
     if run.decorations.contains(.bold) {
       font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
     }
@@ -75,13 +82,15 @@ final class SourceTextView: NSTextView {
     para.maximumLineHeight = lineHeight
     var result: [NSAttributedString.Key: Any] = [
       .font: font, .paragraphStyle: para, .baselineOffset: (lineHeight - glyphHeight) / 2,
-      .foregroundColor: style.quote ? NSColor.secondaryLabelColor : NSColor.labelColor,
+      .foregroundColor: style.quote || (style.code && style.codeHeader)
+        ? NSColor.secondaryLabelColor : NSColor.labelColor,
       .heading: style.heading, .depth: style.depth, .codeBlock: style.code,
       .quote: style.quote,
       .decorations: run.decorations.map(\.rawValue).sorted(),
     ]
     if let n = style.number { result[.number] = n }
     if let id = style.codeBlockID { result[.codeBlockID] = id.uuidString }
+    if style.code && style.codeHeader { result[.codeHeader] = true }
     if run.decorations.contains(.strike) { result[.strikethroughStyle] = 1 }
     if let link = run.link { result[.link] = URL(string: link) ?? (link as Any) }
     return result
@@ -92,7 +101,12 @@ final class SourceTextView: NSTextView {
       heading: attrs[.heading] as? Bool ?? false, depth: attrs[.depth] as? Int ?? 0,
       number: attrs[.number] as? Int, code: attrs[.codeBlock] as? Bool ?? false,
       codeBlockID: (attrs[.codeBlockID] as? String).flatMap(UUID.init(uuidString:)),
-      quote: attrs[.quote] as? Bool ?? false)
+      quote: attrs[.quote] as? Bool ?? false,
+      codeHeader: attrs[.codeHeader] as? Bool ?? false)
+  }
+
+  private var headerFont: NSFont {
+    .monospacedSystemFont(ofSize: max(9, CGFloat(metrics.fontSize) - 2), weight: .medium)
   }
 
   private func run(_ text: String, _ attrs: [NSAttributedString.Key: Any]) -> NoteDocument.Run {
@@ -161,6 +175,63 @@ final class SourceTextView: NSTextView {
       }
     }
     storage.endEditing()
+    scheduleControlsUpdate()
+  }
+
+  // MARK: Code block controls
+
+  private var blockControls: [UUID: CodeBlockControls] = [:]
+  private var controlsUpdatePending = false
+
+  func scheduleControlsUpdate() {
+    guard !controlsUpdatePending else { return }
+    controlsUpdatePending = true
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      controlsUpdatePending = false
+      updateBlockControls()
+    }
+  }
+
+  private func updateBlockControls() {
+    let positions = lines
+    var seen = Set<UUID>()
+    for block in codeBlocks() {
+      let style = paragraphStyle(at: positions[block.first].location)
+      guard let id = style.codeBlockID else { continue }
+      seen.insert(id)
+      let controls: CodeBlockControls
+      if let existing = blockControls[id] {
+        controls = existing
+      } else {
+        controls = CodeBlockControls()
+        controls.onCopy = { [weak self] in self?.copyCodeBlock(id) }
+        addSubview(controls)
+        blockControls[id] = controls
+      }
+      let size = controls.fittingSize
+      let lineHeight = CGFloat(metrics.lineHeight)
+      controls.frame =
+        NSRect(
+          x: block.rect.maxX - size.width - 6,
+          y: block.rect.minY + Self.blockPadding + (lineHeight - size.height) / 2,
+          width: size.width, height: size.height
+        ).integral
+    }
+    for (id, controls) in Array(blockControls) where !seen.contains(id) {
+      controls.removeFromSuperview()
+      blockControls[id] = nil
+    }
+  }
+
+  private func copyCodeBlock(_ id: UUID) {
+    let code = readDocument().paragraphs
+      .filter { $0.style.code && $0.style.codeBlockID == id && !$0.style.codeHeader }
+      .map(\.text).joined(separator: "\n")
+    NSPasteboard.general.clearContents()
+    if NSPasteboard.general.setString(code, forType: .string) {
+      blockControls[id]?.showCopied()
+    }
   }
 
   private var lines: [NSRange] {
@@ -467,8 +538,19 @@ final class SourceTextView: NSTextView {
       startChild(splitAtCursor: true)
       return
     }
+    if current.code && current.codeHeader {
+      // The language line is a single line: Enter moves into the code below it.
+      if index + 1 < positions.count,
+        NoteDocument.sameCodeBlock(current, paragraphStyle(at: positions[index + 1].location))
+      {
+        setSelectedRange(NSRange(location: positions[index + 1].location, length: 0))
+        syncTypingStyle()
+        return
+      }
+    }
     var next = current
     next.heading = false
+    next.codeHeader = false
     if let number = next.number, number < Int.max { next.number = number + 1 }
     super.insertNewline(sender)
     guard selectedRange().location == selection.location + 1 else { return }
@@ -616,17 +698,23 @@ final class SourceTextView: NSTextView {
     } else {
       let end = document.subtreeEnd(at: index)
       let depth = current.style.depth + (current.style.heading ? 1 : 0)
-      let row = NoteDocument.Paragraph(style: .init(depth: depth, code: true, codeBlockID: UUID()))
+      let id = UUID()
+      let block = [
+        NoteDocument.Paragraph(
+          style: .init(depth: depth, code: true, codeBlockID: id, codeHeader: true)),
+        NoteDocument.Paragraph(style: .init(depth: depth, code: true, codeBlockID: id)),
+      ]
+      let at: Int
       if current.text.isEmpty && !current.style.heading && end == index + 1 {
-        rows[index] = row
-        start = index
+        rows.remove(at: index)
+        at = index
       } else if current.style.heading {
-        start = index + 1
-        rows.insert(row, at: start)
+        at = index + 1
       } else {
-        start = end
-        rows.insert(row, at: start)
+        at = end
       }
+      rows.insert(contentsOf: block, at: at)
+      start = at + 1
     }
     document.paragraphs = rows
     let offset = rows.prefix(start).reduce(0) { $0 + $1.text.utf16.count + 1 }
@@ -960,24 +1048,26 @@ final class SourceTextView: NSTextView {
     return before + inside + after
   }
 
-  func codeBlockRects() -> [NSRect] {
-    blockRects(
-      matching: \.code, same: { NoteDocument.sameCodeBlock($0, $1) })
+  func codeBlockRects() -> [NSRect] { codeBlocks().map(\.rect) }
+
+  private func codeBlocks() -> [(rect: NSRect, first: Int)] {
+    blockRects(matching: \.code, same: { NoteDocument.sameCodeBlock($0, $1) })
   }
 
   private func quoteRects() -> [NSRect] {
-    blockRects(matching: \.quote, same: { $0.quote && $1.quote && $0.depth == $1.depth })
+    blockRects(matching: \.quote, same: { $0.quote && $1.quote && $0.depth == $1.depth }).map(
+      \.rect)
   }
 
   private func blockRects(
     matching isBlock: (NoteDocument.Style) -> Bool,
     same: (NoteDocument.Style, NoteDocument.Style) -> Bool
-  ) -> [NSRect] {
+  ) -> [(rect: NSRect, first: Int)] {
     guard let layoutManager, let textContainer else { return [] }
     let positions = lines
     let origin = textContainerOrigin
     let length = (string as NSString).length
-    var rects: [NSRect] = []
+    var rects: [(rect: NSRect, first: Int)] = []
     var i = 0
     while i < positions.count {
       let style = paragraphStyle(at: positions[i].location)
@@ -1017,10 +1107,10 @@ final class SourceTextView: NSTextView {
         let top = fragment.minY + Self.blockMargin
         let bottom = fragment.maxY - (endsOnExtraLine ? -Self.blockPadding : Self.blockMargin)
         let left = origin.x + CGFloat(style.depth * 19) - Self.blockInset
-        rects.append(
-          NSRect(
-            x: left, y: origin.y + top,
-            width: max(0, bounds.width - origin.x - left), height: max(0, bottom - top)))
+        let rect = NSRect(
+          x: left, y: origin.y + top,
+          width: max(0, bounds.width - origin.x - left), height: max(0, bottom - top))
+        rects.append((rect, first))
       }
     }
     return rects
@@ -1032,6 +1122,7 @@ final class SourceTextView: NSTextView {
       NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6).fill()
     }
     super.draw(dirtyRect)
+    drawLanguagePlaceholders()
     NSColor.tertiaryLabelColor.setFill()
     for rect in quoteRects() {
       let bar = NSRect(
@@ -1072,4 +1163,87 @@ final class SourceTextView: NSTextView {
         withAttributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])
     }
   }
+
+  private func drawLanguagePlaceholders() {
+    guard let layoutManager else { return }
+    let length = (string as NSString).length
+    let font = headerFont
+    for line in lines where line.length == 0 {
+      let style = paragraphStyle(at: line.location)
+      guard style.code && style.codeHeader else { continue }
+      let rect =
+        line.location == length
+        ? layoutManager.extraLineFragmentRect
+        : layoutManager.lineFragmentRect(
+          forGlyphAt: layoutManager.glyphIndexForCharacter(at: line.location),
+          effectiveRange: nil)
+      let lineHeight = CGFloat(metrics.lineHeight)
+      // A language line opens its block, so its fragment starts with the block's spacing.
+      let top =
+        line.location == length ? rect.minY : rect.minY + Self.blockMargin + Self.blockPadding
+      let y = textContainerOrigin.y + top + (lineHeight - font.ascender + font.descender) / 2
+      ("言語" as NSString).draw(
+        at: NSPoint(x: textContainerOrigin.x + CGFloat(style.depth * 19), y: y),
+        withAttributes: [.font: font, .foregroundColor: NSColor.placeholderTextColor])
+    }
+  }
+}
+
+/// Copy button shown on a code block's language line.
+final class CodeBlockControls: NSView {
+  static let reservedWidth: CGFloat = 44
+  private static let buttonSize = NSSize(width: 32, height: 28)
+
+  var onCopy: () -> Void = {}
+
+  private let copyButton = NSButton()
+  private var resetCopy: DispatchWorkItem?
+
+  init() {
+    super.init(frame: .zero)
+    copyButton.bezelStyle = .accessoryBarAction
+    copyButton.isBordered = true
+    copyButton.showsBorderOnlyWhileMouseInside = true
+    copyButton.imagePosition = .imageOnly
+    copyButton.imageScaling = .scaleNone
+    copyButton.symbolConfiguration = .init(pointSize: 15, weight: .regular)
+    copyButton.contentTintColor = .secondaryLabelColor
+    copyButton.target = self
+    copyButton.action = #selector(copyCode)
+    copyButton.translatesAutoresizingMaskIntoConstraints = false
+    setCopyImage(copied: false)
+    addSubview(copyButton)
+    NSLayoutConstraint.activate([
+      copyButton.widthAnchor.constraint(equalToConstant: Self.buttonSize.width),
+      copyButton.heightAnchor.constraint(equalToConstant: Self.buttonSize.height),
+      copyButton.leadingAnchor.constraint(equalTo: leadingAnchor),
+      copyButton.trailingAnchor.constraint(equalTo: trailingAnchor),
+      copyButton.topAnchor.constraint(equalTo: topAnchor),
+      copyButton.bottomAnchor.constraint(equalTo: bottomAnchor),
+    ])
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError() }
+
+  override func resetCursorRects() {
+    addCursorRect(bounds, cursor: .arrow)
+  }
+
+  func showCopied() {
+    setCopyImage(copied: true)
+    resetCopy?.cancel()
+    let work = DispatchWorkItem { [weak self] in self?.setCopyImage(copied: false) }
+    resetCopy = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+  }
+
+  private func setCopyImage(copied: Bool) {
+    copyButton.image = NSImage(
+      systemSymbolName: copied ? "checkmark" : "doc.on.doc",
+      accessibilityDescription: copied ? "コピー済み" : "コードをコピー")
+    copyButton.toolTip = "コードをコピー"
+  }
+
+  @objc private func copyCode() { onCopy() }
 }

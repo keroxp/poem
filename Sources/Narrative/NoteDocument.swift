@@ -8,6 +8,8 @@ struct NoteDocument: Codable, Equatable {
     var code = false
     var codeBlockID: UUID?
     var quote = false
+    /// The first line of a code block, holding its hand-written language name.
+    var codeHeader = false
   }
 
   enum Decoration: String, Codable, CaseIterable { case bold, italic, strike, code }
@@ -34,6 +36,7 @@ struct NoteDocument: Codable, Equatable {
     var children: [Node]
     var extraIndent: Int?
     var quote: Bool?
+    var codeHeader: Bool?
   }
 
   private var roots: [Node] = []
@@ -47,7 +50,8 @@ struct NoteDocument: Codable, Equatable {
           let level = depth + (node.extraIndent ?? 0)
           let style = Style(
             heading: level == 0 && node.heading, depth: level, number: node.number,
-            code: node.code, codeBlockID: node.codeBlockID, quote: node.quote ?? false)
+            code: node.code, codeBlockID: node.codeBlockID, quote: node.quote ?? false,
+            codeHeader: node.code && node.codeHeader == true)
           result.append(Paragraph(style: style, runs: node.runs))
           append(node.children, depth: level + 1)
         }
@@ -72,7 +76,8 @@ struct NoteDocument: Codable, Equatable {
               code: row.style.code, codeBlockID: row.style.codeBlockID,
               children: siblings(parentDepth: level),
               extraIndent: extra > 0 ? extra : nil,
-              quote: row.style.quote ? true : nil))
+              quote: row.style.quote ? true : nil,
+              codeHeader: row.style.code && row.style.codeHeader ? true : nil))
         }
         return nodes
       }
@@ -103,6 +108,13 @@ struct NoteDocument: Codable, Equatable {
   static func sameCodeBlock(_ first: Style, _ second: Style) -> Bool {
     first.code && second.code && first.depth == second.depth
       && first.codeBlockID == second.codeBlockID
+  }
+
+  /// Language written on a code block's header line, if the block has one.
+  static func codeLanguage(_ header: Paragraph) -> String? {
+    guard header.style.codeHeader else { return nil }
+    let name = header.text.trimmingCharacters(in: .whitespaces)
+    return name.isEmpty ? nil : name
   }
 
   var plainText: String { paragraphs.map(\.text).joined(separator: "\n") }

@@ -12,10 +12,11 @@ extension NoteDocument {
       while let last = sections.last, last >= depth { sections.removeLast() }
       if paragraph.style.code {
         var code = [String]()
+        let language = Self.codeLanguage(paragraph)
         while index < paragraphs.count
           && Self.sameCodeBlock(paragraph.style, paragraphs[index].style)
         {
-          code.append(paragraphs[index].text)
+          if !paragraphs[index].style.codeHeader { code.append(paragraphs[index].text) }
           index += 1
         }
         let fence = String(
@@ -23,7 +24,7 @@ extension NoteDocument {
         let indentation = max(0, depth - (sections.last ?? 0) - 1)
         let prefix = String(repeating: "  ", count: indentation)
         if let last = lines.last, !last.isEmpty { lines.append("") }
-        lines += ([fence] + code + [fence]).map { prefix + $0 }
+        lines += ([fence + (language ?? "")] + code + [fence]).map { prefix + $0 }
         lines.append("")
         continue
       }
@@ -84,6 +85,9 @@ extension NoteDocument {
         let indent = String(repeating: " ", count: max(0, p.style.depth))
         let continued = previousCode.map { Self.sameCodeBlock($0, p.style) } ?? false
         previousCode = p.style
+        if p.style.codeHeader {
+          return indent + "code:" + (Self.codeLanguage(p) ?? "")
+        }
         return (continued ? "" : indent + "code:\n") + indent + " " + p.text
       }
       previousCode = nil
