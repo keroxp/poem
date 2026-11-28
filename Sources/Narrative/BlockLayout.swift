@@ -8,7 +8,6 @@ extension NSAttributedString.Key {
   static let codeBlock = Self("Narrative.codeBlock")
   static let codeBlockID = Self("Narrative.codeBlockID")
   static let quote = Self("Narrative.quote")
-  static let codeHeader = Self("Narrative.codeHeader")
   static let decorations = Self("Narrative.decorations")
   /// Marks the note's title, shown as the first line of the text view.
   static let linkMode = Self("Narrative.linkMode")
@@ -38,8 +37,7 @@ extension NoteDocument.Style {
       attrs[.codeBlock] as? Bool == true ? .code : attrs[.quote] as? Bool == true ? .quote : .text
     self.init(
       depth: attrs[.depth] as? Int ?? 0, kind: kind, number: attrs[.number] as? Int,
-      codeBlockID: (attrs[.codeBlockID] as? String).flatMap(UUID.init(uuidString:)),
-      codeHeader: kind == .code && attrs[.codeHeader] as? Bool == true)
+      codeBlockID: (attrs[.codeBlockID] as? String).flatMap(UUID.init(uuidString:)))
   }
 }
 
@@ -176,7 +174,7 @@ final class BlockSpacing: NSObject, NSTextStorageDelegate, NSLayoutManagerDelega
 
   /// Keys of body formatting that the title line never carries.
   private static let bodyKeys: [NSAttributedString.Key] = [
-    .heading, .depth, .number, .codeBlock, .codeBlockID, .quote, .codeHeader, .decorations,
+    .heading, .depth, .number, .codeBlock, .codeBlockID, .quote, .decorations,
     .strikethroughStyle, .link, .linkMode, .baselineOffset,
   ]
 
@@ -312,7 +310,6 @@ final class BlockLayoutManager: NSLayoutManager {
   private func drawMarkers(_ glyphs: NSRange, at origin: NSPoint) {
     guard let styles else { return }
     let markerFont = theme.font(size: CGFloat(metrics.fontSize) - 1)
-    let headerFont = theme.codeFont(size: max(9, CGFloat(metrics.fontSize) - 2), header: true)
     let lineHeight = CGFloat(metrics.lineHeight)
     for paragraph in paragraphs(glyphs, styles) {
       let line = firstLine(paragraph)
@@ -325,18 +322,6 @@ final class BlockLayoutManager: NSLayoutManager {
         continue
       }
       let style = styles.style(atParagraphStarting: paragraph.location)
-      if style.isCode && style.codeHeader {
-        // An empty language line shows what to write there.
-        guard styles.isEmpty(paragraph) else { continue }
-        let opens = styles.spacing(of: paragraph).before > 0
-        let top = line.minY + (opens ? BlockMetrics.margin + BlockMetrics.padding : 0)
-        let y = origin.y + top + (lineHeight - headerFont.ascender + headerFont.descender) / 2
-        ("言語" as NSString).draw(
-          at: NSPoint(
-            x: origin.x + CGFloat(style.depth) * BlockMetrics.indent + BlockMetrics.inset, y: y),
-          withAttributes: [.font: headerFont, .foregroundColor: theme.codeHeader])
-        continue
-      }
       guard style.depth > 0, !style.isHeading, !style.isBlock else { continue }
       let height = max(lineHeight, ceil(markerFont.ascender - markerFont.descender))
       let y =

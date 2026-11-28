@@ -34,7 +34,8 @@ struct NotePersistenceTests {
     #expect(rows[1].runs[0].decorations == [.bold])
     #expect(rows[1].runs[0].link == "https://example.com")
     #expect(rows[2].style.isQuote)
-    #expect(rows[3].style.isCode && rows[3].style.codeHeader)
+    // A saved language line is kept as an ordinary code line.
+    #expect(rows[3].style.isCode)
     #expect(NoteDocument.sameCodeBlock(rows[3].style, rows[4].style))
     #expect(try Data(contentsOf: file) == original)
     store.save()

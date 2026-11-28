@@ -215,21 +215,16 @@ final class SourceTextView: NSTextView {
     para.firstLineHeadIndent = CGFloat(style.depth * 19)
     // Code and quote text starts inside its block, which sits within the text column.
     if style.isCode || style.isQuote { para.firstLineHeadIndent += Self.blockInset }
-    if style.isCode { para.tailIndent = -Self.blockInset }
-    if style.isCode && style.codeHeader {
-      para.tailIndent = -(Self.blockInset + BlockCopyButton.reservedWidth)
-    }
-    // Quotes keep the right edge clear for their copy button.
+    // Code and quotes keep the right edge clear for their copy button.
+    if style.isCode { para.tailIndent = -(Self.blockInset + BlockCopyButton.reservedWidth) }
     if style.isQuote { para.tailIndent = -BlockCopyButton.reservedWidth }
     para.headIndent = para.firstLineHeadIndent
     let size = CGFloat(style.isHeading ? metrics.headingFontSize : metrics.fontSize)
     var font =
-      style.isCode && style.codeHeader
-      ? headerFont
-      : style.isCode || run.decorations.contains(.code)
-        ? theme.codeFont(size: size)
-        : style.isQuote
-          ? theme.quoteFont(size: size) : theme.font(size: size, heading: style.isHeading)
+      style.isCode || run.decorations.contains(.code)
+      ? theme.codeFont(size: size)
+      : style.isQuote
+        ? theme.quoteFont(size: size) : theme.font(size: size, heading: style.isHeading)
     if run.decorations.contains(.bold) {
       font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
     }
@@ -251,7 +246,6 @@ final class SourceTextView: NSTextView {
     ]
     if let n = style.number { result[.number] = n }
     if let id = style.codeBlockID { result[.codeBlockID] = id.uuidString }
-    if style.isCode && style.codeHeader { result[.codeHeader] = true }
     if run.decorations.contains(.strike) { result[.strikethroughStyle] = 1 }
     if let mode = run.linkMode { result[.linkMode] = mode.rawValue }
     if let link = run.link { result[.link] = URL(string: link) ?? (link as Any) }
@@ -260,10 +254,6 @@ final class SourceTextView: NSTextView {
 
   private func style(_ attrs: [NSAttributedString.Key: Any]) -> NoteDocument.Style {
     NoteDocument.Style(attributes: attrs)
-  }
-
-  private var headerFont: NSFont {
-    theme.codeFont(size: max(9, CGFloat(metrics.fontSize) - 2), header: true)
   }
 
   private func run(_ text: String, _ attrs: [NSAttributedString.Key: Any]) -> NoteDocument.Run {
@@ -376,7 +366,7 @@ final class SourceTextView: NSTextView {
         key = "code:\(id)"
         copy = { [weak self] in
           (self?.readDocument().lines ?? [])
-            .filter { $0.style.isCode && $0.style.codeBlockID == id && !$0.style.codeHeader }
+            .filter { $0.style.isCode && $0.style.codeBlockID == id }
             .map(\.text).joined(separator: "\n")
         }
       } else {
@@ -398,7 +388,7 @@ final class SourceTextView: NSTextView {
         addSubview(button)
         blockControls[key] = button
       }
-      button.contentTintColor = block.style.isCode ? theme.codeHeader : theme.quoteBar
+      button.contentTintColor = block.style.isCode ? theme.secondary : theme.quoteBar
       button.onCopy = { [weak button] in
         NSPasteboard.general.clearContents()
         if NSPasteboard.general.setString(copy(), forType: .string) { button?.showCopied() }
@@ -908,18 +898,7 @@ final class SourceTextView: NSTextView {
       startChild(splitAtCursor: true)
       return
     }
-    if current.isCode && current.codeHeader {
-      // The language line is a single line: Enter moves into the code below it.
-      if index + 1 < positions.count,
-        NoteDocument.sameCodeBlock(current, paragraphStyle(at: positions[index + 1].location))
-      {
-        setSelectedRange(NSRange(location: positions[index + 1].location, length: 0))
-        syncTypingStyle()
-        return
-      }
-    }
     var next = current
-    next.codeHeader = false
     if let number = next.number, number < Int.max { next.number = number + 1 }
     super.insertNewline(sender)
     guard selectedRange().location == selection.location + 1 else { return }
@@ -1018,6 +997,10 @@ final class SourceTextView: NSTextView {
       selectOccurrences(all: true)
       return true
     }
+    if mods == .option || mods == [.option, .shift], event.keyCode == 48 {
+      cycleLineKind(backward: mods.contains(.shift))
+      return true
+    }
     if mods == [.option, .shift], [125, 126].contains(event.keyCode) {
       duplicateBlock(down: event.keyCode == 125)
       return true
@@ -1061,11 +1044,7 @@ final class SourceTextView: NSTextView {
       // A code block is lines of the current depth, root included.
       let depth = index == 0 ? 0 : current.style.depth
       let id = UUID()
-      let block = [
-        NoteDocument.Line(
-          style: .init(depth: depth, kind: .code, codeBlockID: id, codeHeader: true)),
-        NoteDocument.Line(style: .init(depth: depth, kind: .code, codeBlockID: id)),
-      ]
+      let block = [NoteDocument.Line(style: .init(depth: depth, kind: .code, codeBlockID: id))]
       let at: Int
       if index == 0 {
         // A block started on the title goes right below it.
@@ -1079,12 +1058,52 @@ final class SourceTextView: NSTextView {
         at = end
       }
       rows.insert(contentsOf: block, at: at)
-      start = at + 1
+      start = at
     }
     document.lines = rows
     let offset = rows.prefix(start).reduce(0) { $0 + $1.text.utf16.count + 1 }
     restore(document, selection: NSRange(location: offset, length: 0))
     scrollRangeToVisible(selectedRange())
+  }
+
+  /// Option-Tab turns the selected lines (or the block around the caret) from text into a
+  /// quote, then code, then back to text; Option-Shift-Tab goes the other way.
+  func cycleLineKind(backward: Bool) {
+    guard !hasMarkedText(), selectedRanges.count == 1, insertionCarets.isEmpty else { return }
+    let positions = lineRanges
+    let selection = selectedRange()
+    guard var first = positions.lastIndex(where: { $0.location <= selection.location }) else {
+      return
+    }
+    let lastCharacter = max(selection.location, NSMaxRange(selection) - 1)
+    var last = positions.lastIndex { $0.location <= lastCharacter } ?? first
+    // The title line keeps its kind.
+    first = max(first, 1)
+    guard first <= last, first < positions.count else { return }
+    var document = readDocument()
+    var rows = document.lines
+    let style = rows[first].style
+    // With only a caret inside a quote or code block, the whole block changes.
+    if selection.length == 0, style.isBlock {
+      while first > 1, NoteDocument.sameBlock(rows[first - 1].style, style) { first -= 1 }
+      while last + 1 < rows.count, NoteDocument.sameBlock(style, rows[last + 1].style) { last += 1 }
+    }
+    let order: [NoteDocument.Kind] = [.text, .quote, .code]
+    let current = order.firstIndex(of: style.kind) ?? 0
+    let next = order[(current + (backward ? order.count - 1 : 1)) % order.count]
+    let id = UUID()
+    let depth = rows[first].style.depth
+    for i in first...last {
+      rows[i].style.kind = next
+      rows[i].style.codeBlockID = next == .code ? id : nil
+      if next != .text {
+        // One block: every line at the first line's depth, without list numbers.
+        rows[i].style.depth = depth
+        rows[i].style.number = nil
+      }
+    }
+    document.lines = rows
+    restore(document, selection: selection)
   }
 
   func toggleQuote() {

@@ -86,9 +86,6 @@ struct EditorSettingsView: View {
           .background(
             Color(nsColor: themeSettings.theme.quoteBackground), in: .rect(cornerRadius: 6))
           VStack(alignment: .leading, spacing: 6) {
-            Text("swift")
-              .font(Font(themeSettings.theme.codeFont(size: max(9, fontSize - 2), header: true)))
-              .foregroundStyle(Color(nsColor: themeSettings.theme.codeHeader))
             Text("let message = \"Hello\"")
               .font(Font(themeSettings.theme.codeFont(size: fontSize)))
               .foregroundStyle(Color(nsColor: themeSettings.theme.codeText))
@@ -133,8 +130,6 @@ struct EditorSettingsView: View {
         colorPicker(
           "背景色", hex: themeSettings.$codeBackgroundHex,
           fallback: themeSettings.theme.blockBackground)
-        colorPicker(
-          "言語名の色", hex: themeSettings.$codeHeaderHex, fallback: themeSettings.theme.secondary)
         fontPicker("フォント", selection: themeSettings.$codeFontFamily, inherited: "システム等幅フォント")
         Text("インラインコードにも同じフォントを使います。")
           .font(.caption).foregroundStyle(.secondary)

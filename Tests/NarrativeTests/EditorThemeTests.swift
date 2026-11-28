@@ -82,7 +82,7 @@ struct EditorThemeTests {
       .init(runs: [.init(text: "Heading")]),
       .init(style: .init(kind: .quote), runs: [.init(text: "Quote")]),
       .init(
-        style: .init(kind: .code, codeBlockID: codeID, codeHeader: true),
+        style: .init(kind: .code, codeBlockID: codeID),
         runs: [.init(text: "swift")]),
       .init(style: .init(kind: .code, codeBlockID: codeID), runs: [.init(text: "Code")]),
     ]
@@ -90,11 +90,11 @@ struct EditorThemeTests {
     editor.theme = EditorTheme(
       fontFamily: "Helvetica", headingTextHex: "AA2233", quoteTextHex: "336644",
       quoteBackgroundHex: "F0F5F0", quoteBarHex: "115522", codeTextHex: "2233AA",
-      codeBackgroundHex: "EFEFFF", codeHeaderHex: "555599",
+      codeBackgroundHex: "EFEFFF",
       headingFontFamily: "Times", quoteFontFamily: "Georgia", codeFontFamily: "Menlo")
     let storage = try #require(editor.textStorage)
     let expectedColors = [
-      editor.theme.text, editor.theme.headingText, editor.theme.quoteText, editor.theme.codeHeader,
+      editor.theme.text, editor.theme.headingText, editor.theme.quoteText, editor.theme.codeText,
       editor.theme.codeText,
     ]
     let expectedFamilies = ["Helvetica", "Times", "Georgia", "Menlo", "Menlo"]

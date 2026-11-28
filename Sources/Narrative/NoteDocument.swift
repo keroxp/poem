@@ -6,8 +6,7 @@ import Foundation
 ///
 /// - A text line at depth 0 shows as a heading; deeper text lines show as list items.
 /// - Consecutive quote lines at one depth show as one quote.
-/// - Consecutive code lines sharing a block ID show as one code block; the first may be
-///   its language line.
+/// - Consecutive code lines sharing a block ID show as one code block.
 struct NoteDocument: Codable, Equatable {
   enum Kind: String, Codable { case text, quote, code }
 
@@ -18,8 +17,6 @@ struct NoteDocument: Codable, Equatable {
     var number: Int?
     /// Groups the lines of one code block.
     var codeBlockID: UUID?
-    /// The first line of a code block, holding its hand-written language name.
-    var codeHeader = false
 
     var isCode: Bool { kind == .code }
     var isQuote: Bool { kind == .quote }
@@ -52,26 +49,24 @@ struct NoteDocument: Codable, Equatable {
     var kind: Kind
     var number: Int?
     var codeBlockID: UUID?
-    var codeHeader: Bool
     var children: [Node]
     /// Levels a line sits below its parent beyond the usual one.
     var extraIndent: Int?
 
     init(
-      runs: [Run], kind: Kind, number: Int?, codeBlockID: UUID?, codeHeader: Bool,
-      children: [Node], extraIndent: Int?
+      runs: [Run], kind: Kind, number: Int?, codeBlockID: UUID?, children: [Node],
+      extraIndent: Int?
     ) {
       self.runs = runs
       self.kind = kind
       self.number = number
       self.codeBlockID = codeBlockID
-      self.codeHeader = codeHeader
       self.children = children
       self.extraIndent = extraIndent
     }
 
     private enum Keys: String, CodingKey {
-      case runs, kind, number, codeBlockID, codeHeader, children, extraIndent
+      case runs, kind, number, codeBlockID, children, extraIndent
       // Earlier notes stored the kind as flags.
       case code, quote
     }
@@ -90,8 +85,6 @@ struct NoteDocument: Codable, Equatable {
       }
       number = try values.decodeIfPresent(Int.self, forKey: .number)
       codeBlockID = try values.decodeIfPresent(UUID.self, forKey: .codeBlockID)
-      let header = try values.decodeIfPresent(Bool.self, forKey: .codeHeader) ?? false
-      codeHeader = kind == .code && header
       children = try values.decodeIfPresent([Node].self, forKey: .children) ?? []
       extraIndent = try values.decodeIfPresent(Int.self, forKey: .extraIndent)
     }
@@ -102,7 +95,6 @@ struct NoteDocument: Codable, Equatable {
       if kind != .text { try values.encode(kind, forKey: .kind) }
       try values.encodeIfPresent(number, forKey: .number)
       try values.encodeIfPresent(codeBlockID, forKey: .codeBlockID)
-      if codeHeader { try values.encode(true, forKey: .codeHeader) }
       try values.encode(children, forKey: .children)
       try values.encodeIfPresent(extraIndent, forKey: .extraIndent)
     }
@@ -118,8 +110,7 @@ struct NoteDocument: Codable, Equatable {
         for node in nodes {
           let level = depth + (node.extraIndent ?? 0)
           let style = Style(
-            depth: level, kind: node.kind, number: node.number, codeBlockID: node.codeBlockID,
-            codeHeader: node.kind == .code && node.codeHeader)
+            depth: level, kind: node.kind, number: node.number, codeBlockID: node.codeBlockID)
           result.append(Line(style: style, runs: node.runs))
           append(node.children, depth: level + 1)
         }
@@ -142,7 +133,6 @@ struct NoteDocument: Codable, Equatable {
             Node(
               runs: row.runs, kind: row.style.kind, number: row.style.number,
               codeBlockID: row.style.isCode ? row.style.codeBlockID : nil,
-              codeHeader: row.style.isCode && row.style.codeHeader,
               children: siblings(parentDepth: level), extraIndent: extra > 0 ? extra : nil))
         }
         return nodes
@@ -180,13 +170,6 @@ struct NoteDocument: Codable, Equatable {
   /// Whether two lines belong to the same quote or code block.
   static func sameBlock(_ first: Style, _ second: Style) -> Bool {
     sameCodeBlock(first, second) || (first.isQuote && second.isQuote && first.depth == second.depth)
-  }
-
-  /// Language written on a code block's header line, if the block has one.
-  static func codeLanguage(_ header: Line) -> String? {
-    guard header.style.codeHeader else { return nil }
-    let name = header.text.trimmingCharacters(in: .whitespaces)
-    return name.isEmpty ? nil : name
   }
 
   var plainText: String { lines.map(\.text).joined(separator: "\n") }

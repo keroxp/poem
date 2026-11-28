@@ -124,11 +124,8 @@ enum PasteImport {
           depth = levels.lastIndex { $0 < indent }.map { $0 + 2 } ?? 1
         }
         let id = UUID()
-        var block = [
-          Line(
-            style: .init(depth: depth, kind: .code, codeBlockID: id, codeHeader: true),
-            runs: [Run(text: parts[3] ?? "")])
-        ]
+        // The fence's language name is dropped; code blocks carry no language.
+        var block: [Line] = []
         i += 1
         while i < lines.count {
           let body = lines[i]
@@ -153,7 +150,7 @@ enum PasteImport {
               runs: [Run(text: String(code))]))
           i += 1
         }
-        if block.count == 1 {
+        if block.isEmpty {
           block.append(Line(style: .init(depth: depth, kind: .code, codeBlockID: id)))
         }
         rows += block
@@ -362,10 +359,8 @@ enum PasteImport {
       i += 1
       if let parts = groups(codeStart, body) {
         let id = UUID()
-        rows.append(
-          Line(
-            style: .init(depth: depth, kind: .code, codeBlockID: id, codeHeader: true),
-            runs: [Run(text: (parts[1] ?? "").trimmingCharacters(in: .whitespaces))]))
+        // The `code:` name is dropped; code blocks carry no language.
+        _ = parts
         var any = false
         while i < lines.count {
           let next = lines[i]

@@ -54,7 +54,6 @@ struct EditorTheme: Equatable {
   var quoteBarHex = ""
   var codeTextHex = ""
   var codeBackgroundHex = ""
-  var codeHeaderHex = ""
   var headingFontFamily = ""
   var quoteFontFamily = ""
   var codeFontFamily = ""
@@ -70,7 +69,6 @@ struct EditorTheme: Equatable {
   var quoteBar: NSColor { NSColor(themeHex: quoteBarHex) ?? secondary }
   var codeText: NSColor { NSColor(themeHex: codeTextHex) ?? text }
   var codeBackground: NSColor { NSColor(themeHex: codeBackgroundHex) ?? blockBackground }
-  var codeHeader: NSColor { NSColor(themeHex: codeHeaderHex) ?? secondary }
 
   var selection: NSColor { accent.translucent(0.25) }
 
@@ -108,7 +106,7 @@ struct EditorTheme: Equatable {
   }
 
   func foreground(for style: NoteDocument.Style) -> NSColor {
-    if style.isCode { return style.codeHeader ? codeHeader : codeText }
+    if style.isCode { return codeText }
     if style.isQuote { return quoteText }
     return style.isHeading ? headingText : text
   }
@@ -127,7 +125,6 @@ struct EditorThemeSettings: DynamicProperty {
   @AppStorage("editorQuoteBarColor") var quoteBarHex = ""
   @AppStorage("editorCodeTextColor") var codeTextHex = ""
   @AppStorage("editorCodeBackgroundColor") var codeBackgroundHex = ""
-  @AppStorage("editorCodeHeaderColor") var codeHeaderHex = ""
   @AppStorage("editorHeadingFontFamily") var headingFontFamily = ""
   @AppStorage("editorQuoteFontFamily") var quoteFontFamily = ""
   @AppStorage("editorCodeFontFamily") var codeFontFamily = ""
@@ -143,7 +140,6 @@ struct EditorThemeSettings: DynamicProperty {
       quoteBarHex: quoteBarHex,
       codeTextHex: codeTextHex,
       codeBackgroundHex: codeBackgroundHex,
-      codeHeaderHex: codeHeaderHex,
       headingFontFamily: headingFontFamily,
       quoteFontFamily: quoteFontFamily,
       codeFontFamily: codeFontFamily)
@@ -152,7 +148,7 @@ struct EditorThemeSettings: DynamicProperty {
   var hasCustomColors: Bool {
     [
       backgroundHex, textHex, accentHex, headingTextHex, quoteTextHex, quoteBackgroundHex,
-      quoteBarHex, codeTextHex, codeBackgroundHex, codeHeaderHex,
+      quoteBarHex, codeTextHex, codeBackgroundHex,
     ].contains { !$0.isEmpty }
   }
 
@@ -166,7 +162,6 @@ struct EditorThemeSettings: DynamicProperty {
     quoteBarHex = ""
     codeTextHex = ""
     codeBackgroundHex = ""
-    codeHeaderHex = ""
   }
 }
 
