@@ -14,6 +14,9 @@ extension NSAttributedString.Key {
 final class SourceTextView: NSTextView {
   // Code and quote blocks extend left into the gutter where a list bullet would sit.
   static let blockInset: CGFloat = 12
+  // Space outside code and quote blocks, and between their edge and the text.
+  static let blockMargin: CGFloat = 8
+  static let blockPadding: CGFloat = 8
   // The scroll view spans the whole pane; the text wraps within a centered column.
   static let columnMargin: CGFloat = 32
 
@@ -120,8 +123,43 @@ final class SourceTextView: NSTextView {
     lastDocument = document
     let start = min(selected.location, result.length)
     setSelectedRange(NSRange(location: start, length: min(selected.length, result.length - start)))
+    refreshBlockSpacing()
     syncTypingStyle()
     needsDisplay = true
+  }
+
+  private static func sameBlock(_ a: NoteDocument.Style, _ b: NoteDocument.Style) -> Bool {
+    NoteDocument.sameCodeBlock(a, b)
+      || (a.quote && b.quote && a.depth == b.depth && !a.code && !b.code)
+  }
+
+  /// Gives the first and last lines of each code or quote block room for its margin and padding.
+  func refreshBlockSpacing() {
+    guard let storage = textStorage, storage.length > 0 else { return }
+    let source = storage.string as NSString
+    let positions = lines
+    let styles = positions.map { paragraphStyle(at: $0.location) }
+    let outer = Self.blockMargin + Self.blockPadding
+    storage.beginEditing()
+    for i in positions.indices where positions[i].location < storage.length {
+      let style = styles[i]
+      let block = style.code || style.quote
+      let opens = block && (i == 0 || !Self.sameBlock(styles[i - 1], style))
+      let closes = block && (i + 1 == styles.count || !Self.sameBlock(style, styles[i + 1]))
+      let before = opens ? outer : 0
+      let after = closes ? outer : 0
+      let range = source.paragraphRange(for: NSRange(location: positions[i].location, length: 0))
+      storage.enumerateAttribute(.paragraphStyle, in: range) { value, part, _ in
+        guard let para = value as? NSParagraphStyle,
+          para.paragraphSpacingBefore != before || para.paragraphSpacing != after
+        else { return }
+        let updated = para.mutableCopy() as! NSMutableParagraphStyle
+        updated.paragraphSpacingBefore = before
+        updated.paragraphSpacing = after
+        storage.addAttribute(.paragraphStyle, value: updated, range: part)
+      }
+    }
+    storage.endEditing()
   }
 
   private var lines: [NSRange] {
@@ -422,11 +460,6 @@ final class SourceTextView: NSTextView {
     }
     let line = positions[index]
     let current = paragraphStyle(at: line.location)
-    if current.quote && line.length == 0 && NSMaxRange(selection) <= NSMaxRange(line) {
-      change { document, selected in document.paragraphs[selected.lowerBound].style.quote = false }
-      syncTypingStyle()
-      return
-    }
     let startsBlock =
       current.depth == 0 && !current.code && !current.quote && line.length > 0
     if startsBlock && NSMaxRange(selection) <= NSMaxRange(line) {
@@ -601,6 +634,15 @@ final class SourceTextView: NSTextView {
   }
 
   func toggleQuote() {
+    let positions = lines
+    let selection = selectedRange()
+    if selection.length == 0, selectedRanges.count == 1, insertionCarets.isEmpty,
+      let index = positions.lastIndex(where: { $0.location <= selection.location }),
+      paragraphStyle(at: positions[index].location).quote
+    {
+      exitQuote(at: index)
+      return
+    }
     change { document, selected in
       let rows = selected.filter {
         !document.paragraphs[$0].style.code && !document.paragraphs[$0].style.heading
@@ -609,6 +651,26 @@ final class SourceTextView: NSTextView {
       for row in rows { document.paragraphs[row].style.quote = !quoted }
     }
     syncTypingStyle()
+  }
+
+  // Like leaving a code block: continue on a plain line after the whole quote.
+  private func exitQuote(at index: Int) {
+    var document = readDocument()
+    var rows = document.paragraphs
+    let current = rows[index].style
+    var end = index + 1
+    while end < rows.count && rows[end].style.quote && rows[end].style.depth == current.depth {
+      end += 1
+    }
+    let following = NoteDocument.Paragraph(style: .init(depth: current.depth))
+    if !(end < rows.count && rows[end].text.isEmpty && rows[end].style == following.style) {
+      rows.insert(following, at: end)
+    }
+    document.paragraphs = rows
+    let offset = rows.prefix(end).reduce(0) { $0 + $1.text.utf16.count + 1 }
+    restore(document, selection: NSRange(location: offset, length: 0))
+    syncTypingStyle()
+    scrollRangeToVisible(selectedRange())
   }
 
   private func handleCommandReturn(_ event: NSEvent) -> Bool {
@@ -620,6 +682,8 @@ final class SourceTextView: NSTextView {
     let style = paragraphStyle(at: positions[index].location)
     if style.code {
       toggleCodeBlock()
+    } else if style.quote {
+      exitQuote(at: index)
     } else if style.depth == 0 {
       startChild(splitAtCursor: false)
     } else if style.depth == 1 {
@@ -938,7 +1002,8 @@ final class SourceTextView: NSTextView {
           fragment = fragment.union(rect)
         }
       }
-      if i == positions.count && positions[i - 1].location == length {
+      let endsOnExtraLine = i == positions.count && positions[i - 1].location == length
+      if endsOnExtraLine {
         layoutManager.ensureLayout(for: textContainer)
         let extra = layoutManager.extraLineFragmentRect
         let fallback = NSRect(
@@ -947,11 +1012,14 @@ final class SourceTextView: NSTextView {
         fragment = fragment.union(extra.height > 0 ? extra : fallback)
       }
       if !fragment.isNull {
+        // The fragments include the block's margin; draw only the padded area.
+        let top = fragment.minY + Self.blockMargin
+        let bottom = fragment.maxY - (endsOnExtraLine ? -Self.blockPadding : Self.blockMargin)
         let left = origin.x + CGFloat(style.depth * 19) - Self.blockInset
         rects.append(
           NSRect(
-            x: left, y: origin.y + fragment.minY,
-            width: max(0, bounds.width - origin.x - left), height: fragment.height))
+            x: left, y: origin.y + top,
+            width: max(0, bounds.width - origin.x - left), height: max(0, bottom - top)))
       }
     }
     return rects
@@ -966,7 +1034,7 @@ final class SourceTextView: NSTextView {
     NSColor.tertiaryLabelColor.setFill()
     for rect in quoteRects() {
       let bar = NSRect(
-        x: rect.minX + 1, y: rect.minY + 2, width: 3, height: max(0, rect.height - 4))
+        x: rect.minX + 1, y: rect.minY, width: 3, height: rect.height)
       if bar.intersects(dirtyRect) {
         NSBezierPath(roundedRect: bar, xRadius: 1.5, yRadius: 1.5).fill()
       }

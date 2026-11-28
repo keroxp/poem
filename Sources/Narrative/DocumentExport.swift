@@ -43,8 +43,8 @@ extension NoteDocument {
       }
       if paragraph.style.quote {
         let continues = index + 1 < paragraphs.count && paragraphs[index + 1].style.quote
-        for i in firstLine..<lines.count where !lines[i].isEmpty {
-          lines[i] = "> " + lines[i] + (continues ? "  " : "")
+        for i in firstLine..<lines.count {
+          lines[i] = lines[i].isEmpty ? ">" : "> " + lines[i] + (continues ? "  " : "")
         }
       }
       index += 1

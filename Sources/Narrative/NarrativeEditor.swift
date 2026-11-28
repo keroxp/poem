@@ -184,6 +184,7 @@ struct NarrativeEditor: NSViewRepresentable {
       let updated = editor.readDocument()
       editor.lastDocument = updated
       if parent.document != updated { parent.document = updated }
+      editor.refreshBlockSpacing()
       editor.needsDisplay = true
     }
 
