@@ -67,6 +67,41 @@ final class SourceTextView: NSTextView {
     scheduleControlsUpdate()
   }
 
+  /// Space below the last line, about a page, so the end of a note can scroll up to a
+  /// comfortable height. Held as the text container inset, with the origin pinned to the top
+  /// so all of it lands below the text.
+  var overscroll: CGFloat = 0 {
+    didSet {
+      guard overscroll != oldValue else { return }
+      textContainerInset = NSSize(width: textContainerInset.width, height: overscroll / 2)
+    }
+  }
+
+  /// A click in the room below the last line puts the caret at the end of the note,
+  /// rather than starting a selection there.
+  override func mouseDown(with event: NSEvent) {
+    guard let layoutManager, let textContainer, event.clickCount == 1,
+      event.modifierFlags.intersection([.shift, .command, .option, .control]).isEmpty
+    else {
+      super.mouseDown(with: event)
+      return
+    }
+    let point = convert(event.locationInWindow, from: nil)
+    layoutManager.ensureLayout(for: textContainer)
+    let bottom = textContainerOrigin.y + layoutManager.usedRect(for: textContainer).maxY
+    guard point.y > bottom else {
+      super.mouseDown(with: event)
+      return
+    }
+    window?.makeFirstResponder(self)
+    setSelectedRange(NSRange(location: (string as NSString).length, length: 0))
+    syncTypingStyle()
+  }
+
+  override var textContainerOrigin: NSPoint {
+    NSPoint(x: super.textContainerOrigin.x, y: 0)
+  }
+
   override func setFrameSize(_ newSize: NSSize) {
     let widthChanged = newSize.width != frame.width
     super.setFrameSize(newSize)
@@ -119,58 +154,35 @@ final class SourceTextView: NSTextView {
     ]
   }
 
-  /// Every root line with text is a heading; empty root lines stay plain. The title line
-  /// and code and quote blocks are left alone.
-  static func normalizingRoots(_ document: NoteDocument) -> NoteDocument {
-    var rows = document.paragraphs
-    for i in rows.indices.dropFirst()
-    where rows[i].style.depth == 0 && !rows[i].style.code && !rows[i].style.quote {
-      rows[i].style.heading = !rows[i].text.isEmpty
-      rows[i].style.number = nil
-    }
-    var result = document
-    if rows != document.paragraphs { result.paragraphs = rows }
-    return result
-  }
-
-  /// Reapplies the root heading rule after an edit; true when the text was reloaded.
-  func normalizeRootsIfNeeded() -> Bool {
-    let current = readDocument()
-    let normalized = Self.normalizingRoots(current)
-    guard normalized != current else { return false }
-    load(normalized)
-    return true
-  }
-
   /// Splits the text into the note's title (first line) and body (the rest).
   func readNote() -> (title: String, body: NoteDocument) {
-    let rows = readDocument().paragraphs
+    let rows = readDocument().lines
     var body = NoteDocument()
-    if rows.count > 1 { body.paragraphs = Array(rows.dropFirst()) }
+    if rows.count > 1 { body.lines = Array(rows.dropFirst()) }
     return (rows.first?.text ?? "", body)
   }
 
   func load(title: String, body: NoteDocument) {
     var document = body
-    document.paragraphs.insert(NoteDocument.Paragraph(runs: [.init(text: title)]), at: 0)
+    document.lines.insert(NoteDocument.Line(runs: [.init(text: title)]), at: 0)
     load(document)
   }
 
   /// Whether the selection starts on the title line.
   private var selectionInTitle: Bool {
-    selectedRange().location <= NSMaxRange(lines.first ?? NSRange(location: 0, length: 0))
+    selectedRange().location <= NSMaxRange(lineRanges.first ?? NSRange(location: 0, length: 0))
   }
 
   /// Puts the caret at the start of the body, adding a body line if there is none.
   private func moveToBody() {
-    let positions = lines
+    let positions = lineRanges
     if positions.count > 1 {
       setSelectedRange(NSRange(location: positions[1].location, length: 0))
       syncTypingStyle()
       return
     }
     var document = readDocument()
-    document.paragraphs.append(NoteDocument.Paragraph())
+    document.lines.append(NoteDocument.Line())
     restore(document, selection: NSRange(location: NSMaxRange(positions[0]) + 1, length: 0))
   }
 
@@ -201,21 +213,22 @@ final class SourceTextView: NSTextView {
     let para = NSMutableParagraphStyle()
     para.firstLineHeadIndent = CGFloat(style.depth * 19)
     // Code and quote text starts inside its block, which sits within the text column.
-    if style.code || style.quote { para.firstLineHeadIndent += Self.blockInset }
-    if style.code { para.tailIndent = -Self.blockInset }
-    if style.code && style.codeHeader {
+    if style.isCode || style.isQuote { para.firstLineHeadIndent += Self.blockInset }
+    if style.isCode { para.tailIndent = -Self.blockInset }
+    if style.isCode && style.codeHeader {
       para.tailIndent = -(Self.blockInset + BlockCopyButton.reservedWidth)
     }
     // Quotes keep the right edge clear for their copy button.
-    if style.quote { para.tailIndent = -BlockCopyButton.reservedWidth }
+    if style.isQuote { para.tailIndent = -BlockCopyButton.reservedWidth }
     para.headIndent = para.firstLineHeadIndent
-    let size = CGFloat(style.heading ? metrics.headingFontSize : metrics.fontSize)
+    let size = CGFloat(style.isHeading ? metrics.headingFontSize : metrics.fontSize)
     var font =
-      style.code && style.codeHeader
+      style.isCode && style.codeHeader
       ? headerFont
-      : style.code || run.decorations.contains(.code)
+      : style.isCode || run.decorations.contains(.code)
         ? theme.codeFont(size: size)
-        : style.quote ? theme.quoteFont(size: size) : theme.font(size: size, heading: style.heading)
+        : style.isQuote
+          ? theme.quoteFont(size: size) : theme.font(size: size, heading: style.isHeading)
     if run.decorations.contains(.bold) {
       font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
     }
@@ -225,19 +238,19 @@ final class SourceTextView: NSTextView {
     // A fixed line box like CSS line-height, with the glyphs centered in it.
     let glyphHeight = font.ascender - font.descender
     let lineHeight = max(
-      CGFloat(style.heading ? metrics.headingLineHeight : metrics.lineHeight), ceil(glyphHeight))
+      CGFloat(style.isHeading ? metrics.headingLineHeight : metrics.lineHeight), ceil(glyphHeight))
     para.minimumLineHeight = lineHeight
     para.maximumLineHeight = lineHeight
     var result: [NSAttributedString.Key: Any] = [
       .font: font, .paragraphStyle: para, .baselineOffset: (lineHeight - glyphHeight) / 2,
       .foregroundColor: theme.foreground(for: style),
-      .heading: style.heading, .depth: style.depth, .codeBlock: style.code,
-      .quote: style.quote,
+      .depth: style.depth, .codeBlock: style.isCode,
+      .quote: style.isQuote,
       .decorations: run.decorations.map(\.rawValue).sorted(),
     ]
     if let n = style.number { result[.number] = n }
     if let id = style.codeBlockID { result[.codeBlockID] = id.uuidString }
-    if style.code && style.codeHeader { result[.codeHeader] = true }
+    if style.isCode && style.codeHeader { result[.codeHeader] = true }
     if run.decorations.contains(.strike) { result[.strikethroughStyle] = 1 }
     if let link = run.link { result[.link] = URL(string: link) ?? (link as Any) }
     return result
@@ -259,12 +272,11 @@ final class SourceTextView: NSTextView {
   }
 
   func load(_ document: NoteDocument) {
-    let document = Self.normalizingRoots(document)
     externalUpdate = true
     defer { externalUpdate = false }
     let selected = selectedRange()
     let result = NSMutableAttributedString()
-    let rows = document.paragraphs
+    let rows = document.lines
     let title = titleAttributes
     for (i, paragraph) in rows.enumerated() {
       // The first line is the title: plain text in the title's style.
@@ -290,11 +302,11 @@ final class SourceTextView: NSTextView {
     blockLayout?.finalStyle = finalStyle
     blockLayout?.titleFont = titleFont
     blockLayout?.titleTop = Self.titleSpacingBefore
-    cachedLines = nil
+    cachedLineRanges = nil
     textStorage?.setAttributedString(result)
     lastTitle = rows.first?.text ?? ""
     lastBody = NoteDocument()
-    if rows.count > 1 { lastBody.paragraphs = Array(rows.dropFirst()) }
+    if rows.count > 1 { lastBody.lines = Array(rows.dropFirst()) }
     let start = min(selected.location, result.length)
     setSelectedRange(NSRange(location: start, length: min(selected.length, result.length - start)))
     syncTypingStyle()
@@ -319,7 +331,7 @@ final class SourceTextView: NSTextView {
 
   /// Code and quote blocks as ranges of line indices, found from the cached line ranges.
   private func blockLines() -> [(style: NoteDocument.Style, lines: ClosedRange<Int>)] {
-    let positions = lines
+    let positions = lineRanges
     var result: [(style: NoteDocument.Style, lines: ClosedRange<Int>)] = []
     var i = 0
     while i < positions.count {
@@ -330,7 +342,7 @@ final class SourceTextView: NSTextView {
       }
       var end = i
       while end + 1 < positions.count,
-        NoteDocument.Style.sameBlock(style, paragraphStyle(at: positions[end + 1].location))
+        NoteDocument.sameBlock(style, paragraphStyle(at: positions[end + 1].location))
       {
         end += 1
       }
@@ -342,7 +354,7 @@ final class SourceTextView: NSTextView {
 
   private func updateBlockControls() {
     guard let layoutManager, let textContainer else { return }
-    let positions = lines
+    let positions = lineRanges
     let length = (string as NSString).length
     var seen = Set<String>()
     var quotes = 0
@@ -355,12 +367,12 @@ final class SourceTextView: NSTextView {
         : layoutManager.extraLineFragmentRect
       let key: String
       let copy: () -> String
-      if block.style.code {
+      if block.style.isCode {
         guard let id = block.style.codeBlockID else { continue }
         key = "code:\(id)"
         copy = { [weak self] in
-          (self?.readDocument().paragraphs ?? [])
-            .filter { $0.style.code && $0.style.codeBlockID == id && !$0.style.codeHeader }
+          (self?.readDocument().lines ?? [])
+            .filter { $0.style.isCode && $0.style.codeBlockID == id && !$0.style.codeHeader }
             .map(\.text).joined(separator: "\n")
         }
       } else {
@@ -368,7 +380,7 @@ final class SourceTextView: NSTextView {
         quotes += 1
         let range = block.lines
         copy = { [weak self] in
-          let rows = self?.readDocument().paragraphs ?? []
+          let rows = self?.readDocument().lines ?? []
           return rows.indices.filter { range.contains($0) }.map { rows[$0].text }
             .joined(separator: "\n")
         }
@@ -382,7 +394,7 @@ final class SourceTextView: NSTextView {
         addSubview(button)
         blockControls[key] = button
       }
-      button.contentTintColor = block.style.code ? theme.codeHeader : theme.quoteBar
+      button.contentTintColor = block.style.isCode ? theme.codeHeader : theme.quoteBar
       button.onCopy = { [weak button] in
         NSPasteboard.general.clearContents()
         if NSPasteboard.general.setString(copy(), forType: .string) { button?.showCopied() }
@@ -404,19 +416,21 @@ final class SourceTextView: NSTextView {
     }
   }
 
-  private var cachedLines: [NSRange]?
-  private var cachedLinesVersion = -1
+  private var cachedLineRanges: [NSRange]?
+  private var cachedLineRangesVersion = -1
 
   /// Line ranges without their line breaks, rebuilt only after the characters change.
-  private var lines: [NSRange] {
-    if let cachedLines, cachedLinesVersion == blockSpacing.version { return cachedLines }
-    let ranges = computeLines()
-    cachedLines = ranges
-    cachedLinesVersion = blockSpacing.version
+  private var lineRanges: [NSRange] {
+    if let cachedLineRanges, cachedLineRangesVersion == blockSpacing.version {
+      return cachedLineRanges
+    }
+    let ranges = computeLineRanges()
+    cachedLineRanges = ranges
+    cachedLineRangesVersion = blockSpacing.version
     return ranges
   }
 
-  private func computeLines() -> [NSRange] {
+  private func computeLineRanges() -> [NSRange] {
     let source = string as NSString
     var ranges = [NSRange]()
     var start = 0
@@ -444,8 +458,8 @@ final class SourceTextView: NSTextView {
     var document = NoteDocument()
     guard let storage = textStorage else { return document }
     let source = storage.string as NSString
-    document.paragraphs = lines.map { range in
-      var paragraph = NoteDocument.Paragraph(style: paragraphStyle(at: range.location))
+    document.lines = lineRanges.map { range in
+      var paragraph = NoteDocument.Line(style: paragraphStyle(at: range.location))
       storage.enumerateAttributes(in: range) { attrs, range, _ in
         let span = self.run(source.substring(with: range), attrs)
         if let last = paragraph.runs.last, last.decorations == span.decorations,
@@ -469,9 +483,7 @@ final class SourceTextView: NSTextView {
       typingAttributes = titleAttributes
       return
     }
-    var current = paragraphStyle(at: line.location)
-    // Text typed on a root line makes it a heading.
-    if current.depth == 0, !current.code, !current.quote { current.heading = true }
+    let current = paragraphStyle(at: line.location)
     var span = NoteDocument.Run(text: "")
     if offset > line.location {
       span = run("", storage.attributes(at: offset - 1, effectiveRange: nil))
@@ -518,7 +530,7 @@ final class SourceTextView: NSTextView {
     moveToBody()
     let start = selectedRange().location
     if pasteConverted(text) { return }
-    let positions = lines
+    let positions = lineRanges
     let bodyIsEmpty = positions.count == 2 && positions[1].length == 0
     let separator = bodyIsEmpty ? "" : "\n"
     insertText(text + separator, replacementRange: NSRange(location: start, length: 0))
@@ -530,24 +542,23 @@ final class SourceTextView: NSTextView {
     guard !hasMarkedText(), selectedRanges.count == 1, insertionCarets.isEmpty,
       let format = PasteImport.detect(value)
     else { return false }
-    let positions = lines
+    let positions = lineRanges
     let selection = selectedRange()
     guard let first = positions.lastIndex(where: { $0.location <= selection.location }),
       let last = positions.lastIndex(where: { $0.location <= NSMaxRange(selection) }), first > 0
     else { return false }
     var document = readDocument()
-    var rows = document.paragraphs
+    var rows = document.lines
     let style = rows[first].style
     // Inside a code block, text is code: paste it unchanged.
-    guard !style.code, !rows[last].style.code else { return false }
-    var parsed = PasteImport.paragraphs(from: value, as: format)
+    guard !style.isCode, !rows[last].style.isCode else { return false }
+    var parsed = PasteImport.lines(from: value, as: format)
     guard !parsed.isEmpty else { return false }
     // Pasted into a list item, top-level items become its siblings.
     if style.depth > 0 {
       parsed = parsed.map { row in
         var row = row
         row.style.depth = row.style.depth == 0 ? style.depth : row.style.depth + style.depth - 1
-        row.style.heading = false
         return row
       }
     }
@@ -555,28 +566,28 @@ final class SourceTextView: NSTextView {
     let end = NSMaxRange(selection) - positions[last].location
     let prefix = PasteImport.slice(rows[first].runs, 0..<start)
     let suffix = PasteImport.slice(rows[last].runs, end..<rows[last].text.utf16.count)
-    var replacement: [NoteDocument.Paragraph] = []
+    var replacement: [NoteDocument.Line] = []
     let caretRow: Int
     let caretColumn: Int
     if parsed.count == 1, parsed[0].style == NoteDocument.Style() {
       // Inline markup only: keep the line and its style.
       let inserted = PasteImport.merge(prefix + parsed[0].runs)
       replacement = [
-        NoteDocument.Paragraph(style: style, runs: PasteImport.merge(inserted + suffix))
+        NoteDocument.Line(style: style, runs: PasteImport.merge(inserted + suffix))
       ]
       caretRow = 0
       caretColumn = inserted.reduce(0) { $0 + $1.text.utf16.count }
     } else {
-      if !prefix.isEmpty { replacement.append(NoteDocument.Paragraph(style: style, runs: prefix)) }
+      if !prefix.isEmpty { replacement.append(NoteDocument.Line(style: style, runs: prefix)) }
       replacement += parsed
       caretRow = replacement.count - 1
       caretColumn = replacement[caretRow].text.utf16.count
       if !suffix.isEmpty {
-        replacement.append(NoteDocument.Paragraph(style: rows[last].style, runs: suffix))
+        replacement.append(NoteDocument.Line(style: rows[last].style, runs: suffix))
       }
     }
     rows.replaceSubrange(first...last, with: replacement)
-    document.paragraphs = rows
+    document.lines = rows
     let offset =
       rows.prefix(first + caretRow).reduce(0) { $0 + $1.text.utf16.count + 1 } + caretColumn
     restore(document, selection: NSRange(location: offset, length: 0))
@@ -674,7 +685,7 @@ final class SourceTextView: NSTextView {
   private func change(_ transform: (inout NoteDocument, ClosedRange<Int>) -> Void) {
     guard !hasMarkedText() else { return }
     let selection = selectedRange()
-    let ranges = lines
+    let ranges = lineRanges
     let first = ranges.lastIndex { $0.location <= selection.location } ?? 0
     let last =
       ranges.lastIndex { $0.location <= max(selection.location, NSMaxRange(selection) - 1) }
@@ -710,7 +721,7 @@ final class SourceTextView: NSTextView {
   private func indent(_ amount: Int) {
     guard !hasMarkedText(), selectedRanges.count == 1 else { return }
     let selection = selectedRange()
-    let positions = lines
+    let positions = lineRanges
     guard let first = positions.lastIndex(where: { $0.location <= selection.location }) else {
       return
     }
@@ -719,14 +730,14 @@ final class SourceTextView: NSTextView {
     let lastCharacter = max(selection.location, NSMaxRange(selection) - 1)
     let last = positions.lastIndex { $0.location <= lastCharacter } ?? first
     var document = readDocument()
-    var rows = document.paragraphs
+    var rows = document.lines
     let end = document.subtreeEnd(at: last)
     let depth = rows[first].style.depth
     guard rows[first..<end].allSatisfy({ $0.style.depth >= depth }) else { return }
     if amount < 0 && depth == 0 { return }
     if amount > 0 {
       let maxDepth = first == 0 ? 1 : rows[first - 1].style.depth + 1
-      guard depth < maxDepth, !rows[first..<end].contains(where: { $0.style.heading }) else {
+      guard depth < maxDepth else {
         return
       }
     }
@@ -746,7 +757,7 @@ final class SourceTextView: NSTextView {
     }
     rows.removeSubrange(first..<end)
     rows.insert(contentsOf: block, at: target)
-    document.paragraphs = rows
+    document.lines = rows
     let start = rows.prefix(target).reduce(0) { $0 + $1.text.utf16.count + 1 }
     restore(
       document,
@@ -760,7 +771,7 @@ final class SourceTextView: NSTextView {
       return
     }
     if !hasMarkedText(), selectedRanges.count == 1,
-      let line = lines.last(where: { $0.location <= selectedRange().location }),
+      let line = lineRanges.last(where: { $0.location <= selectedRange().location }),
       paragraphStyle(at: line.location).isBlock
     {
       // In code and quotes Tab types a tab instead of changing the indent level.
@@ -772,7 +783,7 @@ final class SourceTextView: NSTextView {
   /// Shift-Tab moves a line up one level but never takes it out of its list.
   override func insertBacktab(_ sender: Any?) {
     guard selectedRanges.count == 1,
-      let line = lines.last(where: { $0.location <= selectedRange().location }),
+      let line = lineRanges.last(where: { $0.location <= selectedRange().location }),
       paragraphStyle(at: line.location).depth > 1
     else { return }
     indent(-1)
@@ -782,7 +793,7 @@ final class SourceTextView: NSTextView {
     if replaceAcrossSelections(with: "", deleting: #selector(deleteBackward(_:))) { return }
     let selection = selectedRange()
     if !hasMarkedText(), selectedRanges.count == 1, selection.length == 0 {
-      let positions = lines
+      let positions = lineRanges
       guard let index = positions.firstIndex(where: { $0.location == selection.location }) else {
         super.deleteBackward(sender)
         return
@@ -792,7 +803,7 @@ final class SourceTextView: NSTextView {
         return
       }
       let current = paragraphStyle(at: selection.location)
-      if current.depth > 0 && !current.code && index > 0 {
+      if current.depth > 0 && !current.isCode && index > 0 {
         joinWithPreviousLine(at: index, positions: positions)
         return
       }
@@ -804,21 +815,21 @@ final class SourceTextView: NSTextView {
   /// that line's style, as in a plain text editor. Lines below keep their levels.
   private func joinWithPreviousLine(at index: Int, positions: [NSRange]) {
     var document = readDocument()
-    var rows = document.paragraphs
+    var rows = document.lines
     let caret = NSMaxRange(positions[index - 1])
     rows[index - 1].runs += rows[index].runs
     rows.remove(at: index)
-    document.paragraphs = rows
+    document.lines = rows
     restore(document, selection: NSRange(location: caret, length: 0))
   }
 
   private func deleteEmptyLine(at index: Int, positions: [NSRange]) {
     var document = readDocument()
-    var rows = document.paragraphs
+    var rows = document.lines
     let end = document.subtreeEnd(at: index)
     let joinsSection =
       rows[index].style.depth == 0
-      && rows[..<index].last(where: { $0.style.depth == 0 })?.style.heading == true
+      && rows[..<index].last(where: { $0.style.depth == 0 })?.style.isHeading == true
     if !joinsSection {
       for child in (index + 1)..<end {
         rows[child].style.depth -= 1
@@ -826,7 +837,7 @@ final class SourceTextView: NSTextView {
       }
     }
     rows.remove(at: index)
-    document.paragraphs = rows
+    document.lines = rows
     let caret = index == 0 ? 0 : NSMaxRange(positions[index - 1])
     restore(document, selection: NSRange(location: caret, length: 0))
   }
@@ -838,7 +849,7 @@ final class SourceTextView: NSTextView {
       return
     }
     let selection = selectedRange()
-    let positions = lines
+    let positions = lineRanges
     guard let index = positions.lastIndex(where: { $0.location <= selection.location }) else {
       return
     }
@@ -849,26 +860,38 @@ final class SourceTextView: NSTextView {
     }
     let line = positions[index]
     let current = paragraphStyle(at: line.location)
-    if current.depth > 0, !current.code, !current.quote, line.length == 0,
+    if current.depth > 0, !current.isCode, !current.isQuote, line.length == 0,
       NSMaxRange(selection) <= NSMaxRange(line)
     {
-      // Enter on an empty list item leaves the list: the line returns to the root.
+      // Enter on an empty list item moves it up one level, in place; on the first level
+      // it leaves the list and returns to the root.
       var document = readDocument()
-      var rows = document.paragraphs
+      var rows = document.lines
       let end = document.subtreeEnd(at: index)
-      for child in (index + 1)..<end { rows[child].style.depth -= current.depth }
-      rows[index].style = NoteDocument.Style()
-      document.paragraphs = rows
-      restore(document, selection: NSRange(location: line.location, length: 0))
+      let step = current.depth >= 2 ? 1 : current.depth
+      for child in (index + 1)..<end { rows[child].style.depth -= step }
+      var caret = line.location
+      if step == current.depth {
+        // Back at the root, a blank line separates the list's group from the next one,
+        // and the caret goes to a fresh line below it.
+        rows[index].style = NoteDocument.Style()
+        rows.insert(NoteDocument.Line(), at: index + 1)
+        caret += 1
+      } else {
+        rows[index].style.depth -= step
+        rows[index].style.number = nil
+      }
+      document.lines = rows
+      restore(document, selection: NSRange(location: caret, length: 0))
       return
     }
     let startsBlock =
-      current.depth == 0 && !current.code && !current.quote && line.length > 0
+      current.depth == 0 && !current.isCode && !current.isQuote && line.length > 0
     if startsBlock && NSMaxRange(selection) <= NSMaxRange(line) {
       startChild(splitAtCursor: true)
       return
     }
-    if current.code && current.codeHeader {
+    if current.isCode && current.codeHeader {
       // The language line is a single line: Enter moves into the code below it.
       if index + 1 < positions.count,
         NoteDocument.sameCodeBlock(current, paragraphStyle(at: positions[index + 1].location))
@@ -879,13 +902,12 @@ final class SourceTextView: NSTextView {
       }
     }
     var next = current
-    next.heading = false
     next.codeHeader = false
     if let number = next.number, number < Int.max { next.number = number + 1 }
     super.insertNewline(sender)
     guard selectedRange().location == selection.location + 1 else { return }
     change { document, selected in
-      document.paragraphs[selected.lowerBound].style = next
+      document.lines[selected.lowerBound].style = next
     }
     syncTypingStyle()
   }
@@ -901,24 +923,16 @@ final class SourceTextView: NSTextView {
   private func startChild(splitAtCursor: Bool) {
     guard selectedRanges.count == 1 else { return }
     let selection = selectedRange()
-    let positions = lines
+    let positions = lineRanges
     guard let index = positions.lastIndex(where: { $0.location <= selection.location }) else {
       return
     }
     var doc = readDocument()
-    var rows = doc.paragraphs
+    var rows = doc.lines
     var row = rows[index]
-    guard row.style.depth == 0, !row.style.code, !row.text.isEmpty else { return }
+    guard row.style.depth == 0, !row.style.isCode, !row.text.isEmpty else { return }
     let split =
       splitAtCursor ? selection.location - positions[index].location : row.text.utf16.count
-    if !row.style.heading, split == row.text.utf16.count, index + 1 < rows.count,
-      rows[index + 1].style.depth > 0
-    {
-      rows[index].style.heading = true
-      doc.paragraphs = rows
-      restore(doc, selection: NSRange(location: positions[index + 1].location, length: 0))
-      return
-    }
     let suffix = split + (splitAtCursor ? selection.length : 0)
     var consumed = 0
     var left: [NoteDocument.Run] = []
@@ -940,13 +954,12 @@ final class SourceTextView: NSTextView {
       consumed += text.length
     }
     row.runs = left
-    row.style.heading = true
-    row.style.code = false
+    row.style.kind = .text
     row.style.number = nil
     rows[index] = row
-    let child = NoteDocument.Paragraph(style: .init(depth: row.style.depth + 1), runs: right)
+    let child = NoteDocument.Line(style: .init(depth: row.style.depth + 1), runs: right)
     rows.insert(child, at: index + 1)
-    doc.paragraphs = rows
+    doc.lines = rows
     restore(doc, selection: NSRange(location: positions[index].location + split + 1, length: 0))
     syncTypingStyle()
   }
@@ -1004,21 +1017,21 @@ final class SourceTextView: NSTextView {
 
   func toggleCodeBlock() {
     guard !hasMarkedText(), selectedRanges.count == 1, insertionCarets.isEmpty else { return }
-    let positions = lines
+    let positions = lineRanges
     let selection = selectedRange()
     guard let index = positions.lastIndex(where: { $0.location <= selection.location }) else {
       return
     }
     var document = readDocument()
-    var rows = document.paragraphs
+    var rows = document.lines
     let current = rows[index]
     let start: Int
-    if current.style.code {
+    if current.style.isCode {
       var end = index + 1
       while end < rows.count && NoteDocument.sameCodeBlock(current.style, rows[end].style) {
         end += 1
       }
-      let following = NoteDocument.Paragraph(style: .init(depth: current.style.depth))
+      let following = NoteDocument.Line(style: .init(depth: current.style.depth))
       if end < rows.count, rows[end].text.isEmpty, rows[end].style == following.style {
         start = end
       } else {
@@ -1027,50 +1040,49 @@ final class SourceTextView: NSTextView {
       }
     } else {
       let end = document.subtreeEnd(at: index)
-      let depth = current.style.depth + (current.style.heading ? 1 : 0)
+      // A code block is lines of the current depth, root included.
+      let depth = index == 0 ? 0 : current.style.depth
       let id = UUID()
       let block = [
-        NoteDocument.Paragraph(
-          style: .init(depth: depth, code: true, codeBlockID: id, codeHeader: true)),
-        NoteDocument.Paragraph(style: .init(depth: depth, code: true, codeBlockID: id)),
+        NoteDocument.Line(
+          style: .init(depth: depth, kind: .code, codeBlockID: id, codeHeader: true)),
+        NoteDocument.Line(style: .init(depth: depth, kind: .code, codeBlockID: id)),
       ]
       let at: Int
       if index == 0 {
         // A block started on the title goes right below it.
         at = 1
-      } else if current.text.isEmpty && !current.style.heading && end == index + 1 {
+      } else if current.text.isEmpty && end == index + 1 {
+        // An empty line becomes the block.
         rows.remove(at: index)
         at = index
-      } else if current.style.heading {
-        at = index + 1
       } else {
+        // Otherwise the block follows the line and the deeper lines under it.
         at = end
       }
       rows.insert(contentsOf: block, at: at)
       start = at + 1
     }
-    document.paragraphs = rows
+    document.lines = rows
     let offset = rows.prefix(start).reduce(0) { $0 + $1.text.utf16.count + 1 }
     restore(document, selection: NSRange(location: offset, length: 0))
     scrollRangeToVisible(selectedRange())
   }
 
   func toggleQuote() {
-    let positions = lines
+    let positions = lineRanges
     let selection = selectedRange()
     if selection.length == 0, selectedRanges.count == 1, insertionCarets.isEmpty,
       let index = positions.lastIndex(where: { $0.location <= selection.location }),
-      paragraphStyle(at: positions[index].location).quote
+      paragraphStyle(at: positions[index].location).isQuote
     {
       exitQuote(at: index)
       return
     }
     change { document, selected in
-      let rows = selected.filter {
-        $0 > 0 && !document.paragraphs[$0].style.code && !document.paragraphs[$0].style.heading
-      }
-      let quoted = !rows.isEmpty && rows.allSatisfy { document.paragraphs[$0].style.quote }
-      for row in rows { document.paragraphs[row].style.quote = !quoted }
+      let rows = selected.filter { $0 > 0 && !document.lines[$0].style.isCode }
+      let quoted = !rows.isEmpty && rows.allSatisfy { document.lines[$0].style.isQuote }
+      for row in rows { document.lines[row].style.kind = quoted ? .text : .quote }
     }
     syncTypingStyle()
   }
@@ -1078,17 +1090,17 @@ final class SourceTextView: NSTextView {
   // Like leaving a code block: continue on a plain line after the whole quote.
   private func exitQuote(at index: Int) {
     var document = readDocument()
-    var rows = document.paragraphs
+    var rows = document.lines
     let current = rows[index].style
     var end = index + 1
-    while end < rows.count && rows[end].style.quote && rows[end].style.depth == current.depth {
+    while end < rows.count && rows[end].style.isQuote && rows[end].style.depth == current.depth {
       end += 1
     }
-    let following = NoteDocument.Paragraph(style: .init(depth: current.depth))
+    let following = NoteDocument.Line(style: .init(depth: current.depth))
     if !(end < rows.count && rows[end].text.isEmpty && rows[end].style == following.style) {
       rows.insert(following, at: end)
     }
-    document.paragraphs = rows
+    document.lines = rows
     let offset = rows.prefix(end).reduce(0) { $0 + $1.text.utf16.count + 1 }
     restore(document, selection: NSRange(location: offset, length: 0))
     syncTypingStyle()
@@ -1098,15 +1110,15 @@ final class SourceTextView: NSTextView {
   private func handleCommandReturn(_ event: NSEvent) -> Bool {
     guard [36, 76].contains(event.keyCode) else { return false }
     guard selectedRanges.count == 1, insertionCarets.isEmpty else { return true }
-    let positions = lines
+    let positions = lineRanges
     guard let index = positions.lastIndex(where: { $0.location <= selectedRange().location })
     else { return true }
     let style = paragraphStyle(at: positions[index].location)
     if index == 0 {
       moveToBody()
-    } else if style.code {
+    } else if style.isCode {
       toggleCodeBlock()
-    } else if style.quote {
+    } else if style.isQuote {
       exitQuote(at: index)
     } else if style.depth == 0 {
       startChild(splitAtCursor: false)
@@ -1118,14 +1130,14 @@ final class SourceTextView: NSTextView {
 
   private func splitOutlineSection(at index: Int) {
     var document = readDocument()
-    var rows = document.paragraphs
+    var rows = document.lines
     guard let parent = rows[..<index].last(where: { $0.style.depth == 0 }),
-      parent.style.heading
+      parent.style.isHeading
     else { return }
 
     let end = document.subtreeEnd(at: index)
     // The split opens a new heading; the items after it form that heading's group.
-    let heading = NoteDocument.Paragraph(style: .init(heading: true))
+    let heading = NoteDocument.Line(style: .init())
     let titleIndex: Int
     if rows[index].text.isEmpty {
       // The old children become direct children of the new heading.
@@ -1136,7 +1148,7 @@ final class SourceTextView: NSTextView {
       rows.insert(heading, at: end)
       titleIndex = end
     }
-    document.paragraphs = rows
+    document.lines = rows
     let offset = rows.prefix(titleIndex).reduce(0) { $0 + $1.text.utf16.count + 1 }
     restore(document, selection: NSRange(location: offset, length: 0))
     scrollRangeToVisible(selectedRange())
@@ -1144,7 +1156,7 @@ final class SourceTextView: NSTextView {
 
   private func selectOutlineLine() {
     let selection = selectedRange()
-    let positions = lines
+    let positions = lineRanges
     guard let first = positions.lastIndex(where: { $0.location <= selection.location }) else {
       return
     }
@@ -1209,20 +1221,20 @@ final class SourceTextView: NSTextView {
 
   private func duplicateBlock(down: Bool) {
     guard selectedRanges.count == 1 else { return }
-    let positions = lines
+    let positions = lineRanges
     let selection = selectedRange()
     let first = positions.lastIndex { $0.location <= selection.location } ?? 0
     guard first > 0 else { return }
     let lastCharacter = max(selection.location, NSMaxRange(selection) - 1)
     let last = positions.lastIndex { $0.location <= lastCharacter } ?? first
     var document = readDocument()
-    var rows = document.paragraphs
+    var rows = document.lines
     let end = document.subtreeEnd(at: last)
     let target = down ? end : first
     let block = Array(rows[first..<end])
     let start = rows.prefix(target).reduce(0) { $0 + $1.text.utf16.count + 1 }
     rows.insert(contentsOf: block, at: target)
-    document.paragraphs = rows
+    document.lines = rows
     restore(
       document,
       selection: NSRange(
@@ -1233,13 +1245,13 @@ final class SourceTextView: NSTextView {
   private func moveLines(down: Bool) {
     guard selectedRanges.count == 1 else { return }
     var document = readDocument()
-    let positions = lines
+    let positions = lineRanges
     let selection = selectedRange()
     let first = positions.lastIndex { $0.location <= selection.location } ?? 0
     var last =
       positions.lastIndex { $0.location <= max(selection.location, NSMaxRange(selection) - 1) }
       ?? first
-    var rows = document.paragraphs
+    var rows = document.lines
     let depth = rows[first].style.depth
     last = document.subtreeEnd(at: last) - 1
     guard rows[first...last].allSatisfy({ $0.style.depth >= depth }) else { return }
@@ -1258,7 +1270,7 @@ final class SourceTextView: NSTextView {
     let target = down ? neighbor + 1 - group.count : neighbor
     rows.insert(contentsOf: group, at: target)
     let start = rows.prefix(target).reduce(0) { $0 + $1.text.utf16.count + 1 }
-    document.paragraphs = rows
+    document.lines = rows
     restore(
       document,
       selection: NSRange(
@@ -1314,9 +1326,9 @@ final class SourceTextView: NSTextView {
       typingAttributes = attributes(self.style(typingAttributes), style)
       return
     }
-    let positions = lines
+    let positions = lineRanges
     var document = readDocument()
-    var rows = document.paragraphs
+    var rows = document.lines
     let remove = ranges.allSatisfy { selection in
       var allDecorated = true
       textStorage?.enumerateAttribute(.decorations, in: selection) { value, part, stop in
@@ -1344,20 +1356,20 @@ final class SourceTextView: NSTextView {
         }
       }
     }
-    document.paragraphs = rows
+    document.lines = rows
     restore(document, selections: selections)
   }
 
   private func applyInline(to selection: NSRange, transform: (inout [NoteDocument.Run]) -> Void) {
     guard selection.length > 0 else { return }
-    let ranges = lines
+    let ranges = lineRanges
     guard let index = ranges.firstIndex(where: { NSIntersectionRange($0, selection) == selection })
     else { return }
     var doc = readDocument()
     let local = NSRange(
       location: selection.location - ranges[index].location, length: selection.length)
-    doc.paragraphs[index].runs = replacingRuns(
-      doc.paragraphs[index].runs, in: local, transform: transform)
+    doc.lines[index].runs = replacingRuns(
+      doc.lines[index].runs, in: local, transform: transform)
     restore(doc, selection: selection)
   }
 
@@ -1400,16 +1412,16 @@ final class SourceTextView: NSTextView {
     super.drawBackground(in: rect)
     theme.codeBackground.setFill()
     let blocks = visibleBlocks(rect)
-    for block in blocks where block.style.code {
+    for block in blocks where block.style.isCode {
       NSBezierPath(roundedRect: block.rect, xRadius: 6, yRadius: 6).fill()
     }
     theme.quoteBackground.setFill()
-    for block in blocks where block.style.quote && !block.style.code {
+    for block in blocks where block.style.isQuote && !block.style.isCode {
       NSBezierPath(roundedRect: block.rect, xRadius: 6, yRadius: 6).fill()
     }
     // The bar marks the block's left edge, in the padding before its text.
     theme.quoteBar.setFill()
-    for block in blocks where block.style.quote && !block.style.code {
+    for block in blocks where block.style.isQuote && !block.style.isCode {
       let bar = NSRect(
         x: block.rect.minX, y: block.rect.minY, width: BlockMetrics.quoteBarWidth,
         height: block.rect.height)

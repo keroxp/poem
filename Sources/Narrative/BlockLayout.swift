@@ -31,20 +31,14 @@ enum BlockMetrics {
 }
 
 extension NoteDocument.Style {
+  /// Reads a line's style back from the attributes the text view gave its characters.
   init(attributes attrs: [NSAttributedString.Key: Any]) {
+    let kind: NoteDocument.Kind =
+      attrs[.codeBlock] as? Bool == true ? .code : attrs[.quote] as? Bool == true ? .quote : .text
     self.init(
-      heading: attrs[.heading] as? Bool ?? false, depth: attrs[.depth] as? Int ?? 0,
-      number: attrs[.number] as? Int, code: attrs[.codeBlock] as? Bool ?? false,
+      depth: attrs[.depth] as? Int ?? 0, kind: kind, number: attrs[.number] as? Int,
       codeBlockID: (attrs[.codeBlockID] as? String).flatMap(UUID.init(uuidString:)),
-      quote: attrs[.quote] as? Bool ?? false,
-      codeHeader: attrs[.codeHeader] as? Bool ?? false)
-  }
-
-  var isBlock: Bool { code || quote }
-
-  static func sameBlock(_ a: Self, _ b: Self) -> Bool {
-    NoteDocument.sameCodeBlock(a, b)
-      || (a.quote && b.quote && a.depth == b.depth && !a.code && !b.code)
+      codeHeader: kind == .code && attrs[.codeHeader] as? Bool == true)
   }
 }
 
@@ -99,11 +93,11 @@ struct ParagraphStyles {
     guard style.isBlock else { return (0, 0) }
     let opens =
       previous(paragraph).map {
-        !NoteDocument.Style.sameBlock(self.style(atParagraphStarting: $0.location), style)
+        !NoteDocument.sameBlock(self.style(atParagraphStarting: $0.location), style)
       } ?? true
     let closes =
       next(paragraph).map {
-        !NoteDocument.Style.sameBlock(style, self.style(atParagraphStarting: $0.location))
+        !NoteDocument.sameBlock(style, self.style(atParagraphStarting: $0.location))
       } ?? true
     let outer = BlockMetrics.margin + BlockMetrics.padding
     return (opens ? outer : 0, closes ? outer : 0)
@@ -114,13 +108,13 @@ struct ParagraphStyles {
     let style = style(atParagraphStarting: paragraph.location)
     var start = paragraph
     while let before = previous(start),
-      NoteDocument.Style.sameBlock(self.style(atParagraphStarting: before.location), style)
+      NoteDocument.sameBlock(self.style(atParagraphStarting: before.location), style)
     {
       start = before
     }
     var end = paragraph
     while let after = next(end),
-      NoteDocument.Style.sameBlock(style, self.style(atParagraphStarting: after.location))
+      NoteDocument.sameBlock(style, self.style(atParagraphStarting: after.location))
     {
       end = after
     }
@@ -293,7 +287,7 @@ final class BlockLayoutManager: NSLayoutManager {
       // A block ending on the empty final line also covers that line.
       let endsOnFinalLine =
         NSMaxRange(block) == styles.source.length && styles.endsWithNewline
-        && NoteDocument.Style.sameBlock(style, finalStyle)
+        && NoteDocument.sameBlock(style, finalStyle)
       if endsOnFinalLine || block.length == 0 {
         let extra = extraLineFragmentRect
         rect = rect.union(
@@ -330,7 +324,7 @@ final class BlockLayoutManager: NSLayoutManager {
         continue
       }
       let style = styles.style(atParagraphStarting: paragraph.location)
-      if style.code && style.codeHeader {
+      if style.isCode && style.codeHeader {
         // An empty language line shows what to write there.
         guard styles.isEmpty(paragraph) else { continue }
         let opens = styles.spacing(of: paragraph).before > 0
@@ -342,7 +336,7 @@ final class BlockLayoutManager: NSLayoutManager {
           withAttributes: [.font: headerFont, .foregroundColor: theme.codeHeader])
         continue
       }
-      guard style.depth > 0, !style.heading, !style.isBlock else { continue }
+      guard style.depth > 0, !style.isHeading, !style.isBlock else { continue }
       let height = max(lineHeight, ceil(markerFont.ascender - markerFont.descender))
       let y =
         origin.y + line.minY

@@ -57,9 +57,9 @@ final class NoteStore {
       notes = try JSONDecoder().decode([Note].self, from: Data(contentsOf: file))
     } catch let failure as CocoaError where failure.code == .fileReadNoSuchFile {
       var sample = NoteDocument()
-      sample.paragraphs = [
+      sample.lines = [
         .init(runs: [.init(text: "今朝は川沿いを歩いた。帰り道にコーヒを買った。")]),
-        .init(style: .init(heading: true), runs: [.init(text: "あとで書き足すこと")]),
+        .init(runs: [.init(text: "あとで書き足すこと")]),
         .init(style: .init(depth: 1), runs: [.init(text: "川沿いで見つけた小さな店")]),
       ]
       notes = [Note(title: "朝の散歩", document: sample), Note(title: "記事の種"), Note(title: "読書メモ")]

@@ -4,7 +4,7 @@ import Foundation
 enum PasteImport {
   enum Format { case markdown, scrapbox }
 
-  typealias Paragraph = NoteDocument.Paragraph
+  typealias Line = NoteDocument.Line
   typealias Run = NoteDocument.Run
 
   // MARK: Detection
@@ -60,23 +60,25 @@ enum PasteImport {
     return scrapbox > markdown ? .scrapbox : .markdown
   }
 
-  static func paragraphs(from text: String, as format: Format) -> [Paragraph] {
+  static func lines(from text: String, as format: Format) -> [Line] {
     let lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
     let rows = format == .markdown ? markdown(lines) : scrapbox(lines)
     return tidy(rows)
   }
 
   /// Collapses runs of blank lines and trims blank lines at both ends.
-  private static func tidy(_ rows: [Paragraph]) -> [Paragraph] {
-    var result: [Paragraph] = []
+  private static func tidy(_ rows: [Line]) -> [Line] {
+    var result: [Line] = []
     for row in rows {
-      let blank = row.text.isEmpty && !row.style.code && !row.style.quote
-      if blank, result.last.map({ $0.text.isEmpty && !$0.style.code && !$0.style.quote }) ?? true {
+      let blank = row.text.isEmpty && !row.style.isCode && !row.style.isQuote
+      if blank,
+        result.last.map({ $0.text.isEmpty && !$0.style.isCode && !$0.style.isQuote }) ?? true
+      {
         continue
       }
       result.append(row)
     }
-    while let last = result.last, last.text.isEmpty, !last.style.code, !last.style.quote {
+    while let last = result.last, last.text.isEmpty, !last.style.isCode, !last.style.isQuote {
       result.removeLast()
     }
     return result
@@ -103,8 +105,8 @@ enum PasteImport {
     }
   }
 
-  private static func markdown(_ lines: [String]) -> [Paragraph] {
-    var rows: [Paragraph] = []
+  private static func markdown(_ lines: [String]) -> [Line] {
+    var rows: [Line] = []
     // Indentation widths of the open list levels, outermost first.
     var levels: [Int] = []
     var i = 0
@@ -123,8 +125,8 @@ enum PasteImport {
         }
         let id = UUID()
         var block = [
-          Paragraph(
-            style: .init(depth: depth, code: true, codeBlockID: id, codeHeader: true),
+          Line(
+            style: .init(depth: depth, kind: .code, codeBlockID: id, codeHeader: true),
             runs: [Run(text: parts[3] ?? "")])
         ]
         i += 1
@@ -146,13 +148,13 @@ enum PasteImport {
             removed += first == "\t" ? 4 : 1
           }
           block.append(
-            Paragraph(
-              style: .init(depth: depth, code: true, codeBlockID: id),
+            Line(
+              style: .init(depth: depth, kind: .code, codeBlockID: id),
               runs: [Run(text: String(code))]))
           i += 1
         }
         if block.count == 1 {
-          block.append(Paragraph(style: .init(depth: depth, code: true, codeBlockID: id)))
+          block.append(Line(style: .init(depth: depth, kind: .code, codeBlockID: id)))
         }
         rows += block
         continue
@@ -160,18 +162,18 @@ enum PasteImport {
       i += 1
       let trimmed = line.trimmingCharacters(in: .whitespaces)
       if trimmed.isEmpty {
-        rows.append(Paragraph())
+        rows.append(Line())
         continue
       }
       if groups(rule, line) != nil {
         levels = []
-        rows.append(Paragraph())
+        rows.append(Line())
         continue
       }
       if let parts = groups(heading, line) {
         levels = []
         rows.append(
-          Paragraph(style: .init(heading: true), runs: markdownInline(parts[1] ?? "")))
+          Line(style: .init(), runs: markdownInline(parts[1] ?? "")))
         continue
       }
       if let parts = groups(listItem, line) {
@@ -180,7 +182,7 @@ enum PasteImport {
         if levels.last != indent { levels.append(indent) }
         var style = NoteDocument.Style(depth: levels.count)
         style.number = parts[3].flatMap { Int($0) }
-        rows.append(Paragraph(style: style, runs: markdownInline(parts[4] ?? "")))
+        rows.append(Line(style: style, runs: markdownInline(parts[4] ?? "")))
         continue
       }
       if trimmed.hasPrefix(">") {
@@ -188,18 +190,18 @@ enum PasteImport {
         var body = trimmed.drop { $0 == ">" }
         if body.first == " " { body = body.dropFirst() }
         rows.append(
-          Paragraph(style: .init(quote: true), runs: markdownInline(String(body))))
+          Line(style: .init(kind: .quote), runs: markdownInline(String(body))))
         continue
       }
       // Lines indented under a list item continue that item's level.
       let indent = leadingWidth(Substring(line))
       if indent > 0, !levels.isEmpty {
         rows.append(
-          Paragraph(style: .init(depth: levels.count), runs: markdownInline(trimmed)))
+          Line(style: .init(depth: levels.count), runs: markdownInline(trimmed)))
         continue
       }
       levels = []
-      rows.append(Paragraph(runs: markdownInline(trimmed)))
+      rows.append(Line(runs: markdownInline(trimmed)))
     }
     return rows
   }
@@ -348,8 +350,8 @@ enum PasteImport {
   private static let scrapboxHeading = regex(#"^\[(\*{2,})[ \t]+(.+)\]$"#)
   private static let codeStart = regex(#"^code:(.*)$"#)
 
-  private static func scrapbox(_ lines: [String]) -> [Paragraph] {
-    var rows: [Paragraph] = []
+  private static func scrapbox(_ lines: [String]) -> [Line] {
+    var rows: [Line] = []
     var i = 0
     while i < lines.count {
       let line = lines[i]
@@ -359,8 +361,8 @@ enum PasteImport {
       if let parts = groups(codeStart, body) {
         let id = UUID()
         rows.append(
-          Paragraph(
-            style: .init(depth: depth, code: true, codeBlockID: id, codeHeader: true),
+          Line(
+            style: .init(depth: depth, kind: .code, codeBlockID: id, codeHeader: true),
             runs: [Run(text: (parts[1] ?? "").trimmingCharacters(in: .whitespaces))]))
         var any = false
         while i < lines.count {
@@ -368,32 +370,32 @@ enum PasteImport {
           let indent = next.prefix { $0 == " " || $0 == "\t" }.count
           guard indent > depth, !next.trimmingCharacters(in: .whitespaces).isEmpty else { break }
           rows.append(
-            Paragraph(
-              style: .init(depth: depth, code: true, codeBlockID: id),
+            Line(
+              style: .init(depth: depth, kind: .code, codeBlockID: id),
               runs: [Run(text: String(next.dropFirst(depth + 1)))]))
           any = true
           i += 1
         }
-        if !any { rows.append(Paragraph(style: .init(depth: depth, code: true, codeBlockID: id))) }
+        if !any { rows.append(Line(style: .init(depth: depth, kind: .code, codeBlockID: id))) }
         continue
       }
       if body.isEmpty {
-        rows.append(Paragraph())
+        rows.append(Line())
         continue
       }
       if body.hasPrefix(">") {
         var quoted = body.dropFirst()
         if quoted.first == " " { quoted = quoted.dropFirst() }
         rows.append(
-          Paragraph(style: .init(depth: depth, quote: true), runs: scrapboxInline(String(quoted))))
+          Line(style: .init(depth: depth, kind: .quote), runs: scrapboxInline(String(quoted))))
         continue
       }
       if depth == 0, let parts = groups(scrapboxHeading, body) {
         rows.append(
-          Paragraph(style: .init(heading: true), runs: scrapboxInline(parts[2] ?? "")))
+          Line(style: .init(), runs: scrapboxInline(parts[2] ?? "")))
         continue
       }
-      rows.append(Paragraph(style: .init(depth: depth), runs: scrapboxInline(body)))
+      rows.append(Line(style: .init(depth: depth), runs: scrapboxInline(body)))
     }
     return rows
   }
