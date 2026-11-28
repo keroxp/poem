@@ -7,6 +7,7 @@ struct NoteDocument: Codable, Equatable {
     var number: Int?
     var code = false
     var codeBlockID: UUID?
+    var quote = false
   }
 
   enum Decoration: String, Codable, CaseIterable { case bold, italic, strike, code }
@@ -32,6 +33,7 @@ struct NoteDocument: Codable, Equatable {
     var codeBlockID: UUID?
     var children: [Node]
     var extraIndent: Int?
+    var quote: Bool?
   }
 
   private var roots: [Node] = []
@@ -45,7 +47,7 @@ struct NoteDocument: Codable, Equatable {
           let level = depth + (node.extraIndent ?? 0)
           let style = Style(
             heading: level == 0 && node.heading, depth: level, number: node.number,
-            code: node.code, codeBlockID: node.codeBlockID)
+            code: node.code, codeBlockID: node.codeBlockID, quote: node.quote ?? false)
           result.append(Paragraph(style: style, runs: node.runs))
           append(node.children, depth: level + 1)
         }
@@ -69,7 +71,8 @@ struct NoteDocument: Codable, Equatable {
               runs: row.runs, heading: level == 0 && row.style.heading, number: row.style.number,
               code: row.style.code, codeBlockID: row.style.codeBlockID,
               children: siblings(parentDepth: level),
-              extraIndent: extra > 0 ? extra : nil))
+              extraIndent: extra > 0 ? extra : nil,
+              quote: row.style.quote ? true : nil))
         }
         return nodes
       }

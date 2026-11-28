@@ -61,6 +61,36 @@ struct Workspace: View {
     }
     .searchable(text: $query, placement: .sidebar, prompt: "メモを検索")
     .toolbar {
+      ToolbarItemGroup(placement: .principal) {
+        Menu {
+          Button("太字", systemImage: "bold") { send(.decoration(.bold)) }
+          Button("斜体", systemImage: "italic") { send(.decoration(.italic)) }
+          Button("取り消し線", systemImage: "strikethrough") { send(.decoration(.strike)) }
+          Button("インラインコード", systemImage: "chevron.left.forwardslash.chevron.right") {
+            send(.decoration(.code))
+          }
+          Divider()
+          Button("リンクを追加…", systemImage: "link") { send(.link) }
+        } label: {
+          Label("文字装飾", systemImage: "textformat")
+        }
+        .help("文字装飾")
+        .disabled(note == nil)
+        Button {
+          send(.codeBlock)
+        } label: {
+          Label("コードブロック", systemImage: "curlybraces")
+        }
+        .help("コードブロックを挿入／終了（⌃⌘C）")
+        .disabled(note == nil)
+        Button {
+          send(.quote)
+        } label: {
+          Label("引用", systemImage: "text.quote")
+        }
+        .help("引用を挿入／解除")
+        .disabled(note == nil)
+      }
       ToolbarItem(placement: .primaryAction) {
         Menu {
           Button("Markdownをコピー") {
@@ -172,6 +202,7 @@ struct Workspace: View {
         .focused($titleFocused)
         .onSubmit { bodyFocusRequest += 1 }
         .padding(.top, 34)
+        .padding(.leading, SourceTextView.blockInset)
         .accessibilityLabel("メモのタイトル")
 
         NarrativeEditor(
@@ -180,7 +211,7 @@ struct Workspace: View {
             set: { store.edit(note.id, document: $0) }
           ),
           focusRequest: bodyFocusRequest,
-          codeBlockRequest: codeBlockRequest,
+          command: command,
           open: openLink)
       }
       .frame(maxWidth: 660)
@@ -191,27 +222,6 @@ struct Workspace: View {
       HStack {
         Text("\(note.document.plainText.count) 文字")
         Spacer()
-        Menu {
-          Button("コードブロックを挿入／終了") { codeBlockRequest += 1 }
-          Button("編集操作") { showSyntax = true }
-        } label: {
-          Label("編集操作", systemImage: "ellipsis.circle")
-        }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .popover(isPresented: $showSyntax) {
-          VStack(alignment: .leading, spacing: 9) {
-            Text("ルートで ⌘Enter  子リストを開始")
-            Text("見出し直下で ⌘Enter  ブロックを分割")
-            Text("⌃⌘C  コードブロックを挿入／終了")
-            Text("コードブロック内で ⌘Enter  通常行に戻る")
-            Text("文字を選択して右クリック  文字装飾")
-            Text("Tab / Shift-Tab  リスト・字下げ")
-            Text("Control + 矢印キー  行の移動")
-          }
-          .font(.callout)
-          .padding(14)
-        }
       }
       .font(.caption)
       .foregroundStyle(.secondary)
@@ -220,8 +230,11 @@ struct Workspace: View {
     }
   }
 
-  @State private var showSyntax = false
-  @State private var codeBlockRequest = 0
+  @State private var command: EditorCommand?
+
+  private func send(_ action: EditorCommand.Action) {
+    command = EditorCommand(id: (command?.id ?? 0) + 1, action: action)
+  }
 
   private func copy(_ text: String) {
     NSPasteboard.general.clearContents()

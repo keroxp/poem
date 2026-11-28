@@ -28,17 +28,24 @@ extension NoteDocument {
         continue
       }
       let text = paragraph.runs.map(exportRun).joined()
+      let firstLine = lines.count
       if paragraph.style.heading {
         if let last = lines.last, !last.isEmpty { lines.append("") }
         lines.append("## " + text)
         lines.append("")
         sections.append(depth)
-      } else if depth > 0 {
+      } else if depth > 0 && !paragraph.style.quote {
         let indent = max(0, depth - (sections.last ?? 0) - 1)
         let marker = paragraph.style.number.map { "\($0). " } ?? "- "
         lines.append(String(repeating: "  ", count: indent) + marker + text)
       } else {
         lines.append(text)
+      }
+      if paragraph.style.quote {
+        let continues = index + 1 < paragraphs.count && paragraphs[index + 1].style.quote
+        for i in firstLine..<lines.count where !lines[i].isEmpty {
+          lines[i] = "> " + lines[i] + (continues ? "  " : "")
+        }
       }
       index += 1
     }
@@ -101,6 +108,7 @@ extension NoteDocument {
       if p.style.heading {
         line = "[** " + line + "]"
       }
+      if p.style.quote { line = "> " + line }
       return String(repeating: " ", count: max(0, p.style.depth)) + line
     }.joined(separator: "\n")
   }

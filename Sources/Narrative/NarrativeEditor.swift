@@ -1,10 +1,20 @@
 import AppKit
 import SwiftUI
 
+struct EditorCommand: Equatable {
+  enum Action: Equatable {
+    case codeBlock, quote, link
+    case decoration(NoteDocument.Decoration)
+  }
+
+  let id: Int
+  let action: Action
+}
+
 struct NarrativeEditor: NSViewRepresentable {
   @Binding var document: NoteDocument
   var focusRequest: Int
-  var codeBlockRequest: Int
+  var command: EditorCommand?
   var open: (URL) -> Void
 
   func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -28,7 +38,7 @@ struct NarrativeEditor: NSViewRepresentable {
     editor.isVerticallyResizable = true
     editor.autoresizingMask = [.width]
     editor.drawsBackground = false
-    editor.textContainerInset = NSSize(width: 0, height: 8)
+    editor.textContainerInset = NSSize(width: SourceTextView.blockInset, height: 8)
     editor.isRichText = true
     editor.allowsUndo = true
     editor.isAutomaticQuoteSubstitutionEnabled = false
@@ -37,7 +47,7 @@ struct NarrativeEditor: NSViewRepresentable {
     editor.isAutomaticLinkDetectionEnabled = false
     editor.isContinuousSpellCheckingEnabled = false
     editor.setAccessibilityLabel("本文")
-    editor.setAccessibilityHelp("Tabでリスト。ルートでEnterを押すと見出し。文字を選択して右クリックすると装飾できます。")
+    editor.setAccessibilityHelp("Tabでリスト。ルートでEnterを押すと見出し。文字装飾はツールバーから行えます。")
     scroll.documentView = editor
 
     let coordinator = context.coordinator
@@ -50,7 +60,7 @@ struct NarrativeEditor: NSViewRepresentable {
   func updateNSView(_ scroll: NSScrollView, context: Context) {
     let coordinator = context.coordinator
     let shouldFocus = coordinator.parent.focusRequest != focusRequest
-    let insertCodeBlock = coordinator.parent.codeBlockRequest != codeBlockRequest
+    let pending = coordinator.parent.command?.id != command?.id ? command : nil
     coordinator.parent = self
     guard let editor = scroll.documentView as? SourceTextView else { return }
     if shouldFocus {
@@ -60,11 +70,11 @@ struct NarrativeEditor: NSViewRepresentable {
       }
     }
     if !editor.hasMarkedText(), editor.lastDocument != document { editor.load(document) }
-    if insertCodeBlock {
+    if let pending {
       DispatchQueue.main.async { [weak editor] in
         guard let editor, let window = editor.window else { return }
         window.makeFirstResponder(editor)
-        editor.toggleCodeBlock()
+        editor.perform(pending.action)
       }
     }
   }

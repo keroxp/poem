@@ -7,10 +7,13 @@ extension NSAttributedString.Key {
   fileprivate static let number = Self("Narrative.number")
   fileprivate static let codeBlock = Self("Narrative.codeBlock")
   fileprivate static let codeBlockID = Self("Narrative.codeBlockID")
+  fileprivate static let quote = Self("Narrative.quote")
   fileprivate static let decorations = Self("Narrative.decorations")
 }
 
 final class SourceTextView: NSTextView {
+  // Code and quote blocks extend left into the gutter where a list bullet would sit.
+  static let blockInset: CGFloat = 12
   weak var coordinator: NarrativeEditor.Coordinator?
   var lastDocument = NoteDocument()
   private(set) var externalUpdate = false
@@ -24,10 +27,7 @@ final class SourceTextView: NSTextView {
     let para = NSMutableParagraphStyle()
     para.lineSpacing = 6
     para.firstLineHeadIndent = CGFloat(style.depth * 19)
-    if style.code {
-      para.firstLineHeadIndent += 10
-      para.tailIndent = -10
-    }
+    if style.code { para.tailIndent = -Self.blockInset }
     para.headIndent = para.firstLineHeadIndent
     let size = CGFloat(style.heading ? 18 : 15)
     var font =
@@ -41,8 +41,10 @@ final class SourceTextView: NSTextView {
       font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
     }
     var result: [NSAttributedString.Key: Any] = [
-      .font: font, .paragraphStyle: para, .foregroundColor: NSColor.labelColor,
+      .font: font, .paragraphStyle: para,
+      .foregroundColor: style.quote ? NSColor.secondaryLabelColor : NSColor.labelColor,
       .heading: style.heading, .depth: style.depth, .codeBlock: style.code,
+      .quote: style.quote,
       .decorations: run.decorations.map(\.rawValue).sorted(),
     ]
     if let n = style.number { result[.number] = n }
@@ -56,7 +58,8 @@ final class SourceTextView: NSTextView {
     .init(
       heading: attrs[.heading] as? Bool ?? false, depth: attrs[.depth] as? Int ?? 0,
       number: attrs[.number] as? Int, code: attrs[.codeBlock] as? Bool ?? false,
-      codeBlockID: (attrs[.codeBlockID] as? String).flatMap(UUID.init(uuidString:)))
+      codeBlockID: (attrs[.codeBlockID] as? String).flatMap(UUID.init(uuidString:)),
+      quote: attrs[.quote] as? Bool ?? false)
   }
 
   private func run(_ text: String, _ attrs: [NSAttributedString.Key: Any]) -> NoteDocument.Run {
@@ -390,8 +393,13 @@ final class SourceTextView: NSTextView {
     }
     let line = positions[index]
     let current = paragraphStyle(at: line.location)
+    if current.quote && line.length == 0 && NSMaxRange(selection) <= NSMaxRange(line) {
+      change { document, selected in document.paragraphs[selected.lowerBound].style.quote = false }
+      syncTypingStyle()
+      return
+    }
     let startsBlock =
-      current.depth == 0 && !current.code && line.length > 0
+      current.depth == 0 && !current.code && !current.quote && line.length > 0
     if startsBlock && NSMaxRange(selection) <= NSMaxRange(line) {
       startChild(splitAtCursor: true)
       return
@@ -563,6 +571,17 @@ final class SourceTextView: NSTextView {
     scrollRangeToVisible(selectedRange())
   }
 
+  func toggleQuote() {
+    change { document, selected in
+      let rows = selected.filter {
+        !document.paragraphs[$0].style.code && !document.paragraphs[$0].style.heading
+      }
+      let quoted = !rows.isEmpty && rows.allSatisfy { document.paragraphs[$0].style.quote }
+      for row in rows { document.paragraphs[row].style.quote = !quoted }
+    }
+    syncTypingStyle()
+  }
+
   private func handleCommandReturn(_ event: NSEvent) -> Bool {
     guard [36, 76].contains(event.keyCode) else { return false }
     guard selectedRanges.count == 1, insertionCarets.isEmpty else { return true }
@@ -725,61 +744,22 @@ final class SourceTextView: NSTextView {
         location: start + selection.location - positions[first].location, length: selection.length))
   }
 
-  func applyFormat(_ format: NoteDocument.Decoration, to selection: NSRange) {
-    applyInline(to: selection) { spans in
-      let remove = spans.allSatisfy { $0.decorations.contains(format) }
-      for i in spans.indices {
-        if remove {
-          spans[i].decorations.remove(format)
-        } else {
-          spans[i].decorations.insert(format)
-        }
-      }
-    }
-  }
-
   func applyLink(_ url: URL, to selection: NSRange) {
     applyInline(to: selection) { spans in
       for i in spans.indices { spans[i].link = url.absoluteString }
     }
   }
 
-  override func menu(for event: NSEvent) -> NSMenu? {
-    let menu = super.menu(for: event) ?? NSMenu()
-    let selection = selectedRange()
-    guard selection.length > 0,
-      lines.contains(where: { NSIntersectionRange($0, selection) == selection })
-    else { return menu }
-
-    let formatting = NSMenu(title: "文字装飾")
-    let actions: [(String, NoteDocument.Decoration)] = [
-      ("太字", .bold), ("斜体", .italic), ("取り消し線", .strike), ("インラインコード", .code),
-    ]
-    for (title, decoration) in actions {
-      let item = NSMenuItem(
-        title: title, action: #selector(applyMenuDecoration(_:)), keyEquivalent: "")
-      item.target = self
-      item.representedObject = decoration
-      formatting.addItem(item)
+  func perform(_ action: EditorCommand.Action) {
+    switch action {
+    case .codeBlock: toggleCodeBlock()
+    case .quote: toggleQuote()
+    case .link: addSelectionLink()
+    case .decoration(let decoration): applyKeyboardDecoration(decoration)
     }
-    formatting.addItem(.separator())
-    let link = NSMenuItem(title: "リンクを追加…", action: #selector(addSelectionLink), keyEquivalent: "")
-    link.target = self
-    formatting.addItem(link)
-
-    let group = NSMenuItem(title: "文字装飾", action: nil, keyEquivalent: "")
-    group.submenu = formatting
-    if !menu.items.isEmpty { menu.insertItem(.separator(), at: 0) }
-    menu.insertItem(group, at: 0)
-    return menu
   }
 
-  @objc private func applyMenuDecoration(_ sender: NSMenuItem) {
-    guard let decoration = sender.representedObject as? NoteDocument.Decoration else { return }
-    applyFormat(decoration, to: selectedRange())
-  }
-
-  @objc private func addSelectionLink() {
+  private func addSelectionLink() {
     guard let window, selectedRange().length > 0 else { return }
     let selection = selectedRange()
     let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 270, height: 24))
@@ -887,6 +867,18 @@ final class SourceTextView: NSTextView {
   }
 
   func codeBlockRects() -> [NSRect] {
+    blockRects(
+      matching: \.code, same: { NoteDocument.sameCodeBlock($0, $1) })
+  }
+
+  private func quoteRects() -> [NSRect] {
+    blockRects(matching: \.quote, same: { $0.quote && $1.quote && $0.depth == $1.depth })
+  }
+
+  private func blockRects(
+    matching isBlock: (NoteDocument.Style) -> Bool,
+    same: (NoteDocument.Style, NoteDocument.Style) -> Bool
+  ) -> [NSRect] {
     guard let layoutManager, let textContainer else { return [] }
     let positions = lines
     let origin = textContainerOrigin
@@ -895,14 +887,14 @@ final class SourceTextView: NSTextView {
     var i = 0
     while i < positions.count {
       let style = paragraphStyle(at: positions[i].location)
-      guard style.code else {
+      guard isBlock(style) else {
         i += 1
         continue
       }
       let first = i
       i += 1
       while i < positions.count
-        && NoteDocument.sameCodeBlock(style, paragraphStyle(at: positions[i].location))
+        && same(style, paragraphStyle(at: positions[i].location))
       {
         i += 1
       }
@@ -924,7 +916,7 @@ final class SourceTextView: NSTextView {
         fragment = fragment.union(extra.height > 0 ? extra : fallback)
       }
       if !fragment.isNull {
-        let left = origin.x + CGFloat(style.depth * 19)
+        let left = origin.x + CGFloat(style.depth * 19) - Self.blockInset
         rects.append(
           NSRect(
             x: left, y: origin.y + fragment.minY,
@@ -940,6 +932,14 @@ final class SourceTextView: NSTextView {
       NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6).fill()
     }
     super.draw(dirtyRect)
+    NSColor.tertiaryLabelColor.setFill()
+    for rect in quoteRects() {
+      let bar = NSRect(
+        x: rect.minX + 1, y: rect.minY + 2, width: 3, height: max(0, rect.height - 4))
+      if bar.intersects(dirtyRect) {
+        NSBezierPath(roundedRect: bar, xRadius: 1.5, yRadius: 1.5).fill()
+      }
+    }
     guard let layoutManager else { return }
     if let window, window.firstResponder === self {
       NSColor.selectedTextBackgroundColor.setFill()
@@ -952,7 +952,7 @@ final class SourceTextView: NSTextView {
     }
     for line in lines {
       let style = paragraphStyle(at: line.location)
-      guard style.depth > 0 && !style.heading && !style.code else { continue }
+      guard style.depth > 0 && !style.heading && !style.code && !style.quote else { continue }
       let rect: NSRect
       if line.location == (string as NSString).length {
         rect = layoutManager.extraLineFragmentRect
