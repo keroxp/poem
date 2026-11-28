@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "liquid-glass": {
+      "source": "openai/plugins",
+      "commit": "981b02c0c44058b595f3b4180002c3ae3c806d40",
+      "sourceType": "github",
+      "skillPath": "plugins/build-macos-apps/skills/liquid-glass/SKILL.md",
+      "computedHash": "215274d911ed92bc7ff645003b6a21a94ac49149ef784dd4f311bce0b77835cf"
+    }
+  }
+}
