@@ -16,13 +16,18 @@ extension NSAttributedString.Key {
 
 /// Geometry shared by the text view, its layout manager and the paragraph spacing.
 enum BlockMetrics {
-  /// Code and quote blocks extend left into the gutter where a list bullet would sit.
+  /// Code and quote blocks sit inside the text column; their text starts this far in.
   static let inset: CGFloat = 12
   /// Space outside a code or quote block.
   static let margin: CGFloat = 8
   /// Space between a block's edge and its text.
   static let padding: CGFloat = 8
   static let indent: CGFloat = 19
+  /// Bullets hang this far left of their text, at the parent level's text edge.
+  static let bulletOffset: CGFloat = 18
+  /// Numbers end this far left of the text, so their periods line up.
+  static let numberGap: CGFloat = 4
+  static let quoteBarWidth: CGFloat = 3
 }
 
 extension NoteDocument.Style {
@@ -224,9 +229,12 @@ final class BlockLayoutManager: NSLayoutManager {
   nonisolated(unsafe) var titleFont = NSFont.systemFont(ofSize: 30, weight: .semibold)
   nonisolated(unsafe) var titleTop: CGFloat = 0
 
-  override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
-    super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
-    drawMarkers(glyphsToShow, at: origin)
+  /// Draws list markers and placeholders for the text within `rect` (text container
+  /// coordinates). The text view calls this, as numbers can reach past the container's left
+  /// edge, where the layout manager's own drawing is clipped.
+  func drawMarkers(in rect: NSRect, at origin: NSPoint) {
+    guard let container = textContainers.first else { return }
+    drawMarkers(glyphRange(forBoundingRect: rect, in: container), at: origin)
   }
 
   /// Code and quote blocks within `rect` (text container coordinates), with the rectangle
@@ -298,8 +306,8 @@ final class BlockLayoutManager: NSLayoutManager {
       // Line boxes include the block's margin; keep only the padded area.
       let top = rect.minY + BlockMetrics.margin
       let bottom = rect.maxY - (endsOnFinalLine ? -BlockMetrics.padding : BlockMetrics.margin)
-      let left = CGFloat(style.depth) * BlockMetrics.indent - BlockMetrics.inset
-      let right = container.size.width + BlockMetrics.inset
+      let left = CGFloat(style.depth) * BlockMetrics.indent
+      let right = container.size.width
       result.append(
         (style, NSRect(x: left, y: top, width: max(0, right - left), height: max(0, bottom - top))))
     }
@@ -329,7 +337,8 @@ final class BlockLayoutManager: NSLayoutManager {
         let top = line.minY + (opens ? BlockMetrics.margin + BlockMetrics.padding : 0)
         let y = origin.y + top + (lineHeight - headerFont.ascender + headerFont.descender) / 2
         ("言語" as NSString).draw(
-          at: NSPoint(x: origin.x + CGFloat(style.depth) * BlockMetrics.indent, y: y),
+          at: NSPoint(
+            x: origin.x + CGFloat(style.depth) * BlockMetrics.indent + BlockMetrics.inset, y: y),
           withAttributes: [.font: headerFont, .foregroundColor: theme.codeHeader])
         continue
       }
@@ -338,10 +347,18 @@ final class BlockLayoutManager: NSLayoutManager {
       let y =
         origin.y + line.minY
         + (min(line.height, height) - markerFont.ascender + markerFont.descender) / 2
-      let marker = style.number.map { "\($0)." } ?? "•"
-      (marker as NSString).draw(
-        at: NSPoint(x: origin.x + CGFloat(style.depth) * BlockMetrics.indent - 18, y: y),
-        withAttributes: [.font: markerFont, .foregroundColor: theme.secondary])
+      let marker = (style.number.map { "\($0)." } ?? "•") as NSString
+      let attributes: [NSAttributedString.Key: Any] = [
+        .font: markerFont, .foregroundColor: theme.secondary,
+      ]
+      let width = marker.size(withAttributes: attributes).width
+      let text = origin.x + CGFloat(style.depth) * BlockMetrics.indent
+      // Bullets hang at the parent's text edge; numbers right-align so their periods line up.
+      let x =
+        style.number == nil
+        ? text - BlockMetrics.bulletOffset
+        : text - BlockMetrics.numberGap - width
+      marker.draw(at: NSPoint(x: x, y: y), withAttributes: attributes)
     }
   }
 }

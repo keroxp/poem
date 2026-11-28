@@ -83,7 +83,7 @@ final class SourceTextView: NSTextView {
     let width = frame.width
     let wrap = max(
       0,
-      min(CGFloat(metrics.wrapWidth), width - Self.columnMargin * 2 - Self.blockInset * 2)
+      min(CGFloat(metrics.wrapWidth), width - Self.columnMargin * 2)
     ).rounded(.down)
     textContainer.widthTracksTextView = false
     if textContainer.size.width != wrap {
@@ -177,6 +177,8 @@ final class SourceTextView: NSTextView {
   {
     let para = NSMutableParagraphStyle()
     para.firstLineHeadIndent = CGFloat(style.depth * 19)
+    // Code and quote text starts inside its block, which sits within the text column.
+    if style.code || style.quote { para.firstLineHeadIndent += Self.blockInset }
     if style.code { para.tailIndent = -Self.blockInset }
     if style.code && style.codeHeader {
       para.tailIndent = -(Self.blockInset + BlockCopyButton.reservedWidth)
@@ -365,7 +367,7 @@ final class SourceTextView: NSTextView {
       let origin = textContainerOrigin
       // The first line box starts with the block's margin, then its padding.
       let top = origin.y + line.minY + Self.blockMargin + Self.blockPadding
-      let right = origin.x + textContainer.size.width + Self.blockInset
+      let right = origin.x + textContainer.size.width
       button.frame =
         NSRect(
           x: right - size.width - 6, y: top + (CGFloat(metrics.lineHeight) - size.height) / 2,
@@ -730,8 +732,9 @@ final class SourceTextView: NSTextView {
     }
     if !hasMarkedText(), selectedRanges.count == 1,
       let line = lines.last(where: { $0.location <= selectedRange().location }),
-      paragraphStyle(at: line.location).code
+      paragraphStyle(at: line.location).isBlock
     {
+      // In code and quotes Tab types a tab instead of changing the indent level.
       insertText("\t", replacementRange: selectedRange())
     } else {
       indent(1)
@@ -1345,13 +1348,16 @@ final class SourceTextView: NSTextView {
     for block in blocks where block.style.quote && !block.style.code {
       NSBezierPath(roundedRect: block.rect, xRadius: 6, yRadius: 6).fill()
     }
-    // The bar sits in the gutter, clear of the text and its selection.
+    // The bar marks the block's left edge, in the padding before its text.
     theme.quoteBar.setFill()
     for block in blocks where block.style.quote && !block.style.code {
       let bar = NSRect(
-        x: block.rect.minX + 1, y: block.rect.minY, width: 3, height: block.rect.height)
+        x: block.rect.minX, y: block.rect.minY, width: BlockMetrics.quoteBarWidth,
+        height: block.rect.height)
       NSBezierPath(roundedRect: bar, xRadius: 1.5, yRadius: 1.5).fill()
     }
+    let origin = textContainerOrigin
+    blockLayout?.drawMarkers(in: rect.offsetBy(dx: -origin.x, dy: -origin.y), at: origin)
   }
 
   override func draw(_ dirtyRect: NSRect) {
