@@ -62,8 +62,8 @@ struct EditorTheme: Equatable {
   var background: NSColor { NSColor(themeHex: backgroundHex) ?? preset.background }
   var text: NSColor { NSColor(themeHex: textHex) ?? preset.text }
   var accent: NSColor { NSColor(themeHex: accentHex) ?? preset.accent }
-  var secondary: NSColor { text.withAlphaComponent(0.65) }
-  var blockBackground: NSColor { text.withAlphaComponent(0.06) }
+  var secondary: NSColor { text.translucent(0.65) }
+  var blockBackground: NSColor { text.translucent(0.06) }
   var headingText: NSColor { NSColor(themeHex: headingTextHex) ?? text }
   var quoteText: NSColor { NSColor(themeHex: quoteTextHex) ?? secondary }
   var quoteBackground: NSColor { NSColor(themeHex: quoteBackgroundHex) ?? .clear }
@@ -72,7 +72,7 @@ struct EditorTheme: Equatable {
   var codeBackground: NSColor { NSColor(themeHex: codeBackgroundHex) ?? blockBackground }
   var codeHeader: NSColor { NSColor(themeHex: codeHeaderHex) ?? secondary }
 
-  var selection: NSColor { accent.withAlphaComponent(0.25) }
+  var selection: NSColor { accent.translucent(0.25) }
 
   var colorScheme: ColorScheme? {
     if backgroundHex.isEmpty && preset == .system { return nil }
@@ -183,5 +183,21 @@ extension NSColor {
     return String(
       format: "%02X%02X%02X", Int((rgb.redComponent * 255).rounded()),
       Int((rgb.greenComponent * 255).rounded()), Int((rgb.blueComponent * 255).rounded()))
+  }
+}
+
+extension NSColor {
+  /// This color at `alpha`, resolved for each appearance. `withAlphaComponent` on a system
+  /// color fixes it to the appearance current when it is called, so a theme built in dark
+  /// mode would draw white text on a light background.
+  func translucent(_ alpha: CGFloat) -> NSColor {
+    let base = self
+    return NSColor(name: nil) { appearance in
+      var resolved = base
+      appearance.performAsCurrentDrawingAppearance {
+        resolved = base.usingColorSpace(.sRGB) ?? base
+      }
+      return resolved.withAlphaComponent(alpha)
+    }
   }
 }
