@@ -204,6 +204,9 @@ struct Workspace: View {
         .padding(.top, 34)
         .padding(.leading, SourceTextView.blockInset)
         .accessibilityLabel("メモのタイトル")
+        .frame(maxWidth: SourceTextView.columnWidth)
+        .padding(.horizontal, SourceTextView.columnMargin)
+        .frame(maxWidth: .infinity)
 
         NarrativeEditor(
           document: Binding(
@@ -214,8 +217,6 @@ struct Workspace: View {
           command: command,
           open: openLink)
       }
-      .frame(maxWidth: 660)
-      .padding(.horizontal, 32)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {

@@ -14,6 +14,18 @@ extension NSAttributedString.Key {
 final class SourceTextView: NSTextView {
   // Code and quote blocks extend left into the gutter where a list bullet would sit.
   static let blockInset: CGFloat = 12
+  // The scroll view spans the whole pane; the text stays in a centered reading column.
+  static let columnWidth: CGFloat = 660
+  static let columnMargin: CGFloat = 32
+
+  override func setFrameSize(_ newSize: NSSize) {
+    super.setFrameSize(newSize)
+    let column = min(Self.columnWidth, max(0, newSize.width - Self.columnMargin * 2))
+    let inset = ((newSize.width - column) / 2 + Self.blockInset).rounded()
+    if textContainerInset.width != inset {
+      textContainerInset = NSSize(width: inset, height: textContainerInset.height)
+    }
+  }
   weak var coordinator: NarrativeEditor.Coordinator?
   var lastDocument = NoteDocument()
   private(set) var externalUpdate = false
