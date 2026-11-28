@@ -362,10 +362,14 @@ final class SourceTextView: NSTextView {
     var document = readDocument()
     var rows = document.paragraphs
     let end = document.subtreeEnd(at: index)
-    // Promote any children so they keep their order when their empty parent is removed.
-    for child in (index + 1)..<end {
-      rows[child].style.depth -= 1
-      if rows[child].style.depth == 0 { rows[child].style.number = nil }
+    let joinsSection =
+      rows[index].style.depth == 0
+      && rows[..<index].last(where: { $0.style.depth == 0 })?.style.heading == true
+    if !joinsSection {
+      for child in (index + 1)..<end {
+        rows[child].style.depth -= 1
+        if rows[child].style.depth == 0 { rows[child].style.number = nil }
+      }
     }
     rows.remove(at: index)
     document.paragraphs = rows
