@@ -40,6 +40,56 @@ struct NoteDocument: Codable, Equatable {
     var extraIndent: Int?
     var quote: Bool?
     var codeHeader: Bool?
+
+    private enum StoredKind: String, Codable { case text, quote, code }
+    private enum CodingKeys: String, CodingKey {
+      case runs, heading, number, code, codeBlockID, children, extraIndent, quote, codeHeader, kind
+    }
+
+    init(
+      runs: [Run], heading: Bool, number: Int?, code: Bool, codeBlockID: UUID?,
+      children: [Node], extraIndent: Int?, quote: Bool?, codeHeader: Bool?
+    ) {
+      self.runs = runs
+      self.heading = heading
+      self.number = number
+      self.code = code
+      self.codeBlockID = codeBlockID
+      self.children = children
+      self.extraIndent = extraIndent
+      self.quote = quote
+      self.codeHeader = codeHeader
+    }
+
+    init(from decoder: Decoder) throws {
+      let values = try decoder.container(keyedBy: CodingKeys.self)
+      runs = try values.decode([Run].self, forKey: .runs)
+      let kind = try values.decodeIfPresent(StoredKind.self, forKey: .kind)
+      heading = try values.decodeIfPresent(Bool.self, forKey: .heading) ?? false
+      code =
+        try kind.map { $0 == .code } ?? values.decodeIfPresent(Bool.self, forKey: .code) ?? false
+      quote = try kind.map { $0 == .quote } ?? values.decodeIfPresent(Bool.self, forKey: .quote)
+      number = try values.decodeIfPresent(Int.self, forKey: .number)
+      codeBlockID = try values.decodeIfPresent(UUID.self, forKey: .codeBlockID)
+      codeHeader = try values.decodeIfPresent(Bool.self, forKey: .codeHeader)
+      children = try values.decodeIfPresent([Node].self, forKey: .children) ?? []
+      extraIndent = try values.decodeIfPresent(Int.self, forKey: .extraIndent)
+    }
+
+    func encode(to encoder: Encoder) throws {
+      var values = encoder.container(keyedBy: CodingKeys.self)
+      try values.encode(runs, forKey: .runs)
+      // Keep both representations readable while checkouts use different schema versions.
+      try values.encode(heading, forKey: .heading)
+      try values.encode(code, forKey: .code)
+      try values.encode(code ? StoredKind.code : quote == true ? .quote : .text, forKey: .kind)
+      try values.encodeIfPresent(number, forKey: .number)
+      try values.encodeIfPresent(codeBlockID, forKey: .codeBlockID)
+      try values.encode(children, forKey: .children)
+      try values.encodeIfPresent(extraIndent, forKey: .extraIndent)
+      try values.encodeIfPresent(quote, forKey: .quote)
+      try values.encodeIfPresent(codeHeader, forKey: .codeHeader)
+    }
   }
 
   private var roots: [Node] = []
