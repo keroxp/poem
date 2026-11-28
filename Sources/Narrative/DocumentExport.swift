@@ -2,10 +2,14 @@ import Foundation
 
 extension NoteDocument {
   var markdown: String {
+    let paragraphs = paragraphs
     var lines = [String]()
+    var sections: [Int] = []
     var index = 0
     while index < paragraphs.count {
       let paragraph = paragraphs[index]
+      let depth = paragraph.style.depth
+      while let last = sections.last, last >= depth { sections.removeLast() }
       if paragraph.style.code {
         var code = [String]()
         while index < paragraphs.count && paragraphs[index].style.code {
@@ -17,16 +21,19 @@ extension NoteDocument {
         lines += [fence] + code + [fence]
         continue
       }
-      var prefix = ""
-      if paragraph.style.heading > 0 {
-        prefix = String(repeating: "#", count: min(6, paragraph.style.heading)) + " "
+      let text = paragraph.runs.map(exportRun).joined()
+      if paragraph.style.heading {
+        if let last = lines.last, !last.isEmpty { lines.append("") }
+        lines.append("## " + text)
+        lines.append("")
+        sections.append(depth)
+      } else if depth > 0 {
+        let indent = max(0, depth - (sections.last ?? 0) - 1)
+        let marker = paragraph.style.number.map { "\($0). " } ?? "- "
+        lines.append(String(repeating: "  ", count: indent) + marker + text)
+      } else {
+        lines.append(text)
       }
-      if paragraph.style.depth > 0 {
-        prefix =
-          String(repeating: "  ", count: paragraph.style.depth - 1)
-          + (paragraph.style.number.map { "\($0). " } ?? "- ")
-      }
-      lines.append(prefix + paragraph.runs.map(exportRun).joined())
       index += 1
     }
     return lines.joined(separator: "\n")
@@ -83,8 +90,8 @@ extension NoteDocument {
         if run.decorations.contains(.strike) { flags += "-" }
         return flags.isEmpty ? value : "[" + flags + " " + value + "]"
       }.joined()
-      if p.style.heading > 0 {
-        line = "[" + String(repeating: "*", count: max(1, 4 - p.style.heading)) + " " + line + "]"
+      if p.style.heading {
+        line = "[** " + line + "]"
       }
       return String(repeating: " ", count: max(0, p.style.depth)) + line
     }.joined(separator: "\n")

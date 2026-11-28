@@ -235,8 +235,8 @@ struct Workspace: View {
         .buttonStyle(.plain)
         .popover(isPresented: $showSyntax) {
           VStack(alignment: .leading, spacing: 9) {
-            Text("⌘1 / ⌘2 / ⌘3  見出し")
-            Text("文字を選択  装飾メニュー")
+            Text("ルートで ⌘Enter  子リストを開始")
+            Text("文字を選択して右クリック  文字装飾")
             Text("Tab / Shift-Tab  リスト・字下げ")
             Text("Control + 矢印キー  行の移動")
           }

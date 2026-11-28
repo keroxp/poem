@@ -70,7 +70,7 @@ final class NoteStore {
       var sample = NoteDocument()
       sample.paragraphs = [
         .init(runs: [.init(text: "今朝は川沿いを歩いた。帰り道にコーヒを買った。")]),
-        .init(style: .init(heading: 2), runs: [.init(text: "あとで書き足すこと")]),
+        .init(style: .init(heading: true), runs: [.init(text: "あとで書き足すこと")]),
         .init(style: .init(depth: 1), runs: [.init(text: "川沿いで見つけた小さな店")]),
       ]
       notes = [Note(title: "朝の散歩", document: sample), Note(title: "記事の種"), Note(title: "読書メモ")]
