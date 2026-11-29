@@ -16,6 +16,8 @@ import "./desktop.css";
 import { installEditorSettings } from "./settings.js";
 import { installLibrary } from "./library.js";
 
+if (import.meta.env.DEV) (await import("./dev-desktop.js")).installDevDesktop();
+
 const desktop = window.narrativeDesktop;
 const sidebar = document.querySelector(".desktop-sidebar");
 if (desktop) {
