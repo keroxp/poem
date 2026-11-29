@@ -200,30 +200,38 @@ select:focus-visible {
   padding-inline: 12px 4.5rem;
 }
 
-#editor .note-quote {
-  border-inline-start: 3px solid var(--markup);
-  color: var(--muted);
-}
+#editor .note-quote { padding-inline-start: 15px; color: var(--muted); }
 
 #editor .note-code {
   color: var(--text);
-  background: var(--code);
   font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
   font-size: 0.875rem;
 }
 
-/* CodeMirrorは行要素の縦の border・padding・margin を計測できず、選択範囲やカーソルがずれる。
-   ブロックの上下の余白は行の高さを変えず、box-shadow で背景だけを広げて表現する。 */
-#editor .note-code.note-block-start { box-shadow: 0 -4px 0 var(--code); }
-#editor .note-code.note-block-end { box-shadow: 0 4px 0 var(--code); }
-#editor .note-code.note-block-start.note-block-end { box-shadow: 0 -4px 0 var(--code), 0 4px 0 var(--code); }
+/* ブロックの外側の余白(8px)と内側の余白(8px)は、先頭行と末尾行の上下に取る。
+   外側は透明な border、内側は padding。背景と引用の縦線は ::before で描き、
+   外側の余白にはかからないようにする。 */
+#editor .note-block-start { border-block-start: 8px solid transparent; padding-block-start: 8px; }
+#editor .note-block-end { border-block-end: 8px solid transparent; padding-block-end: 8px; }
 
-#editor .note-code.note-block-start { border-start-start-radius: 5px; border-start-end-radius: 5px; }
-#editor .note-code.note-block-end { border-end-start-radius: 5px; border-end-end-radius: 5px; }
+#editor .note-block::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: 0;
+  z-index: -1;
+  content: "";
+  pointer-events: none;
+}
+#editor .note-block-start::before { inset-block-start: 8px; }
+#editor .note-block-end::before { inset-block-end: 8px; }
+#editor .note-code::before { background: var(--code); }
+#editor .note-code.note-block-start::before { border-start-start-radius: 5px; border-start-end-radius: 5px; }
+#editor .note-code.note-block-end::before { border-end-start-radius: 5px; border-end-end-radius: 5px; }
+#editor .note-quote::before { inset-inline-end: auto; width: 3px; background: var(--markup); }
 
 .block-copy {
   position: absolute;
-  inset-block-start: 1px;
+  inset-block-start: 11px;
   inset-inline-end: 6px;
   border-color: transparent;
   padding: 0.1rem 0.35rem;
