@@ -61,7 +61,14 @@ export function installOutlineView(view) {
   let timer = 0;
   let shownKey = "";
 
-  const open = () => root.dataset.rightOpen === "true";
+  const panel = document.querySelector(".outline-panel");
+  const openKeys = { "desktop-sidebar": "sidebarOpen", "desktop-right-sidebar": "rightOpen", "desktop-bottom-panel": "bottomOpen" };
+  // アウトラインが置かれているパネルが開いているときだけ描画する。
+  const open = () => {
+    const host = panel.closest(Object.keys(openKeys).map(name => "." + name).join(","));
+    const key = host && Object.entries(openKeys).find(([name]) => host.classList.contains(name))?.[1];
+    return key ? root.dataset[key] === "true" : false;
+  };
 
   function mark() {
     const head = view.state.selection.main.head;
@@ -108,7 +115,8 @@ export function installOutlineView(view) {
     clearTimeout(timer);
     timer = setTimeout(schedule, 200);
   };
-  new MutationObserver(schedule).observe(root, { attributes: true, attributeFilter: ["data-right-open"] });
+  new MutationObserver(schedule).observe(root, { attributes: true, attributeFilter: ["data-sidebar-open", "data-right-open", "data-bottom-open"] });
+  new MutationObserver(schedule).observe(panel, { attributes: true, attributeFilter: ["data-panel"] });
 
   return {
     // 文書が変わったとき。
