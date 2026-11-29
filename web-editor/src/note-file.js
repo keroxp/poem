@@ -12,6 +12,23 @@ export function bodyPreview(doc, limit = 20) {
   return "";
 }
 
+// 本文(2行目以降)に、空白以外の文字が1つもない。
+export function bodyIsEmpty(doc) {
+  for (let number = 2; number <= doc.lines; number++) if (doc.line(number).text.trim()) return false;
+  return true;
+}
+
+// 保存ファイルの本文に、空白以外の文字が1つもない。
+export function fileBodyIsEmpty(file) {
+  const stack = [...file.content.roots];
+  while (stack.length) {
+    const node = stack.pop();
+    if ((node.runs ?? []).some(run => run.text.trim())) return false;
+    stack.push(...(node.children ?? []));
+  }
+  return true;
+}
+
 export function decodeRows(file) {
   const rows = [{ text: file.title.replace(/[\r\n]+/g, " ") }];
   const remaining = [{ nodes: file.content.roots[Symbol.iterator](), depth: 0 }];
