@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { history, redo, undo } from "@codemirror/commands";
 import { EditorSelection, EditorState } from "@codemirror/state";
-import { automaticLinks, format, markActive, linkAddress, linkContext, saveLink } from "../src/inline.js";
+import { automaticLinks, format, markActive, rubyContext, saveRuby, serializeRange, linkAddress, linkContext, saveLink } from "../src/inline.js";
 import { createNote, inlineAt, note, noteHistory, plain, readRow, styleAt } from "../src/note.js";
 import { wordAt } from "../src/words.js";
 import { activeBlock, arrange, toggleBlock, backspace, commandEnter, cycleKind, enter, indent, insertCode, selectAllMatches, stepLine, stepWord } from "../src/outline.js";
@@ -252,6 +252,42 @@ test("block buttons toggle quote and code on the selected lines", () => {
   assert.deepEqual([2, 3].map(n => styleAt(view.state, n).kind), ["quote", "quote"]);
   toggleBlock(view, "quote");
   assert.deepEqual([2, 3].map(n => styleAt(view.state, n).kind), ["text", "text"]);
+});
+
+test("underline toggles and ruby is written per range without spreading to typed text", () => {
+  const view = editor([text("Title"), text("漢字を読む")]);
+  view.at(2, 0, 2);
+  format(view, "underline");
+  assert.equal(markActive(view.state, "underline"), true);
+  format(view, "underline");
+  assert.equal(markActive(view.state, "underline"), false);
+
+  const context = rubyContext(view);
+  assert.deepEqual([context.from - view.state.doc.line(2).from, context.base, context.reading], [0, "漢字", ""]);
+  saveRuby(view, context, "かんじ");
+  assert.equal(markActive(view.state, "ruby"), true);
+  view.at(2, 1);
+  assert.equal(rubyContext(view).reading, "かんじ");
+  view.at(2, 2);
+  view.type("x");
+  assert.deepEqual(view.row(2).spans, [{ mark: "ruby", from: 0, to: 2, value: "かんじ" }]);
+  view.at(2, 1);
+  saveRuby(view, rubyContext(view), "");
+  view.at(2, 0, 2);
+  assert.equal(markActive(view.state, "ruby"), false);
+});
+
+test("copying includes ruby and emphasis dots in 《》 notation", () => {
+  const view = editor([text("Title"), text("漢字と強調とひらがな本文", 0, [
+    { mark: "ruby", from: 0, to: 2, value: "かんじ" },
+    { mark: "emphasis", from: 3, to: 5, value: true },
+    { mark: "ruby", from: 6, to: 10, value: "ほんぶん" },
+  ]), text("次の行")]);
+  const all = () => serializeRange(view.state, 0, view.state.doc.length);
+  assert.equal(all(), "Title\n漢字《かんじ》と《《強調》》と｜ひらがな《ほんぶん》本文\n次の行");
+  const line = view.state.doc.line(2);
+  assert.equal(serializeRange(view.state, line.from + 1, line.from + 5), "｜字《かんじ》と《《強調》》");
+  assert.equal(serializeRange(view.state, line.from + 3, line.from + 4), "《《強》》");
 });
 
 test("undo and redo restore the formatting of an entire typing group", () => {

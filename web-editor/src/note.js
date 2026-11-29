@@ -1,7 +1,7 @@
 import { invertedEffects, isolateHistory } from "@codemirror/commands";
 import { EditorSelection, MapMode, RangeSet, RangeValue, StateEffect, StateField, Text } from "@codemirror/state";
 
-export const marks = ["bold", "italic", "strike", "code", "link"];
+export const marks = ["bold", "italic", "underline", "strike", "code", "emphasis", "ruby", "link"];
 export const plain = { kind: "text", depth: 0 };
 
 class LineStyle extends RangeValue {
@@ -95,7 +95,8 @@ export function typingValue(state, mark, position) {
   if (typing && mark in typing) return typing[mark];
   if (position === line.from) return undefined;
   const run = inlineAt(inline[mark], position - 1);
-  return mark === "link" && run?.value && run.to === position ? undefined : run?.value;
+  // リンクとルビは、末尾に続けて入力した文字へは広がらない。
+  return (mark === "link" || mark === "ruby") && run?.value && run.to === position ? undefined : run?.value;
 }
 
 const noteField = StateField.define({

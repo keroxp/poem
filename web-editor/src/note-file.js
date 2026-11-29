@@ -37,8 +37,9 @@ export function decodeRows(file) {
       const to = row.text.length;
       if (from === to) continue;
       for (const mark of new Set(run.decorations ?? [])) {
-        if (marks.includes(mark) && mark !== "link") add(mark, from, to, true);
+        if (marks.includes(mark) && mark !== "link" && mark !== "ruby") add(mark, from, to, true);
       }
+      if (typeof run.ruby === "string" && run.ruby) add("ruby", from, to, run.ruby);
       const link = typeof run.link === "string" && linkAddress(run.link);
       if (run.linkMode === "suppressed" || link && run.linkMode !== "automatic") {
         add("link", from, to, run.linkMode === "suppressed" ? false : link.href);
@@ -57,17 +58,19 @@ function lineRuns(text, from, ranges) {
   for (let start = from; start < to;) {
     let end = to;
     const decorations = [];
-    let link;
+    let link, ruby;
     for (const [mark, cursor] of ranges) {
       while (cursor.value && cursor.to <= start) cursor.next();
       if (!cursor.value) continue;
       if (cursor.from <= start) {
         end = Math.min(end, cursor.to);
         if (mark === "link") link = cursor.value.value;
+        else if (mark === "ruby") ruby = cursor.value.value;
         else decorations.push(mark);
       } else end = Math.min(end, cursor.from);
     }
     const run = { text: text.slice(start - from, end - from), decorations };
+    if (ruby) run.ruby = ruby;
     if (link === false) run.linkMode = "suppressed";
     else if (link) run.link = link;
     runs.push(run);

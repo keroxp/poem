@@ -1,4 +1,5 @@
 import { EditorSelection } from "@codemirror/state";
+import { wordRangeAt } from "./words.js";
 import { editInline, inlineAt, marks, note, setTyping, styleAt, typingValue, writeInline } from "./note.js";
 
 function selectedParts(state) {
@@ -49,6 +50,78 @@ export function format(view, mark) {
   const remove = parts.every(part => covered(set, part));
   const updated = parts.reduce((ranges, { from, to }) => writeInline(ranges, from, to, remove ? undefined : true), set);
   return editInline(view, state.changes([]), { ...inline, [mark]: updated });
+}
+
+// 選択範囲(または1つのルビ範囲)の読みを書き込む。空なら取り除く。
+export function saveRuby(view, { from, to }, reading) {
+  const { inline } = view.state.field(note);
+  return editInline(view, view.state.changes([]), { ...inline, ruby: writeInline(inline.ruby, from, to, reading || undefined) });
+}
+
+export function rubyContext(view) {
+  const { state } = view;
+  if (view.compositionStarted || state.selection.ranges.length !== 1) return null;
+  let { from, to } = state.selection.main;
+  const line = state.doc.lineAt(from);
+  if (line.number === 1 || to > line.to) return null;
+  const existing = inlineAt(state.field(note).inline.ruby, from);
+  if (existing?.value && existing.to > from) ({ from, to } = existing);
+  else if (from === to) {
+    const word = wordRangeAt(state, from);
+    if (!word) return null;
+    ({ from, to } = word);
+  }
+  return { from, to, base: state.doc.sliceString(from, to), reading: existing?.value ?? "" };
+}
+
+const kanji = /^[\u3400-\u9fff\uf900-\ufaff々〆ヶ]+$/u;
+const kanjiEnd = /[\u3400-\u9fff\uf900-\ufaff々〆ヶ]$/u;
+
+// コピー用の文字列。ルビは 親文字《よみ》(親文字が漢字だけでないとき、または直前が漢字のときは ｜ 付き)、
+// 強調(傍点)は 《《文字》》 で表す。他の装飾は本文のまま。
+export function serializeRange(state, from, to) {
+  const { inline } = state.field(note);
+  const { doc } = state;
+  const out = [];
+  for (let n = doc.lineAt(from).number; n <= doc.lineAt(to).number; n++) {
+    const line = doc.line(n);
+    const start = Math.max(from, line.from), end = Math.min(to, line.to);
+    let text = "";
+    if (n === 1 || start >= end) {
+      text = doc.sliceString(start, end);
+    } else {
+      const spans = (set, keep) => {
+        const found = [];
+        set.between(start, end, (a, b, value) => {
+          if (keep(value.value)) found.push({ from: Math.max(a, start), to: Math.min(b, end), value: value.value });
+        });
+        return found;
+      };
+      const rubies = spans(inline.ruby, Boolean);
+      const dots = spans(inline.emphasis, Boolean);
+      const plain = (a, b) => {
+        let result = "", at = a;
+        for (const dot of dots) {
+          const x = Math.max(dot.from, a), y = Math.min(dot.to, b);
+          if (x >= y) continue;
+          result += doc.sliceString(at, x) + "《《" + doc.sliceString(x, y) + "》》";
+          at = y;
+        }
+        return result + doc.sliceString(at, b);
+      };
+      let at = start;
+      for (const ruby of rubies) {
+        text += plain(at, ruby.from);
+        const base = doc.sliceString(ruby.from, ruby.to);
+        const before = doc.sliceString(Math.max(line.from, ruby.from - 1), ruby.from);
+        text += (kanji.test(base) && !kanjiEnd.test(before) ? "" : "｜") + base + "《" + ruby.value + "》";
+        at = ruby.to;
+      }
+      text += plain(at, end);
+    }
+    out.push(text);
+  }
+  return out.join("\n");
 }
 
 export function linkAddress(address) {
@@ -122,7 +195,7 @@ export function saveLink(view, context, label, url) {
   if (label !== context.label && from < to) {
     // Editing a label keeps the formatting of its first character.
     for (const mark of marks) {
-      if (mark === "link") continue;
+      if (mark === "link" || mark === "ruby") continue;
       const value = inlineAt(old[mark], from)?.value;
       inline[mark] = writeInline(inline[mark], from, end, value);
     }

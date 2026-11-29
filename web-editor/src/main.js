@@ -4,7 +4,7 @@ import {
 import { EditorState, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder, scrollPastEnd } from "@codemirror/view";
 import { handleLinkClick, noteDecorations } from "./decorations.js";
-import { format, linkAddress, linkContext, markActive, saveLink } from "./inline.js";
+import { format, linkAddress, linkContext, markActive, rubyContext, saveLink, saveRuby, serializeRange } from "./inline.js";
 import { createNote, note, noteHistory } from "./note.js";
 import {
   arrange, backspace, commandEnter, cycleKind, enter, indent, insertCode,
@@ -57,7 +57,10 @@ function updateStatus(view) {
   if (lineCount.textContent !== lineCountText) lineCount.textContent = lineCountText;
 }
 
-const toolbarMarks = { bold: "bold", italic: "italic", strike: "strike", "inline-code": "code", link: "link" };
+const toolbarMarks = {
+  bold: "bold", italic: "italic", underline: "underline", strike: "strike", "inline-code": "code",
+  emphasis: "emphasis", ruby: "ruby", link: "link",
+};
 const toolbarButtons = Array.from(document.querySelectorAll(".editor-actions button[data-action]"))
   .filter(button => button.dataset.action in toolbarMarks || ["quote", "code"].includes(button.dataset.action));
 
@@ -76,6 +79,36 @@ function updateToolbar(view) {
     const pressed = String(active[action]);
     if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
   }
+}
+
+const rubyDialog = document.querySelector("#ruby-dialog");
+const rubyReading = document.querySelector("#ruby-reading");
+const rubyRemove = document.querySelector("#ruby-remove");
+let activeRuby;
+
+function editRuby(view) {
+  const context = rubyContext(view);
+  if (!context || rubyDialog.open || dialog.open) return true;
+  activeRuby = { ...context, doc: view.state.doc };
+  document.querySelector("#ruby-base").textContent = `対象: ${context.base}`;
+  rubyReading.value = context.reading;
+  rubyRemove.hidden = !context.reading;
+  document.querySelector("#ruby-title").textContent = context.reading ? "ルビを編集" : "ルビを追加";
+  document.querySelector("#ruby-save").textContent = context.reading ? "保存" : "追加";
+  rubyDialog.showModal();
+  rubyReading.focus();
+  return true;
+}
+
+function copySelection(event, view, cut) {
+  const { state } = view;
+  if (state.selection.ranges.every(range => range.empty) || view.compositionStarted) return false;
+  const text = state.selection.ranges.filter(range => !range.empty)
+    .map(range => serializeRange(state, range.from, range.to)).join("\n");
+  event.clipboardData.setData("text/plain", text);
+  event.preventDefault();
+  if (cut) view.dispatch({ ...state.replaceSelection(""), userEvent: "delete.cut", scrollIntoView: true });
+  return true;
 }
 
 function editLink(view) {
@@ -97,6 +130,9 @@ function editLink(view) {
 const actions = {
   bold: view => format(view, "bold"),
   italic: view => format(view, "italic"),
+  underline: view => format(view, "underline"),
+  emphasis: view => format(view, "emphasis"),
+  ruby: editRuby,
   strike: view => format(view, "strike"),
   "inline-code": view => format(view, "code"),
   link: editLink,
@@ -133,6 +169,9 @@ const shortcuts = [
   { key: "Mod-l", run: actions.line, shift: actions["line-back"] },
   { key: "Mod-b", run: actions.bold },
   { key: "Mod-i", run: actions.italic },
+  { key: "Mod-u", run: actions.underline },
+  { key: "Mod-Shift-e", run: actions.emphasis },
+  { key: "Mod-Shift-r", run: actions.ruby },
   { key: "Mod-k", run: actions.link },
   { key: "Ctrl-Meta-c", run: insertCode },
   { key: "Ctrl-Alt-c", run: insertCode },
@@ -157,6 +196,13 @@ const extensions = [
   scrollPastEnd(),
   wordMouseSelection,
   EditorView.domEventHandlers({
+    // 選択範囲のコピーとカットには、ルビと傍点を 《》 の記法で含める。
+    copy(event, view) {
+      return copySelection(event, view, false);
+    },
+    cut(event, view) {
+      return copySelection(event, view, true);
+    },
     click(event) {
       return handleLinkClick(event, openInternal);
     },
@@ -320,6 +366,20 @@ linkRemove.addEventListener("click", () => {
   dialog.close();
 });
 document.querySelector("#link-cancel").addEventListener("click", () => dialog.close());
+document.querySelector("#ruby-form").addEventListener("submit", event => {
+  event.preventDefault();
+  if (activeRuby?.doc === view.state.doc) saveRuby(view, activeRuby, rubyReading.value.trim());
+  rubyDialog.close();
+});
+rubyRemove.addEventListener("click", () => {
+  if (activeRuby?.doc === view.state.doc) saveRuby(view, activeRuby, "");
+  rubyDialog.close();
+});
+document.querySelector("#ruby-cancel").addEventListener("click", () => rubyDialog.close());
+rubyDialog.addEventListener("close", () => {
+  activeRuby = undefined;
+  view.focus();
+});
 dialog.addEventListener("close", () => {
   activeLink = undefined;
   view.focus();

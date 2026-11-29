@@ -251,7 +251,19 @@ select:focus-visible {
 
 .note-strong { font-weight: 700; }
 .note-emphasis { font-style: italic; }
+.note-underline { text-decoration: underline; text-underline-offset: 0.18em; }
 .note-strike { text-decoration: line-through; }
+.note-dots { text-emphasis: filled sesame; text-emphasis-position: over right; }
+
+/* ルビは <ruby> と <rt> で表示する。読みは親文字の幅に均等割り付けされる。 */
+.note-ruby { ruby-align: space-around; ruby-position: over; }
+.note-ruby rt {
+  color: var(--muted);
+  font-size: 0.5em;
+  font-weight: 400;
+  line-height: 1;
+  user-select: none;
+}
 .note-link { color: var(--accent); text-decoration: underline; }
 
 .note-inline-code {
@@ -310,7 +322,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px 
 
 .action-menu button:hover, .action-menu button:focus-visible { background: var(--surface); }
 
-#link-dialog {
+#link-dialog, #ruby-dialog {
   width: min(440px, calc(100vw - 32px));
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -319,12 +331,12 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px 
   background: var(--paper);
 }
 
-#link-dialog::backdrop { background: #0006; }
-#link-form { display: grid; gap: 12px; }
-#link-form h2 { margin: 0; font-size: 1.125rem; }
-#link-form label { display: grid; gap: 4px; font-size: 0.875rem; }
+#link-dialog::backdrop, #ruby-dialog::backdrop { background: #0006; }
+#link-form, #ruby-form { display: grid; gap: 12px; }
+#link-form h2, #ruby-form h2 { margin: 0; font-size: 1.125rem; }
+#link-form label, #ruby-form label { display: grid; gap: 4px; font-size: 0.875rem; }
 
-#link-form input {
+#link-form input, #ruby-form input {
   width: 100%;
   padding: 0.4rem;
   border: 1px solid var(--border);
@@ -336,8 +348,9 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px 
 
 #link-error { margin: 0; color: var(--error); font-size: 0.875rem; }
 .dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
-#link-remove { margin-inline-end: auto; }
-#link-save { border-color: var(--accent); color: var(--accent); }
+#ruby-base { margin: 0; color: var(--muted); font-size: 0.875rem; }
+#link-remove, #ruby-remove { margin-inline-end: auto; }
+#link-save, #ruby-save { border-color: var(--accent); color: var(--accent); }
 
 @media (max-width: 660px) {
   .toolbar { flex-wrap: wrap; }
@@ -364,3 +377,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px 
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, var(--surface));
 }
+
+.emphasis-icon { text-emphasis: filled sesame; text-emphasis-position: over right; }
+.ruby-icon { ruby-position: over; }
+.ruby-icon rt { font-size: 0.5em; font-family: inherit; }

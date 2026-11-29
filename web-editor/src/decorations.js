@@ -7,11 +7,37 @@ const heading = Decoration.line({ class: "note-heading" });
 const inlineClasses = {
   bold: "note-strong",
   italic: "note-emphasis",
+  underline: "note-underline",
   strike: "note-strike",
   code: "note-inline-code",
+  emphasis: "note-dots",
 };
 const inlineStyles = Object.fromEntries(Object.entries(inlineClasses).map(([mark, className]) =>
   [mark, Decoration.mark({ class: className })]));
+
+// 親文字を <ruby> で囲み、その末尾に <rt> のウィジェットを置く。
+class RubyText extends WidgetType {
+  constructor(reading) {
+    super();
+    this.reading = reading;
+  }
+
+  eq(other) {
+    return this.reading === other.reading;
+  }
+
+  toDOM() {
+    const rt = document.createElement("rt");
+    rt.textContent = this.reading;
+    return rt;
+  }
+
+  ignoreEvent() {
+    return true;
+  }
+}
+
+const rubyBase = Decoration.mark({ tagName: "ruby", class: "note-ruby", inclusiveEnd: true });
 
 function linkStyle(address) {
   return Decoration.mark({
@@ -104,9 +130,15 @@ function viewportDecorations(view) {
       if (line.number > 1 && from < to) {
         for (const mark of marks) {
           inline[mark].between(from, to, (start, end, span) => {
-            if (mark === "link" && (!span.value || style.kind === "code")) return;
+            if ((mark === "link" && (!span.value || style.kind === "code")) || (mark === "ruby" && !span.value)) return;
             const startInView = Math.max(start, from), endInView = Math.min(end, to);
             if (startInView >= endInView) return;
+            if (mark === "ruby") {
+              decorations.push(rubyBase.range(startInView, endInView));
+              // 範囲の末尾が表示範囲に入っているときだけ読みを置く。
+              if (end === endInView) decorations.push(Decoration.widget({ widget: new RubyText(span.value), side: -1 }).range(end));
+              return;
+            }
             const decoration = mark === "link" ? linkStyle(span.value) : inlineStyles[mark];
             decorations.push(decoration.range(startInView, endInView));
           });

@@ -42,8 +42,11 @@
         <div class="desktop-format" role="group" aria-label="文字装飾" hidden>
           <button type="button" data-action="bold" title="太字" aria-label="太字"><strong>B</strong></button>
           <button type="button" data-action="italic" title="斜体" aria-label="斜体"><em>I</em></button>
+          <button type="button" data-action="underline" title="下線（⌘U）" aria-label="下線"><u>U</u></button>
           <button type="button" data-action="strike" title="取り消し線" aria-label="取り消し線"><s>S</s></button>
           <button type="button" data-action="inline-code" title="インラインコード" aria-label="インラインコード"><code>&lt;/&gt;</code></button>
+          <button type="button" data-action="emphasis" title="強調（傍点）（⇧⌘E）" aria-label="強調（傍点）"><span class="emphasis-icon">強</span></button>
+          <button type="button" data-action="ruby" title="ルビ（⇧⌘R）" aria-label="ルビ"><ruby class="ruby-icon">字<rt>る</rt></ruby></button>
           <button type="button" data-action="link" title="リンクを追加・編集" aria-label="リンクを追加・編集"><span class="desktop-link-icon" aria-hidden="true"></span></button>
           <button type="button" data-action="quote" title="引用" aria-label="引用"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/><path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/></svg></button>
           <button type="button" data-action="code" title="コードブロック" aria-label="コードブロック"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 9-3 3 3 3"/><path d="m14 15 3-3-3-3"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg></button>
@@ -53,8 +56,11 @@
           <div class="action-menu">
             <button type="button" data-action="bold">太字</button>
             <button type="button" data-action="italic">斜体</button>
+            <button type="button" data-action="underline">下線</button>
             <button type="button" data-action="strike">取り消し線</button>
             <button type="button" data-action="inline-code">インラインコード</button>
+            <button type="button" data-action="emphasis">強調（傍点）</button>
+            <button type="button" data-action="ruby">ルビ…</button>
             <button type="button" data-action="link">リンクを追加・編集…</button>
           </div>
         </details>
@@ -100,6 +106,18 @@
           <button type="button" id="link-remove">リンクを解除</button>
           <button type="button" id="link-cancel">キャンセル</button>
           <button type="submit" id="link-save">追加</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="ruby-dialog" aria-labelledby="ruby-title">
+      <form id="ruby-form">
+        <h2 id="ruby-title">ルビを追加</h2>
+        <p id="ruby-base"></p>
+        <label>ルビ <input id="ruby-reading" type="text" placeholder="よみがな"></label>
+        <div class="dialog-actions">
+          <button type="button" id="ruby-remove">ルビを解除</button>
+          <button type="button" id="ruby-cancel">キャンセル</button>
+          <button type="submit" id="ruby-save">追加</button>
         </div>
       </form>
     </dialog>

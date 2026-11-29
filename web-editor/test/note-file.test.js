@@ -14,6 +14,29 @@ const makeState = rows => {
   return EditorState.create({ doc, extensions: [extension] });
 };
 
+test("Narrative v1 keeps underline, emphasis dots and ruby readings", () => {
+  const state = makeState([
+    { text: "メモ" },
+    { text: "漢字と強調と下線", spans: [
+      { mark: "ruby", from: 0, to: 2, value: "かんじ" },
+      { mark: "emphasis", from: 3, to: 5, value: true },
+      { mark: "underline", from: 6, to: 8, value: true },
+    ] },
+  ]);
+  const file = encodeNote(state, id, Date.UTC(2001, 0, 1));
+  const runs = file.note.content.roots[0].runs;
+  assert.deepEqual(runs.map(run => [run.text, run.decorations, run.ruby]), [
+    ["漢字", [], "かんじ"], ["と", [], undefined], ["強調", ["emphasis"], undefined],
+    ["と", [], undefined], ["下線", ["underline"], undefined],
+  ]);
+  assert.deepEqual(decodeRows(file.note)[1].spans, [
+    { mark: "ruby", from: 0, to: 2, value: "かんじ" },
+    { mark: "emphasis", from: 3, to: 5, value: true },
+    { mark: "underline", from: 6, to: 8, value: true },
+  ]);
+  assert.deepEqual(encodeNote(makeState(decodeRows(file.note)), id, Date.UTC(2001, 0, 1)), file);
+});
+
 test("Narrative v1 keeps nesting, inline formatting, explicit links and suppressed links", () => {
   const state = makeState([
     { text: "メモ" },
