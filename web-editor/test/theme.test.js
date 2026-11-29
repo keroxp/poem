@@ -224,3 +224,12 @@ test("引用とコードブロックの行の高さを旧設定から引き継�
   assert.equal(settings.codeHeight, 56);
   assert.equal(readSettings(null, builtinThemeIds).codeHeight, 22);
 });
+
+test("サイドバーの余白・間隔・枠線を shape で指定できる", () => {
+  const parsed = parseTheme(theme({ shape: { explorerPadding: 8, explorerGap: 10, explorerBorderWidth: 0 } }));
+  const css = themeCss(parsed);
+  assert.match(css, /--theme-explorer-padding: 8px/);
+  assert.match(css, /--theme-explorer-gap: 10px/);
+  assert.match(css, /--theme-explorer-border-width: 0px/);
+  assert.ok(problems(theme({ shape: { explorerPadding: 33 } })).some(line => line.startsWith("shape.explorerPadding")));
+});

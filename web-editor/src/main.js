@@ -33,12 +33,6 @@ if (desktop) {
   sidebar.hidden = false;
   installTools(installSidebarLayout());
   document.querySelector(".desktop-format").hidden = false;
-  const branch = new URLSearchParams(location.search).get("branch");
-  if (branch) {
-    const build = sidebar.querySelector(".desktop-branch");
-    build.textContent = branch;
-    build.hidden = false;
-  }
 }
 
 // 左右のサイドバーの開閉と幅は、再起動後も保つ。
@@ -378,7 +372,6 @@ if (desktop?.notes) {
     currentDocument: () => currentSample,
   });
 }
-sidebar.querySelector(".desktop-settings-button").addEventListener("click", () => settings?.open());
 
 desktop?.onEditCommand((command, id) => {
   if (library?.command(command, id)) return;

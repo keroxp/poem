@@ -27,7 +27,11 @@
     "panelRadius": 0,
     "codeBlockRadius": 0,
     "inlineCodeRadius": 0,
-    "borderWidth": 2
+    "borderWidth": 2,
+    "explorerPadding": 8,
+    "explorerGap": 10,
+    "explorerSplitGap": 0,
+    "explorerBorderWidth": 2
   },
   "decorations": {
     "bold": { "fontWeight": 800, "color": "#ffd473" },

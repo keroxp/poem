@@ -101,11 +101,15 @@ function registerNotes() {
   });
   ipcMain.on("note-menu", (event, id) => {
     if (!fromEditor(event)) return;
-    try { notes.path(id); } catch { return; }
     const command = (label, action) => ({ label, click: () => editorWindow?.webContents.send("editor-command", action, id) });
+    if (id === undefined) {
+      Menu.buildFromTemplate([command("Finderで表示", "reveal-library")]).popup({ window: editorWindow });
+      return;
+    }
+    try { notes.path(id); } catch { return; }
     Menu.buildFromTemplate([
       command("名前を変更…", "rename-note"),
-      command("ファイルを表示", "reveal-note"),
+      command("Finderで表示", "reveal-note"),
       { type: "separator" },
       command("ゴミ箱に入れる", "trash-note"),
     ]).popup({ window: editorWindow });
@@ -188,7 +192,7 @@ function createWindow(background = false) {
     minHeight: 480,
     show: false,
     backgroundColor: "#faf9f6",
-    ...(mac ? { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 19, y: 20 } } : {}),
+    ...(mac ? { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 19, y: 13 } } : {}),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       nodeIntegration: false,
@@ -224,7 +228,6 @@ function createWindow(background = false) {
   });
   window.once("ready-to-show", () => background ? window.showInactive() : window.show());
   const entry = new URL(devServer ? devServer.href : origin);
-  if (build.worktreeId) entry.searchParams.set("branch", build.branch);
   window.loadURL(entry.href).catch(error => {
     console.error("Could not load the editor", error);
     app.exit(1);

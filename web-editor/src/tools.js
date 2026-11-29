@@ -116,7 +116,7 @@ export function installTools(panels) {
   function place(name, side) {
     const element = elements[name];
     const host = hosts[side];
-    const anchor = host.querySelector(side === "left" ? ":scope > .desktop-sidebar-actions" : ":scope > .desktop-sidebar-resizer");
+    const anchor = host.querySelector(":scope > .desktop-sidebar-resizer");
     host.insertBefore(element, anchor);
     element.classList.add("desktop-tool");
     element.dataset.panel = side;

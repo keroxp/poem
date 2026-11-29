@@ -3,15 +3,6 @@
   --editor-system-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
 }
 
-.desktop-settings-button {
-  align-self: flex-start;
-  margin: auto 6px 0;
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
-.desktop-settings-button + .desktop-branch { margin-top: 12px; }
-
 .desktop #editor, .settings-preview {
   color: var(--text);
   background: var(--paper);
@@ -247,3 +238,6 @@
 .shortcut-keys[data-recording="true"] { border-color: var(--accent); outline: 2px solid var(--accent); }
 .shortcut-keys[data-empty="true"] { color: var(--muted); font-family: inherit; }
 .shortcut-row[data-customized="true"] .shortcut-keys { font-weight: 650; }
+
+/* モーダルの設定画面はウィンドウ上端のドラッグ領域と重なっても操作できるようにする。 */
+#editor-settings, #editor-settings * { -webkit-app-region: no-drag; }

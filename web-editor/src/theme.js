@@ -145,6 +145,10 @@ export const shapeFields = {
   codeBlockRadius: { label: "コードブロックの角丸", css: "--theme-code-block-radius", value: 5, min: 0, max: 24 },
   inlineCodeRadius: { label: "インラインコードの角丸", css: "--theme-inline-code-radius", value: 4, min: 0, max: 16 },
   borderWidth: { label: "枠線の太さ", css: "--theme-border-width", value: 1, min: 1, max: 4 },
+  explorerPadding: { label: "サイドバーの余白", css: "--theme-explorer-padding", value: 14, min: 0, max: 32 },
+  explorerGap: { label: "サイドバーの項目間隔", css: "--theme-explorer-gap", value: 16, min: 0, max: 40 },
+  explorerSplitGap: { label: "道具の境目の余白", css: "--theme-explorer-split-gap", value: 16, min: 0, max: 40 },
+  explorerBorderWidth: { label: "サイドバーの枠線の太さ", css: "--theme-explorer-border-width", value: 1, min: 0, max: 4 },
 };
 
 function validShape(key, value) {
@@ -305,6 +309,7 @@ export function themeCss(theme, colorCustomizations, shapeCustomizations) {
     .filter(([key, value]) => validShape(key, value)));
   const variables = Object.entries(resolveColors(theme, colorCustomizations))
     .concat(Object.entries(shape).map(([key, value]) => [shapeFields[key].css, value + "px"]))
+    .concat(shape.explorerSplitGap === 0 ? [["--theme-explorer-connected", 1]] : [])
     .map(([variable, value]) => `  ${variable}: ${value};`).join("\n");
   const decorations = decorationCss(theme.decorations, shape.inlineCodeRadius);
   return `:root:root {\n  color-scheme: ${theme.type};\n${variables}\n}` + (decorations ? "\n" + decorations : "");

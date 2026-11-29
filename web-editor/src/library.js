@@ -311,7 +311,12 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
   }
 
   document.querySelector("[data-new-note]").addEventListener("click", () => command("new-note"));
-  document.querySelector("[data-reveal-library]").addEventListener("click", () => command("reveal-library"));
+  // 一覧の余白を右クリックしたときは、保存先(文書フォルダ)のメニューを出す。
+document.querySelector(".desktop-sidebar").addEventListener("contextmenu", event => {
+    if (event.target.closest("button, input, dialog")) return;
+    event.preventDefault();
+    desktop.showNoteMenu();
+  });
   desktop.onFlushNotes(async () => {
     while (pending.size) if (!await flush()) return false;
     return true;
