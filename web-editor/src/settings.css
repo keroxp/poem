@@ -54,20 +54,37 @@
 .desktop #editor .note-quote, .settings-preview blockquote {
   border-inline-start-color: var(--editor-quote-bar);
   color: var(--editor-quote-text);
-  background: var(--editor-quote-background);
   font-family: var(--editor-quote-font);
 }
 
+.settings-preview blockquote { background: var(--editor-quote-background); }
+.desktop #editor .note-quote { line-height: max(var(--editor-quote-height), 1.1em); }
+.settings-preview blockquote { line-height: max(var(--editor-quote-height), 1.1em); }
+
+/* 引用とコードの背景・線はブロックの余白の内側に ::before / ::after で描く。 */
+.desktop #editor .note-quote::before { background: var(--editor-quote-bar); }
+.desktop #editor .note-quote::after {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: 0;
+  z-index: -1;
+  background: var(--editor-quote-background);
+  content: "";
+  pointer-events: none;
+}
+.desktop #editor .note-quote.note-block-start::after { inset-block-start: 8px; }
+.desktop #editor .note-quote.note-block-end::after { inset-block-end: 8px; }
+
 .desktop #editor .note-code, .desktop #editor .note-inline-code, .settings-preview pre {
   color: var(--editor-code-text);
-  background: var(--editor-code-background);
   font-family: var(--editor-code-font);
 }
 
-.desktop #editor .note-code { font-size: 1em; }
+.desktop #editor .note-code::before { background: var(--editor-code-background); }
+.desktop #editor .note-inline-code, .settings-preview pre { background: var(--editor-code-background); }
+.desktop #editor .note-code { font-size: 1em; line-height: max(var(--editor-code-height), 1.1em); }
+.settings-preview pre { line-height: max(var(--editor-code-height), 1.1em); }
 
-.desktop #editor .note-block-start { border-block-start-color: var(--paper); }
-.desktop #editor .note-block-end { border-block-end-color: var(--paper); }
 .desktop #editor .block-copy { color: var(--muted); }
 .desktop #editor .block-copy:hover { background: var(--surface); }
 

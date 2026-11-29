@@ -200,19 +200,28 @@ select:focus-visible {
   padding-inline: 12px 4.5rem;
 }
 
-#editor .note-quote { padding-inline-start: 15px; color: var(--muted); }
+/* 行間を詰めても、文字から背景の端までの見た目の余白が変わらないよう、
+   本文との行の高さの差の半分(行の上下に入る余白)を padding に足す。 */
+#editor .note-quote {
+  --block-leading: max(0px, calc((var(--editor-line-height, 28px) - var(--editor-quote-height, 24px)) / 2));
+  padding-inline-start: 15px;
+  color: var(--muted);
+  line-height: 1.5rem;
+}
 
 #editor .note-code {
+  --block-leading: max(0px, calc((var(--editor-line-height, 28px) - var(--editor-code-height, 22px)) / 2));
   color: var(--text);
   font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
   font-size: 0.875rem;
+  line-height: 1.375rem;
 }
 
 /* ブロックの外側の余白(8px)と内側の余白(8px)は、先頭行と末尾行の上下に取る。
    外側は透明な border、内側は padding。背景と引用の縦線は ::before で描き、
    外側の余白にはかからないようにする。 */
-#editor .note-block-start { border-block-start: 8px solid transparent; padding-block-start: 8px; }
-#editor .note-block-end { border-block-end: 8px solid transparent; padding-block-end: 8px; }
+#editor .note-block-start { border-block-start: 8px solid transparent; padding-block-start: calc(8px + var(--block-leading)); }
+#editor .note-block-end { border-block-end: 8px solid transparent; padding-block-end: calc(8px + var(--block-leading)); }
 
 #editor .note-block::before {
   position: absolute;

@@ -39,11 +39,13 @@ const groups = {
     quoteText: color("文字色", "--muted"),
     quoteBackground: color("背景色", "--surface"),
     quoteBar: color("引用線の色", "--muted"),
+    quoteHeight: metric("行の高さ", 24, 16, 56),
   },
   "コードブロック": {
     codeFont: font("var(--editor-system-mono)", "システム等幅フォント"),
     codeText: color("文字色", "--text"),
     codeBackground: color("背景色", "--surface"),
+    codeHeight: metric("行の高さ", 22, 16, 56),
   },
 };
 const fields = Object.assign({}, ...Object.values(groups));
