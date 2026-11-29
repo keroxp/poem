@@ -3,6 +3,15 @@ import { marks, note, plain } from "./note.js";
 
 const referenceEpoch = Date.UTC(2001, 0, 1);
 
+// タイトルが空のメモを一覧に出すための、本文の最初の空でない行。先頭の数行だけを見る。
+export function bodyPreview(doc, limit = 20) {
+  for (let number = 2; number <= Math.min(doc.lines, limit); number++) {
+    const text = doc.line(number).text.trim();
+    if (text) return text.slice(0, 60);
+  }
+  return "";
+}
+
 export function decodeRows(file) {
   const rows = [{ text: file.title.replace(/[\r\n]+/g, " ") }];
   const remaining = [{ nodes: file.content.roots[Symbol.iterator](), depth: 0 }];

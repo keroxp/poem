@@ -17,7 +17,14 @@ export function installDevDesktop() {
   };
   const store = load();
   const persist = () => localStorage.setItem(storeKey, JSON.stringify(store));
-  const summary = ({ id, title, modified }) => ({ id, title, modified });
+  const preview = roots => {
+    for (const node of roots) {
+      const text = (node.runs ?? []).map(run => run.text).join("").trim() || preview(node.children ?? []);
+      if (text) return text.slice(0, 60);
+    }
+    return "";
+  };
+  const summary = ({ id, title, modified, content }) => ({ id, title, modified, preview: title.trim() ? "" : preview(content?.roots ?? []) });
 
   const editListeners = [];
   const emit = (command, id) => editListeners.forEach(listener => listener(command, id));
@@ -34,7 +41,7 @@ export function installDevDesktop() {
     open: id => structuredClone(store.notes[id]),
     create() {
       const item = {
-        id: crypto.randomUUID(), title: "", content: { roots: [{ runs: [], children: [] }] },
+        id: crypto.randomUUID(), title: "無題のメモ", content: { roots: [{ runs: [], children: [] }] },
         modified: (Date.now() - referenceEpoch) / 1000,
       };
       store.notes[item.id] = item;

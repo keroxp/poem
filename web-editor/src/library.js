@@ -1,4 +1,4 @@
-import { decodeRows, encodeNote } from "./note-file.js";
+import { bodyPreview, decodeRows, encodeNote } from "./note-file.js";
 
 const seedId = "f3bf0ad0-360e-42a0-818a-1285687fc62e";
 const lastNote = "poem-selected-note";
@@ -23,7 +23,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
   let tabIds = [];
 
   const message = text => { if (status.textContent !== text) status.textContent = text; };
-  const displayTitle = note => note.title.trim() || "無題のメモ";
+  const displayTitle = note => note.title.trim() || note.preview || "無題のメモ";
 
   function report(error) {
     console.error(error);
@@ -191,8 +191,10 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     const item = notes.get(id);
     if (!item) return;
     const title = state.doc.line(1).text;
-    if (item.title !== title) {
+    const preview = title.trim() ? "" : bodyPreview(state.doc);
+    if (item.title !== title || item.preview !== preview) {
       item.title = title;
+      item.preview = preview;
       buttons.get(id).querySelector(".desktop-note-title").textContent = displayTitle(item);
       renderTabs();
     }
@@ -209,7 +211,10 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     notes.set(id, file);
     for (const [key, item] of previous) notes.set(key, item);
     render();
-    await open(id, file);
+    // タイトルは入力させず、すぐ本文から書き始められるようにする。
+    if (await open(id, file)) {
+      view.dispatch({ selection: { anchor: view.state.doc.line(Math.min(2, view.state.doc.lines)).from }, scrollIntoView: true });
+    }
   }
 
   async function rename(id) {

@@ -12,7 +12,20 @@ const filename = (id, extension = noteExtension) => {
   }
   return id.toLowerCase() + extension;
 };
-const summary = ({ id, title, modified }) => ({ id: id.toLowerCase(), title, modified });
+// タイトルが空のメモを一覧に出すための、本文の最初の空でない行。
+function preview(roots) {
+  const stack = [...roots].reverse();
+  while (stack.length) {
+    const node = stack.pop();
+    const text = (node.runs ?? []).map(run => run.text).join("").trim();
+    if (text) return text.slice(0, 60);
+    stack.push(...[...(node.children ?? [])].reverse());
+  }
+  return "";
+}
+const summary = ({ id, title, modified, content }) => ({
+  id: id.toLowerCase(), title, modified, preview: title.trim() ? "" : preview(content?.roots ?? []),
+});
 const missing = error => error.code === "ENOENT";
 
 function validate({ version, note }) {
@@ -144,7 +157,7 @@ class Notes {
 
   async create() {
     const item = {
-      id: randomUUID(), title: "", content: { roots: [{ runs: [], children: [] }] },
+      id: randomUUID(), title: "無題のメモ", content: { roots: [{ runs: [], children: [] }] },
       modified: (Date.now() - referenceEpoch) / 1000,
     };
     await write(this.path(item.id), item, false);
