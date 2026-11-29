@@ -10,15 +10,21 @@
   --sidebar: color-mix(in srgb, var(--text) 5%, var(--paper));
   --selected: color-mix(in srgb, var(--accent) 22%, var(--paper));
   --selected-text: color-mix(in srgb, var(--text) 68%, var(--accent));
+  --top-band: 38px;
+  --bottom-band: 32px;
   --sidebar-width: clamp(184px, 21vw, 244px);
   --right-sidebar-default: clamp(184px, 21vw, 244px);
+  /* エクスプローラ系UI(サイドバー・下パネル)の余白と枠線。テーマの shape で変える。 */
+  --ex-pad: var(--theme-explorer-padding, 14px);
+  --ex-gap: var(--theme-explorer-gap, 16px);
+  --ex-border: var(--theme-explorer-border-width, var(--theme-border-width, 1px));
 }
 
 .desktop body {
   --left-size: var(--sidebar-width);
   --right-size: 0px;
   --bottom-size: 0px;
-  grid-template: auto auto minmax(0, 1fr) var(--bottom-size) 32px / var(--left-size) minmax(0, 1fr) var(--right-size);
+  grid-template: auto auto minmax(0, 1fr) var(--bottom-size) var(--bottom-band) / var(--left-size) minmax(0, 1fr) var(--right-size);
 }
 .desktop[data-sidebar-open="false"] body { --left-size: 0px; }
 .desktop[data-bottom-open="true"] body { --bottom-size: var(--bottom-panel-height, 160px); }
@@ -30,7 +36,7 @@
   grid-row: 1 / -1;
   position: relative;
   min-width: 0;
-  padding: 20px 14px 15px;
+  padding: calc(var(--ex-pad) + 6px) var(--ex-pad) calc(var(--ex-pad) + 1px);
   border-inline-start: var(--theme-border-width, 1px) solid var(--border);
   background: var(--sidebar);
 }
@@ -42,7 +48,7 @@
   position: relative;
   min-height: 0;
   overflow: auto;
-  border-top: var(--theme-border-width, 1px) solid var(--border);
+  border-top: var(--ex-border) solid var(--border);
   background: var(--sidebar);
 }
 .desktop:not([data-bottom-open="true"]) .desktop-bottom-panel, .desktop-bottom-panel[hidden] { display: none; }
@@ -63,41 +69,38 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 20px 14px 15px;
-  border-inline-end: var(--theme-border-width, 1px) solid var(--border);
+  padding: calc(var(--ex-pad) + 6px) var(--ex-pad) calc(var(--ex-pad) + 1px);
+  border-inline-end: var(--ex-border) solid var(--border);
   background: var(--sidebar);
 }
 
 .desktop-sidebar[hidden], .desktop-format[hidden] { display: none; }
 
-.desktop[data-platform="darwin"] .desktop-sidebar { padding-top: 58px; }
 
-.desktop-brand {
-  display: flex;
-  position: relative;
-  align-items: center;
-  gap: 9px;
-  padding-inline: 7px;
-  font: 600 1.22rem/1.2 Georgia, "Times New Roman", serif;
-  letter-spacing: -0.025em;
+/* 最上段は3ペイン共通の高さ(タブ行と同じ)で空け、ウィンドウをドラッグできるようにする。 */
+.desktop-sidebar, .desktop-right-sidebar { position: relative; padding-top: calc(var(--top-band) + var(--ex-gap) * 0.75); padding-bottom: var(--bottom-band); }
+.desktop-sidebar::before, .desktop-right-sidebar::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  box-sizing: border-box;
+  height: var(--top-band);
   -webkit-app-region: drag;
 }
-
-.desktop-brand > span {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 26px;
-  border-radius: var(--theme-control-radius, 4px 8px 4px 4px);
-  background: var(--selected);
-  color: var(--selected-text);
-  font-size: 1rem;
+/* 最下段もステータス行と同じ高さで空け、3ペイン共通にする。 */
+.desktop-sidebar::after, .desktop-right-sidebar::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  box-sizing: border-box;
+  height: var(--bottom-band);
+  pointer-events: none;
 }
 
 .desktop-notes {
   display: grid;
   gap: 4px;
-  margin-block-start: 33px;
+  margin-block-start: 0;
 }
 
 .desktop-notes h2 {
@@ -116,7 +119,7 @@
   min-width: 0;
   min-height: 40px;
   padding-inline: 9px;
-  border: var(--theme-border-width, 1px) solid transparent;
+  border: var(--ex-border) solid transparent;
   border-radius: var(--theme-control-radius, 7px);
   background: transparent;
   font-size: 0.875rem;
@@ -144,17 +147,6 @@
 }
 
 .desktop-note-size { flex: none; font-size: 0.75rem; color: var(--muted); }
-
-.desktop-branch {
-  margin: auto 6px 0;
-  overflow: hidden;
-  padding: 12px 3px 0;
-  border-top: var(--theme-border-width, 1px) solid var(--border);
-  color: var(--muted);
-  font: 0.75rem ui-monospace, monospace;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 .desktop .toolbar {
   grid-area: 2 / 2;
@@ -297,21 +289,6 @@
   font-size: 1.15rem;
 }
 
-.desktop-sidebar-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: auto;
-  padding-top: 12px;
-}
-
-.desktop-sidebar-actions button {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
-
-.desktop-sidebar-actions + .desktop-branch { margin-top: 12px; }
 
 #rename-note {
   width: min(440px, calc(100vw - 32px));
@@ -456,7 +433,7 @@
   width: 100%;
   padding: 6px 9px;
   overflow: hidden;
-  border: var(--theme-border-width, 1px) solid transparent;
+  border: var(--ex-border) solid transparent;
   border-radius: var(--theme-control-radius, 7px);
   background: transparent;
   color: inherit;
@@ -528,13 +505,12 @@
 }
 .desktop-tool .tool-move:hover, .desktop-tool .tool-move[aria-expanded="true"] { background: var(--surface); color: var(--text); }
 .desktop-right-sidebar > .desktop-tool { flex: 1 1 0; min-height: 0; }
-.desktop-right-sidebar > .desktop-tool + .desktop-tool { margin-block-start: 16px; }
+.desktop-right-sidebar > .desktop-tool + .desktop-tool { margin-block-start: var(--ex-gap); }
 .desktop-tool:not([data-panel="left"]) { margin-block-start: 0; }
-.desktop-bottom-panel { display: flex; gap: 0; padding: 12px 14px; }
+.desktop-bottom-panel { display: flex; gap: 0; padding: calc(var(--ex-pad) * 0.85) var(--ex-pad); }
 .desktop-bottom-panel > .desktop-tool { flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; }
-.desktop-sidebar > .outline-panel { flex: 1; margin-block-start: 33px; }
-.desktop-sidebar > .desktop-notes + .outline-panel { margin-block-start: 16px; }
-.desktop-sidebar > .desktop-tool[data-panel="left"] + .desktop-sidebar-actions { margin-block-start: 12px; }
+.desktop-sidebar > .outline-panel { flex: 1; margin-block-start: 0; }
+.desktop-sidebar > .desktop-notes + .outline-panel { margin-block-start: var(--ex-gap); }
 
 .tool-menu {
   position: fixed;
@@ -542,7 +518,7 @@
   display: grid;
   min-width: 150px;
   padding: 4px;
-  border: var(--theme-border-width, 1px) solid var(--border);
+  border: var(--ex-border) solid var(--border);
   border-radius: var(--theme-control-radius, 8px);
   background: var(--paper);
   box-shadow: 0 6px 24px color-mix(in srgb, var(--text) 18%, transparent);
@@ -593,12 +569,29 @@
 .desktop-tool.collapsed { flex: 0 0 auto !important; }
 .desktop-tool.collapsed > :not(header) { display: none; }
 
+/* 道具の境目。余白(--ex-split)の中央に線を引く。余白が0のテーマでは線そのものが境目になり、端まで連結する。 */
+.desktop {
+  --ex-split: var(--theme-explorer-split-gap, 16px);
+  --ex-connected: var(--theme-explorer-connected, 0);
+}
 .tool-splitter { position: relative; flex: none; -webkit-app-region: no-drag; }
 .tool-splitter::after { content: ""; position: absolute; background: var(--border); }
-.tool-splitter[aria-orientation="horizontal"] { height: 17px; cursor: row-resize; }
-.tool-splitter[aria-orientation="horizontal"]::after { inset: 8px 0 auto 0; height: 1px; }
-.tool-splitter[aria-orientation="vertical"] { width: 21px; cursor: col-resize; }
-.tool-splitter[aria-orientation="vertical"]::after { inset: 0 auto 0 10px; width: 1px; }
+.tool-splitter[aria-orientation="horizontal"] {
+  height: max(var(--ex-border), calc(var(--ex-split) + 1px * (1 - var(--ex-connected))), 1px);
+  margin-inline: calc(var(--ex-pad) * -1 * var(--ex-connected));
+  cursor: row-resize;
+}
+.tool-splitter[aria-orientation="horizontal"]::after { inset: calc(50% - max(1px, var(--ex-border)) / 2) 0 auto 0; height: max(1px, var(--ex-border)); }
+.tool-splitter[aria-orientation="horizontal"]::before { content: ""; position: absolute; inset: -4px 0; }
+.tool-splitter[aria-orientation="vertical"] {
+  width: max(var(--ex-border), calc(var(--ex-split) + 5px * (1 - var(--ex-connected))), 1px);
+  margin-block: calc(var(--ex-pad) * -0.85 * var(--ex-connected));
+  cursor: col-resize;
+}
+.tool-splitter[aria-orientation="vertical"]::after { inset: 0 auto 0 calc(50% - max(1px, var(--ex-border)) / 2); width: max(1px, var(--ex-border)); }
+.tool-splitter[aria-orientation="vertical"]::before { content: ""; position: absolute; inset: 0 -4px; }
 .tool-splitter:hover::after, .tool-splitter:focus-visible::after, .tool-splitter.dragging::after { background: var(--accent); }
 .tool-splitter:focus-visible { outline: 0; }
 .desktop-sidebar > .tool-splitter + .desktop-tool { margin-block-start: 0; }
+.desktop-sidebar > .tool-splitter + .desktop-tool, .desktop-right-sidebar > .tool-splitter + .desktop-tool { padding-block-start: calc(var(--ex-gap) * 0.5 * var(--ex-connected)); }
+.desktop-sidebar > .desktop-tool:has(+ .tool-splitter), .desktop-right-sidebar > .desktop-tool:has(+ .tool-splitter) { padding-block-end: calc(var(--ex-gap) * 0.5 * var(--ex-connected)); }

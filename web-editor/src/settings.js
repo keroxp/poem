@@ -179,7 +179,7 @@ export function installEditorSettings(view, desktop, bindings) {
     const shape = { ...theme.shape, ...shapeCustomizations() };
     for (const [key, input] of shapeControls) {
       const themeRadius = key === "inlineCodeRadius" ? theme.decorations.inlineCode?.borderRadius : undefined;
-      input.value = shape[key] ?? themeRadius ?? shapeFields[key].value;
+      input.value = shape[key] ?? themeRadius ?? (key === "explorerBorderWidth" ? shape.borderWidth : undefined) ?? shapeFields[key].value;
     }
     syncResetButtons();
     renderThemes();

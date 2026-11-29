@@ -77,7 +77,7 @@ export function installDevDesktop() {
       border: "1px solid GrayText", borderRadius: "6px", boxShadow: "0 6px 20px #0004", font: "13px system-ui",
     });
     const items = [
-      ["名前を変更…", "rename-note"], ["ファイルを表示", "reveal-note"], null, ["ゴミ箱に入れる", "trash-note"],
+      ["名前を変更…", "rename-note"], ["Finderで表示", "reveal-note"], null, ["ゴミ箱に入れる", "trash-note"],
     ];
     for (const item of items) {
       if (!item) {
