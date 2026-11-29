@@ -2,12 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { EditorState } from "@codemirror/state";
 import { createNote, plain } from "../src/note.js";
-import { collectHeadings } from "../src/outline-view.js";
+import { collectHeadings, patchHeadings } from "../src/outline-view.js";
 
 const row = (text, style = plain) => ({ text, style });
 
+function stateOf(rows) {
+  const { doc, extension } = createNote(rows);
+  return EditorState.create({ doc, extensions: [extension] });
+}
+
 test("headings are the plain root lines after the title, skipping empty, nested, quote and code rows", () => {
-  const { doc, extension } = createNote([
+  const state = stateOf([
     row("Title"),
     row("First"),
     row("child", { kind: "text", depth: 1 }),
@@ -16,6 +21,33 @@ test("headings are the plain root lines after the title, skipping empty, nested,
     row("Second "),
     row("code", { kind: "code", depth: 0 }),
   ]);
-  const state = EditorState.create({ doc, extensions: [extension] });
-  assert.deepEqual(collectHeadings(state).map(({ line, text }) => [line, text]), [[2, "First"], [6, "Second"]]);
+  const line = from => state.doc.lineAt(from).number;
+  assert.deepEqual(collectHeadings(state).map(({ from, text }) => [line(from), text]), [[2, "First"], [6, "Second"]]);
+});
+
+test("patching after edits matches a full scan", () => {
+  let state = stateOf([
+    row("Title"),
+    row("First"),
+    row("child", { kind: "text", depth: 1 }),
+    row("Second"),
+    row("quoted", { kind: "quote", depth: 0 }),
+    row("Third"),
+  ]);
+  let headings = collectHeadings(state);
+  const edits = [
+    () => ({ changes: { from: 0, insert: "x" } }),
+    current => ({ changes: { from: current.doc.line(2).to, insert: "!" } }),
+    current => ({ changes: { from: current.doc.line(2).to, insert: "\nInserted" } }),
+    current => ({ changes: { from: current.doc.line(4).from, to: current.doc.line(5).to } }),
+    current => ({ changes: { from: current.doc.line(3).from, insert: "\n\n" } }),
+    current => ({ changes: { from: current.doc.line(2).from, to: current.doc.length } }),
+    current => ({ changes: { from: current.doc.length, insert: "\nTail\nMore" } }),
+  ];
+  for (const edit of edits) {
+    const transaction = state.update(edit(state));
+    state = transaction.state;
+    headings = patchHeadings(headings, transaction.changes, state);
+    assert.deepEqual(headings, collectHeadings(state));
+  }
 });

@@ -31,7 +31,7 @@ class InlineStyle extends RangeValue {
 }
 
 const empty = { rows: RangeSet.empty, inline: Object.fromEntries(marks.map(mark => [mark, RangeSet.empty])) };
-const setNote = StateEffect.define();
+export const setNote = StateEffect.define();
 export const setTyping = StateEffect.define();
 
 export function lineStyle(rows, from) {
