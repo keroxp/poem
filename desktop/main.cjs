@@ -5,7 +5,9 @@ const { app, BrowserWindow, ipcMain, Menu, nativeTheme, net, protocol, shell } =
 
 const { Notes } = require("./notes.cjs");
 
-const build = require("./build-info.json");
+// 開発時は dev.mjs が Vite の開発サーバーとビルド情報を環境変数で渡す。
+const devServer = process.env.VITE_DEV_SERVER_URL && new URL(process.env.VITE_DEV_SERVER_URL);
+const build = devServer ? JSON.parse(process.env.NARRATIVE_DEV_BUILD) : require("./build-info.json");
 const rendererPath = path.join(__dirname, "renderer");
 const scheme = "narrative-app";
 const origin = `${scheme}://editor`;
@@ -204,7 +206,10 @@ function createWindow(background = false) {
     closing = undefined;
   });
   window.on("page-title-updated", event => event.preventDefault());
-  window.webContents.on("will-navigate", event => event.preventDefault());
+  // 開発時はViteのフルリロード(同じオリジンへの再読み込み)だけ許す。
+  window.webContents.on("will-navigate", (event, target) => {
+    if (!devServer || new URL(target).origin !== devServer.origin) event.preventDefault();
+  });
   window.webContents.setWindowOpenHandler(({ url }) => {
     const target = new URL(url);
     if (["https:", "http:"].includes(target.protocol) && target.hostname && !target.username && !target.password) {
@@ -216,7 +221,7 @@ function createWindow(background = false) {
     callback(permission === "clipboard-sanitized-write");
   });
   window.once("ready-to-show", () => background ? window.showInactive() : window.show());
-  const entry = new URL(origin);
+  const entry = new URL(devServer ? devServer.href : origin);
   if (build.worktreeId) entry.searchParams.set("branch", build.branch);
   window.loadURL(entry.href).catch(error => {
     console.error("Could not load the editor", error);
@@ -235,7 +240,7 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
   app.whenReady().then(() => {
-    registerRenderer();
+    if (!devServer) registerRenderer();
     registerAppearance();
     registerNotes();
     setMenu();
