@@ -5,10 +5,10 @@ import {
   readSettings, readUserThemes, removeUserTheme, restoreUserTheme, selectTheme, themeCss, themeList, typography,
 } from "./theme.js";
 
-const settingsKey = "narrative-editor-settings-v3";
+const settingsKey = "poem-editor-settings-v3";
 const legacySettingsKey = "narrative-editor-settings-v2";
 const olderSettingsKey = "narrative-editor-settings-v1";
-const userThemesKey = "narrative-editor-themes-v2";
+const userThemesKey = "poem-editor-themes-v2";
 const maxThemeSize = 256 * 1024;
 
 function readJson(key) {
@@ -21,7 +21,7 @@ function readJson(key) {
 
 // 設定を読む。新しい設定がなければ、旧設定（配色プリセット方式）から移行する。旧設定は消さない。
 function loadSettings(themeIds) {
-  const saved = readJson(settingsKey);
+  const saved = readJson(settingsKey) ?? readJson("narrative-editor-settings-v3");
   if (saved) return readSettings(saved, themeIds);
   let legacy = readJson(legacySettingsKey);
   if (!legacy) {
@@ -57,7 +57,7 @@ function newThemeId() {
 }
 
 export function installEditorSettings(view, desktop) {
-  let userThemes = readUserThemes(readJson(userThemesKey));
+  let userThemes = readUserThemes(readJson(userThemesKey) ?? readJson("narrative-editor-themes-v2"));
   let themes = themeList(builtinThemes, userThemes);
   let settings = loadSettings(themes.map(theme => theme.id));
   let lastRemoved = null;
@@ -67,7 +67,7 @@ export function installEditorSettings(view, desktop) {
   const root = document.documentElement;
   const scheme = matchMedia("(prefers-color-scheme: dark)");
   const themeStyle = document.head.appendChild(document.createElement("style"));
-  themeStyle.id = "narrative-theme";
+  themeStyle.id = "poem-theme";
   const controls = new Map();
   const autoDetect = dialog.querySelector("[data-auto-detect]");
   const themeSelects = dialog.querySelectorAll("[data-theme-setting]");

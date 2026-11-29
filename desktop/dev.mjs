@@ -19,7 +19,7 @@ const worktreeId = createHash("sha256").update(root).digest("hex").slice(0, 16);
 const ref = git("rev-parse", "--abbrev-ref", "HEAD");
 const build = {
   // 通常版や、パッケージしたワークツリー版の保存先とは分ける。
-  name: `Narrative Dev [${worktreeId.slice(0, 4)}]`,
+  name: `Poem Dev [${worktreeId.slice(0, 4)}]`,
   worktreeId: `dev-${worktreeId}`,
   branch: ref === "HEAD" ? "detached HEAD" : ref,
   commit: git("rev-parse", "--short=12", "HEAD"),
@@ -54,7 +54,7 @@ const extra = process.argv.slice(2);
 function launch() {
   app = spawn(electron, [path.join(here, "main.cjs"), ...extra], {
     stdio: "inherit",
-    env: { ...process.env, VITE_DEV_SERVER_URL: url, NARRATIVE_DEV_BUILD: JSON.stringify(build) },
+    env: { ...process.env, VITE_DEV_SERVER_URL: url, POEM_DEV_BUILD: JSON.stringify(build) },
   });
   app.on("exit", () => {
     if (restarting) { restarting = false; launch(); }

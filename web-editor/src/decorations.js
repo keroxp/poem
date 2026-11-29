@@ -176,7 +176,7 @@ export function handleLinkClick(event, openInternal) {
   const url = linkAddress(anchor.getAttribute("href"));
   if (!url) return true;
   if (!event.metaKey && !event.ctrlKey) return true;
-  if (url.protocol === "narrative:") openInternal(url.searchParams.get("title"));
+  if (url.protocol === "poem:" || url.protocol === "narrative:") openInternal(url.searchParams.get("title"));
   else window.open(url.href, "_blank", "noopener,noreferrer");
   return true;
 }

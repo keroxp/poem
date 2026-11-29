@@ -18,8 +18,8 @@ if (args.length && args.length !== 7) throw new Error("Use npm run package, or t
 let [name, bundleId, worktreeId, branch, commit, dirty, iconLabel] = args;
 if (!args.length) {
   worktreeId = createHash("sha256").update(root).digest("hex").slice(0, 16);
-  name = `Narrative [${worktreeId.slice(0, 4)}]`;
-  bundleId = `local.narrative.prototype.wt-${worktreeId}`;
+  name = `Poem [${worktreeId.slice(0, 4)}]`;
+  bundleId = `local.poem.prototype.wt-${worktreeId}`;
   const ref = git("rev-parse", "--abbrev-ref", "HEAD");
   branch = ref === "HEAD" ? "detached HEAD" : ref;
   commit = git("rev-parse", "--short=12", "HEAD");
@@ -44,9 +44,9 @@ try {
     name, worktreeId, branch, commit, dirty: dirty === "true",
   }));
 
-  const icon = path.join(staging, "Narrative.icns");
+  const icon = path.join(staging, "Poem.icns");
   if (mac) {
-    const iconSet = path.join(staging, "Narrative.iconset");
+    const iconSet = path.join(staging, "Poem.iconset");
     execFileSync(path.join(root, "scripts", "macos-tools.sh"), ["icon", iconSet, worktreeId, iconLabel],
       { stdio: "inherit" });
     execFileSync("iconutil", ["-c", "icns", iconSet, "-o", icon], { stdio: "inherit" });
@@ -56,7 +56,7 @@ try {
     dir: appDir,
     out: path.join(staging, "output"),
     name,
-    executableName: "Narrative",
+    executableName: "Poem",
     appBundleId: bundleId,
     appVersion: manifest.version,
     electronVersion: manifest.devDependencies.electron,

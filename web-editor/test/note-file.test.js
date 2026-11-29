@@ -14,7 +14,7 @@ const makeState = rows => {
   return EditorState.create({ doc, extensions: [extension] });
 };
 
-test("Narrative v1 keeps underline, emphasis dots and ruby readings", () => {
+test("Poem v1 keeps underline, emphasis dots and ruby readings", () => {
   const state = makeState([
     { text: "メモ" },
     { text: "漢字と強調と下線", spans: [
@@ -37,7 +37,7 @@ test("Narrative v1 keeps underline, emphasis dots and ruby readings", () => {
   assert.deepEqual(encodeNote(makeState(decodeRows(file.note)), id, Date.UTC(2001, 0, 1)), file);
 });
 
-test("Narrative v1 keeps nesting, inline formatting, explicit links and suppressed links", () => {
+test("Poem v1 keeps nesting, inline formatting, explicit links and suppressed links", () => {
   const state = makeState([
     { text: "メモ" },
     { text: "引用", style: { kind: "quote", depth: 0 } },
@@ -64,12 +64,13 @@ test("Narrative v1 keeps nesting, inline formatting, explicit links and suppress
 });
 
 test("file library retains stable names, reopens edits, and restores trash without overwrite", async t => {
-  const profile = await fs.mkdtemp(path.join(os.tmpdir(), "narrative-file-test-"));
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), "poem-file-test-"));
   t.after(() => fs.rm(profile, { recursive: true, force: true }));
   const notes = new storage.Notes(profile);
   const seed = encodeNote(makeState([{ text: "最初のメモ" }, { text: "本文" }]), id);
   const first = await notes.list(seed);
   assert.equal(first.notes[0].id, id);
+  assert.equal(path.basename(await notes.existingPath(id)), id + ".poem");
   const created = await notes.create();
   const file = encodeNote(makeState([{ text: "改名済み" }, { text: "保存した本文" }]), created.id);
   await notes.save(file);
@@ -92,18 +93,33 @@ test("file library retains stable names, reopens edits, and restores trash witho
 });
 
 test("rollout uses existing Notes and migrates older libraries without modifying the source", async t => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "narrative-migration-test-"));
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "poem-migration-test-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const trial = new storage.Notes(path.join(root, "trial"));
   const source = encodeNote(makeState([{ text: "試作版のメモ" }, { text: "保存した本文" }]), id);
   await trial.list(source);
-  const trialBytes = await fs.readFile(trial.path(id));
+  const legacyFile = path.join(trial.library, id + ".narrative");
+  await fs.rename(trial.path(id), legacyFile);
+  const trialBytes = await fs.readFile(legacyFile);
   const profile = path.join(root, "original");
   const migrated = new storage.Notes(profile, trial.profile);
   const seed = encodeNote(makeState([{ text: "サンプル" }]), id);
   assert.equal((await migrated.list(seed)).notes[0].title, "試作版のメモ");
-  assert.deepEqual(await fs.readFile(migrated.path(id)), trialBytes);
-  assert.deepEqual(await fs.readFile(trial.path(id)), trialBytes);
+  const migratedFile = path.join(migrated.library, id + ".narrative");
+  assert.equal(await migrated.existingPath(id), migratedFile);
+  assert.deepEqual(await fs.readFile(migratedFile), trialBytes);
+  assert.deepEqual(await fs.readFile(legacyFile), trialBytes);
+
+  const updated = { ...source, note: { ...source.note, title: "編集した旧形式のメモ" } };
+  await migrated.save(updated);
+  const token = await migrated.trash(id);
+  await assert.rejects(() => migrated.open(id), { code: "ENOENT" });
+  await fs.writeFile(migrated.path(id), trialBytes);
+  await assert.rejects(() => migrated.restore(id, token), { code: "EEXIST" });
+  await fs.unlink(migrated.path(id));
+  assert.deepEqual(await migrated.restore(id, token), updated.note);
+  assert.equal(await migrated.existingPath(id), migratedFile);
+  assert.deepEqual(await migrated.open(id), updated.note);
 
   const aggregate = path.join(root, "aggregate");
   await fs.mkdir(aggregate);

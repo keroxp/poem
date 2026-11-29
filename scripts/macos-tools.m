@@ -49,7 +49,7 @@ static NSData *iconImage(NSInteger size, NSColor *color, NSString *label) {
     CGContextScaleCTM(context.CGContext, size / 128.0, size / 128.0);
     [color setFill];
     [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(8, 8, 112, 112) xRadius:25 yRadius:25] fill];
-    drawText(@"N", [NSFont systemFontOfSize:label.length ? 60 : 76 weight:NSFontWeightBold],
+    drawText(@"P", [NSFont systemFontOfSize:label.length ? 60 : 76 weight:NSFontWeightBold],
              label.length ? 78 : 64);
     if (label.length) drawText(label, [NSFont monospacedSystemFontOfSize:24 weight:NSFontWeightBold], 34);
     [NSGraphicsContext restoreGraphicsState];

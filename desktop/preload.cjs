@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
-contextBridge.exposeInMainWorld("narrativeDesktop", {
+contextBridge.exposeInMainWorld("poemDesktop", {
   platform: process.platform,
   setAppearance(source, background) {
     ipcRenderer.send("set-appearance", source, background);

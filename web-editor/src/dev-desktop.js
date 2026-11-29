@@ -1,15 +1,18 @@
-// Electronなしのブラウザ確認用に、preloadが公開する window.narrativeDesktop を代替する。
+// Electronなしのブラウザ確認用に、preloadが公開する window.poemDesktop を代替する。
 // 開発サーバー(import.meta.env.DEV)だけで読み込まれ、本番ビルドには含まれない。
 // メモはlocalStorageに保存する。URLに ?desktop=off を付けるとWeb単体の表示になる。
-const storeKey = "narrative-dev-desktop";
+const storeKey = "poem-dev-desktop";
 const referenceEpoch = Date.UTC(2001, 0, 1);
 
 export function installDevDesktop() {
   const params = new URLSearchParams(location.search);
-  if (window.narrativeDesktop || params.get("desktop") === "off") return;
+  if (window.poemDesktop || params.get("desktop") === "off") return;
 
   const load = () => {
-    try { return JSON.parse(localStorage.getItem(storeKey)) ?? { notes: {}, trash: {} }; }
+    try {
+      const saved = localStorage.getItem(storeKey) ?? localStorage.getItem("narrative-dev-desktop");
+      return JSON.parse(saved) ?? { notes: {}, trash: {} };
+    }
     catch { return { notes: {}, trash: {} }; }
   };
   const store = load();
@@ -118,7 +121,7 @@ export function installDevDesktop() {
     emit(command);
   });
 
-  window.narrativeDesktop = {
+  window.poemDesktop = {
     platform: /Mac/.test(navigator.platform) ? "darwin" : /Win/.test(navigator.platform) ? "win32" : "linux",
     setAppearance(source, background) { console.debug("[dev-desktop] setAppearance", source, background); },
     notes: async (command, ...args) => notes[command](...args),

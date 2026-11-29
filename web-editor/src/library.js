@@ -1,7 +1,7 @@
 import { decodeRows, encodeNote } from "./note-file.js";
 
 const seedId = "f3bf0ad0-360e-42a0-818a-1285687fc62e";
-const lastNote = "narrative-selected-note";
+const lastNote = "poem-selected-note";
 
 export function installLibrary({ desktop, view, selectDocument, hasDocument, currentDocument }) {
   const list = document.querySelector(".desktop-library");
@@ -241,7 +241,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     skipped = result.skipped;
     for (const item of result.notes) notes.set(item.id, item);
     render();
-    const saved = localStorage.getItem(lastNote);
+    const saved = localStorage.getItem(lastNote) ?? localStorage.getItem("narrative-selected-note");
     const first = notes.has(saved) ? saved : notes.keys().next().value;
     if (first) await open(first, undefined, false);
     else blank();

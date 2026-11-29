@@ -7,8 +7,8 @@ git_common_dir="$(git rev-parse --path-format=absolute --git-common-dir)"
 dirty=false
 if [[ -n "$(git status --porcelain)" ]]; then dirty=true; fi
 
-bundle_id=local.narrative.prototype
-app_name=Narrative
+bundle_id=local.poem.prototype
+app_name=Poem
 worktree_id=
 icon_label=
 if [[ "$git_dir" != "$git_common_dir" || "$branch" != main ]]; then
@@ -20,7 +20,7 @@ if [[ "$git_dir" != "$git_common_dir" || "$branch" != main ]]; then
         label="${parent##*/}"
     fi
     label="$(printf '%s' "$label" | LC_ALL=C tr -cs '[:alnum:]_-' '-' | cut -c1-40)"
-    app_name="Narrative — ${label:-WT} [${worktree_id:0:4}]"
+    app_name="Poem — ${label:-WT} [${worktree_id:0:4}]"
     bundle_id="$bundle_id.wt-$worktree_id"
     icon_label="$(printf '%s' "${label:0:2}${worktree_id:0:2}" | tr '[:lower:]' '[:upper:]')"
 fi

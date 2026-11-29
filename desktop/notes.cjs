@@ -3,18 +3,21 @@ const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 
 const referenceEpoch = Date.UTC(2001, 0, 1);
-const filename = id => {
+const noteExtension = ".poem";
+const legacyExtension = ".narrative";
+const isNoteFile = name => [noteExtension, legacyExtension].includes(path.extname(name));
+const filename = (id, extension = noteExtension) => {
   if (typeof id !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
     throw new Error("Invalid note ID");
   }
-  return id.toLowerCase() + ".narrative";
+  return id.toLowerCase() + extension;
 };
 const summary = ({ id, title, modified }) => ({ id: id.toLowerCase(), title, modified });
 const missing = error => error.code === "ENOENT";
 
 function validate({ version, note }) {
   if (version !== 1 || !note || typeof note.title !== "string" || !Number.isFinite(note.modified) ||
-      !Array.isArray(note.content?.roots)) throw new Error("Unsupported Narrative file");
+      !Array.isArray(note.content?.roots)) throw new Error("Unsupported Poem file");
   filename(note.id);
   return note;
 }
@@ -45,6 +48,17 @@ class Notes {
   }
 
   path(id) { return path.join(this.library, filename(id)); }
+
+  async existingPath(id, directory = this.library) {
+    const current = path.join(directory, filename(id));
+    try {
+      await fs.lstat(current);
+      return current;
+    } catch (error) {
+      if (!missing(error)) throw error;
+    }
+    return path.join(directory, filename(id, legacyExtension));
+  }
 
   run(action) {
     const result = this.tail.then(action);
@@ -77,7 +91,7 @@ class Notes {
         }
         if (trialEntries) {
           for (const entry of trialEntries) {
-            if (entry.isFile() && entry.name.endsWith(".narrative")) {
+            if (entry.isFile() && isNoteFile(entry.name)) {
               await fs.copyFile(path.join(this.trialLibrary, entry.name), path.join(staging, entry.name));
             }
           }
@@ -103,12 +117,15 @@ class Notes {
     }
 
     const notes = [];
+    const filenames = new Set(entries.map(entry => entry.name));
     let skipped = 0;
     for (const entry of entries) {
-      if (!entry.name.endsWith(".narrative")) continue;
+      if (!isNoteFile(entry.name)) continue;
       try {
         const item = await read(path.join(this.library, entry.name));
-        if (filename(item.id) !== entry.name) throw new Error("Note filename and ID differ");
+        const extension = path.extname(entry.name);
+        if (filename(item.id, extension) !== entry.name) throw new Error("Note filename and ID differ");
+        if (extension === legacyExtension && filenames.has(filename(item.id))) continue;
         notes.push(summary(item));
       } catch {
         skipped++;
@@ -119,7 +136,8 @@ class Notes {
   }
 
   async open(id) {
-    const item = await read(this.path(id));
+    const file = await this.existingPath(id);
+    const item = await read(file);
     if (filename(item.id) !== filename(id)) throw new Error("Note filename and ID differ");
     return item;
   }
@@ -135,26 +153,34 @@ class Notes {
 
   async save(file) {
     const item = validate(file);
-    const target = this.path(item.id);
+    const target = await this.existingPath(item.id);
     if (!(await fs.lstat(target)).isFile()) throw new Error("Expected a regular note file");
     await write(target, item);
     return summary(item);
   }
 
   async trash(id) {
-    const source = this.path(id);
+    const source = await this.existingPath(id);
     if (!(await fs.lstat(source)).isFile()) throw new Error("Expected a regular note file");
     const token = randomUUID();
     await fs.mkdir(this.trashFolder, { recursive: true });
-    await fs.rename(source, path.join(this.trashFolder, filename(token)));
+    await fs.rename(source, path.join(this.trashFolder, filename(token, path.extname(source))));
     return token;
   }
 
   async restore(id, token) {
-    const source = path.join(this.trashFolder, filename(token));
+    const source = await this.existingPath(token, this.trashFolder);
     const item = await read(source);
     if (filename(item.id) !== filename(id)) throw new Error("Trash entry does not match note");
-    const target = this.path(id);
+    const target = path.join(this.library, filename(id, path.extname(source)));
+    // 同じ ID のメモが別の拡張子で存在する場合も上書きしない。
+    const existing = await this.existingPath(id);
+    if (existing !== target) {
+      const present = await fs.lstat(existing).catch(error => {
+        if (!missing(error)) throw error;
+      });
+      if (present) throw Object.assign(new Error("Note already exists"), { code: "EEXIST" });
+    }
     await fs.link(source, target);
     try {
       await fs.unlink(source);

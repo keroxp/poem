@@ -7,8 +7,9 @@ const { Notes } = require("./notes.cjs");
 
 // 開発時は dev.mjs が Vite の開発サーバーとビルド情報を環境変数で渡す。
 const devServer = process.env.VITE_DEV_SERVER_URL && new URL(process.env.VITE_DEV_SERVER_URL);
-const build = devServer ? JSON.parse(process.env.NARRATIVE_DEV_BUILD) : require("./build-info.json");
+const build = devServer ? JSON.parse(process.env.POEM_DEV_BUILD) : require("./build-info.json");
 const rendererPath = path.join(__dirname, "renderer");
+// 既存のエディタ設定が保存されているオリジンを引き継ぐ。
 const scheme = "narrative-app";
 const origin = `${scheme}://editor`;
 const mac = process.platform === "darwin";
@@ -85,8 +86,9 @@ function registerNotes() {
     restore: (id, token) => notes.restore(id, token),
     reveal: async id => {
       if (id) {
+        const file = await notes.existingPath(id);
         await notes.open(id);
-        shell.showItemInFolder(notes.path(id));
+        shell.showItemInFolder(file);
       } else {
         const error = await shell.openPath(notes.library);
         if (error) throw new Error(error);

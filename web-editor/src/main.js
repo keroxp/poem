@@ -20,7 +20,7 @@ import { wordMouseSelection } from "./words.js";
 
 if (import.meta.env.DEV) (await import("./dev-desktop.js")).installDevDesktop();
 
-const desktop = window.narrativeDesktop;
+const desktop = window.poemDesktop;
 const sidebar = document.querySelector(".desktop-sidebar");
 if (desktop) {
   document.documentElement.classList.add("desktop");

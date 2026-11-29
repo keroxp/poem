@@ -9,7 +9,7 @@ import {
 
 const json = path => readFileSync(new URL(path, import.meta.url), "utf8");
 const builtins = Object.fromEntries(builtinThemeIds.map(id => [id, JSON.parse(json(`../src/themes/${id}.json`))]));
-const theme = extra => JSON.stringify({ format: "narrative-theme", version: 1, type: "light", ...extra });
+const theme = extra => JSON.stringify({ format: "poem-theme", version: 1, type: "light", ...extra });
 const problems = source => {
   try { parseTheme(source); } catch (error) { assert.ok(error instanceof ThemeError); return error.problems; }
   assert.fail("エラーになるはずです");
@@ -84,10 +84,12 @@ test("装飾を CSS に変換し、CSS の記述は埋め込めない", () => {
 });
 
 test("同梱のサンプルを読み込める", () => {
-  const sample = parseTheme(json("../examples/theme.json"));
+  const source = json("../examples/theme.json");
+  const sample = parseTheme(source);
   assert.equal(sample.name, "夜の読書");
   assert.equal(sample.type, "dark");
   assert.equal(Object.keys(sample.decorations).length, 8);
+  assert.deepEqual(parseTheme(source.replace('"poem-theme"', '"narrative-theme"')), sample);
 });
 
 test("読み込んだテーマは組み込みテーマと同じ一覧に追加する", () => {

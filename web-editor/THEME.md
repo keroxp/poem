@@ -7,7 +7,7 @@ VS Code の配色テーマと同じ考え方で、見た目を**テーマ**と**
 
 テーマは CSS 変数のスタイルシートに変換して適用します。実装は `src/theme.js`（形式・検証・CSS 変換・一覧と設定の操作）、`src/builtin-themes.js`（組み込みテーマの読み込み）、`src/settings.js`（設定ダイアログ・保存・適用）です。
 
-| VS Code | Narrative |
+| VS Code | Poem |
 | --- | --- |
 | 配色テーマの拡張機能（`*-color-theme.json`） | テーマの JSON（`src/themes/*.json`、読み込んだ JSON） |
 | `workbench.colorTheme` | `colorTheme` |
@@ -25,7 +25,7 @@ VS Code の配色テーマと同じ考え方で、見た目を**テーマ**と**
 
 ```json
 {
-  "format": "narrative-theme",
+  "format": "poem-theme",
   "version": 1,
   "name": "夜の読書",
   "type": "dark",
@@ -45,7 +45,7 @@ VS Code の配色テーマと同じ考え方で、見た目を**テーマ**と**
 
 | キー | 必須 | 内容 |
 | --- | --- | --- |
-| `format` | はい | `"narrative-theme"` |
+| `format` | はい | `"poem-theme"` |
 | `version` | はい | `1` |
 | `type` | はい | `"light"` または `"dark"`。書かれていない色の既定値と、ウィンドウの外観を決める |
 | `name` | いいえ | テーマ名（80文字以内）。省略するとファイル名 |
@@ -139,13 +139,13 @@ VS Code の配色テーマと同じ考え方で、見た目を**テーマ**と**
 
 - 読み込むと一覧の末尾に追加し、そのテーマを使う設定にします。OS の外観に合わせている場合は、テーマの `type` に応じてライト側かダーク側に設定します。既存のテーマと設定はほかに変わりません。
 - 名前が既存のテーマと重なる場合は「名前 (2)」のように番号を付けます。読み込めるのは50件までです。
-- 読み込んだテーマは、読み込んだ JSON の原文のまま localStorage の `narrative-editor-themes-v2` に `[{ "id", "name", "source" }]` の形で保存します。起動時に検証し直し、壊れたものは捨てます。
+- 読み込んだテーマは、読み込んだ JSON の原文のまま localStorage の `poem-editor-themes-v2` に `[{ "id", "name", "source" }]` の形で保存します。起動時に検証し直し、壊れたものは捨てます。
 - 「読み込んだテーマ」の一覧で削除できます。そのテーマを使っていた設定は、同じ `type` の組み込みテーマ（ライトはペーパー、ダークはミッドナイト）に戻ります。そのテーマの配色カスタマイズも消えます。
 - 削除直後に表示される「元に戻す」で、一覧の同じ位置、使っていた設定、配色カスタマイズを復元します。ほかの操作をするか、ダイアログを閉じると使えなくなります。
 
 ## 設定
 
-localStorage の `narrative-editor-settings-v3` に保存します。
+localStorage の `poem-editor-settings-v3` に保存します。
 
 | キー | 既定値 | 内容 |
 | --- | --- | --- |
@@ -174,7 +174,7 @@ localStorage の `narrative-editor-settings-v3` に保存します。
 
 ### 旧設定からの移行
 
-`narrative-editor-settings-v3` がなければ、旧形式の `narrative-editor-settings-v2`（なければ v1）から移行します。旧設定は消さないので、旧版のアプリでもそのまま使えます。
+旧版の `narrative-editor-settings-v3` と `narrative-editor-themes-v2` から設定とテーマを引き継ぎます。`format` が `"narrative-theme"` のテーマも読み込めます。v3 の設定がなければ、旧形式の `narrative-editor-settings-v2`（なければ v1）から次のように引き継ぎます。
 
 - 配色プリセット「システム」は、OS の外観に合わせる設定（ライト: ペーパー、ダーク: ミッドナイト）にします。
 - 「ペーパー」「セピア」「ミッドナイト」は、OS の外観に合わせず、同じ組み込みテーマを使う設定にします。
@@ -183,7 +183,7 @@ localStorage の `narrative-editor-settings-v3` に保存します。
 
 ## 内部表現（CSS）
 
-- 使っているテーマを、配色カスタマイズと既定値と合わせて、1枚のスタイルシート `<style id="narrative-theme">` に変換します。`:root:root` に `color-scheme` とすべての色の CSS 変数を書き、`style.css` の既定値より優先させます。
+- 使っているテーマを、配色カスタマイズと既定値と合わせて、1枚のスタイルシート `<style id="poem-theme">` に変換します。`:root:root` に `color-scheme` とすべての色の CSS 変数を書き、`style.css` の既定値より優先させます。
 - 文字装飾は、許可したプロパティだけを検証してから CSS にします。JSON の値がそのまま CSS に入ることはありません。フォント名は `JSON.stringify` で引用符に包みます。エディタ本体と設定ダイアログの表示例の両方に適用します。
 - 文字組みの設定は `<html>` の `style` に CSS 変数（`--editor-font-size` など）として設定します。
 - ウィンドウの外観は、OS の外観に合わせる場合は `system`、それ以外はテーマの `type` として `desktop.setAppearance` に渡します。

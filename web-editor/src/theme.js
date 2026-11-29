@@ -173,7 +173,9 @@ export function validateDecorations(input, problems = [], path = "decorations.")
 export function validateTheme(data) {
   if (!isObject(data)) throw new ThemeError(["最上位はオブジェクトにしてください"]);
   const problems = [];
-  if (data.format !== "narrative-theme") problems.push('format: "narrative-theme" を指定してください');
+  if (!["poem-theme", "narrative-theme"].includes(data.format)) {
+    problems.push('format: "poem-theme" を指定してください');
+  }
   if (data.version !== 1) problems.push("version: 1 を指定してください");
   if (data.name !== undefined && (typeof data.name !== "string" || data.name.trim().length > 80)) {
     problems.push("name: 80文字以内の文字列で指定してください");
