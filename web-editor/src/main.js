@@ -4,6 +4,7 @@ import {
 import { EditorState, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder, scrollPastEnd } from "@codemirror/view";
 import { forgetCopy, pasteRich, rememberCopy } from "./clipboard.js";
+import { searchExtension, searchKeymap } from "./search.js";
 import { handleLinkClick, noteDecorations } from "./decorations.js";
 import { format, linkAddress, linkContext, markActive, rubyContext, saveLink, saveRuby, serializeRange } from "./inline.js";
 import { createNote, note, noteHistory } from "./note.js";
@@ -193,7 +194,8 @@ const extensions = [
   drawSelection(),
   noteHistory,
   history(),
-  Prec.high(keymap.of(shortcuts)),
+  searchExtension,
+  Prec.high(keymap.of([...searchKeymap, ...shortcuts])),
   keymap.of([...defaultKeymap, ...historyKeymap]),
   placeholder("タイトルを入力"),
   noteDecorations,
