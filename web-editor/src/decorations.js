@@ -49,7 +49,12 @@ class BlockCopy extends WidgetType {
       }
       setTimeout(() => { button.textContent = "コピー"; }, 1300);
     });
-    return button;
+    // ボタン自体は行の右端に絶対配置される。CodeMirrorは行頭の位置をウィジェットの
+    // DOMで測るため、行頭に幅ゼロの目印を置き、カーソルが右端に描かれないようにする。
+    const anchor = document.createElement("span");
+    anchor.className = "block-copy-anchor";
+    anchor.append(button);
+    return anchor;
   }
 }
 

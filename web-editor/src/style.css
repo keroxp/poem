@@ -157,6 +157,13 @@ select:focus-visible {
   background: color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
+/* 選択範囲を本文の手前に半透明で重ね、コードブロックやインラインコードの背景に隠れないようにする。 */
+#editor .cm-editor .cm-scroller > .cm-selectionLayer { z-index: 1 !important; pointer-events: none; }
+#editor .cm-editor .cm-scroller > .cm-selectionLayer .cm-selectionBackground,
+#editor .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
 #editor .cm-line { padding-inline: 0; }
 
 #editor .note-title {
@@ -205,22 +212,18 @@ select:focus-visible {
   font-size: 0.875rem;
 }
 
-#editor .note-block-start {
-  border-block-start: 6px solid var(--paper);
-  padding-block-start: 4px;
-}
-
-#editor .note-block-end {
-  border-block-end: 6px solid var(--paper);
-  padding-block-end: 4px;
-}
+/* CodeMirrorは行要素の縦の border・padding・margin を計測できず、選択範囲やカーソルがずれる。
+   ブロックの上下の余白は行の高さを変えず、box-shadow で背景だけを広げて表現する。 */
+#editor .note-code.note-block-start { box-shadow: 0 -4px 0 var(--code); }
+#editor .note-code.note-block-end { box-shadow: 0 4px 0 var(--code); }
+#editor .note-code.note-block-start.note-block-end { box-shadow: 0 -4px 0 var(--code), 0 4px 0 var(--code); }
 
 #editor .note-code.note-block-start { border-start-start-radius: 5px; border-start-end-radius: 5px; }
 #editor .note-code.note-block-end { border-end-start-radius: 5px; border-end-end-radius: 5px; }
 
 .block-copy {
   position: absolute;
-  inset-block-start: 6px;
+  inset-block-start: 1px;
   inset-inline-end: 6px;
   border-color: transparent;
   padding: 0.1rem 0.35rem;
