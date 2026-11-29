@@ -275,9 +275,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 28px;
 }
 
-.desktop-library-header h2 { flex: 1; min-width: 0; margin: 0; white-space: nowrap; }
+/* 各パネルの h2 の下余白に負けないよう、詳細度を上げる。見出しの文字とボタンは同じ高さの中央に置く。 */
+header.desktop-library-header h2 { flex: 1; min-width: 0; margin: 0; white-space: nowrap; }
 /* パネルの見出しの横に出す件数。 */
 .desktop-library-header .panel-count {
   display: inline-flex;
@@ -298,17 +300,6 @@
   vertical-align: 0.08em;
 }
 .desktop-library-header .panel-count:empty { display: none; }
-
-.desktop-library-header [data-new-note] {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 31px;
-  min-height: 31px;
-  padding: 0;
-  font-size: 1.15rem;
-}
-
 
 #rename-note {
   width: min(440px, calc(100vw - 32px));
@@ -360,13 +351,13 @@
   background: var(--paper);
   -webkit-app-region: drag;
 }
-.desktop .desktop-topbar > .sidebar-toggle { align-self: center; flex: none; -webkit-app-region: no-drag; }
+.desktop .desktop-topbar > .sidebar-toggle, .desktop .desktop-topbar > .topbar-button { align-self: center; flex: none; -webkit-app-region: no-drag; }
 /* macOSの信号ボタンは、左のサイドバーを閉じると本文側の最上段に重なる。 */
 .desktop[data-platform="darwin"][data-sidebar-open="false"] .desktop-topbar { padding-inline-start: 84px; }
 .desktop-topbar > .sidebar-toggle[data-side="right"] { margin-inline-start: auto; }
-.sidebar-toggle:hover { background: var(--surface); color: var(--text); }
+.sidebar-toggle:hover, .topbar-button:hover { background: var(--surface); color: var(--text); }
 
-.sidebar-toggle {
+.sidebar-toggle, .topbar-button {
   display: none;
   place-items: center;
   width: 30px;
@@ -378,11 +369,12 @@
   color: var(--muted);
   cursor: pointer;
 }
-.desktop .sidebar-toggle { display: grid; }
+.desktop .sidebar-toggle, .desktop .topbar-button { display: grid; }
 .sidebar-toggle[aria-pressed="true"] { color: var(--selected-text); }
 
+/* タブは必要な幅だけ取り、新規メモのボタンを最後のタブのすぐ横に置く。 */
 .desktop-tabs {
-  flex: 1;
+  flex: 0 1 auto;
   display: flex;
   min-width: 0;
   margin-inline: 6px;
@@ -394,7 +386,9 @@
   -webkit-app-region: no-drag;
   display: flex;
   align-items: center;
-  flex: 0 1 180px;
+  /* 幅そのものを指定する(領域が中身の幅で決まるので、flex-basis だけでは効かない)。足りないときは縮む。 */
+  flex: 0 1 auto;
+  width: 240px;
   min-width: 96px;
   height: 100%;
   border-inline-end: var(--theme-border-width, 1px) solid var(--border);
@@ -421,21 +415,20 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 20px;
-  height: 20px;
-  margin-inline-end: 6px;
+  width: 26px;
+  height: 26px;
+  margin-inline-end: 4px;
   padding: 0;
-  border: 0;
-  border-radius: 4px;
+  border: var(--theme-border-width, 1px) solid transparent;
+  border-radius: var(--theme-control-radius, 6px);
   background: transparent;
-  color: inherit;
-  font-size: 0.9rem;
-  line-height: 1;
+  color: var(--muted);
   opacity: 0;
   cursor: pointer;
 }
+.desktop-tab-close svg { transform: rotate(45deg); }
 .desktop-tab:hover .desktop-tab-close, .desktop-tab[aria-selected="true"] .desktop-tab-close, .desktop-tab-close:focus-visible { opacity: 1; }
-.desktop-tab-close:hover { background: var(--surface); }
+.desktop-tab-close:hover { border-color: var(--border); background: var(--surface); color: var(--text); }
 
 /* 右サイドバーのアウトライン。 */
 .desktop-right-sidebar { display: flex; flex-direction: column; }
@@ -466,7 +459,6 @@
 }
 .outline-list button:hover { background: var(--surface); }
 .outline-list button[aria-current] { background: var(--selected); color: var(--selected-text); }
-.outline-empty { margin: 0; padding-inline: 9px; color: var(--muted); font-size: 0.8125rem; }
 
 /* 下部パネルの校正結果一覧。 */
 .notation-panel { display: flex; flex-direction: column; min-height: 0; flex: 1; }
@@ -517,13 +509,14 @@
   height: 26px;
   min-height: 0;
   padding: 0;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: var(--theme-control-radius, 6px);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
 }
-.desktop-tool .tool-move:hover, .desktop-tool .tool-move[aria-expanded="true"] { background: var(--surface); color: var(--text); }
+/* ホバー時の枠線は、ツールバーのボタンと同じ色にする。 */
+.desktop-tool .tool-move:hover, .desktop-tool .tool-move[aria-expanded="true"] { border-color: var(--border); background: var(--surface); color: var(--text); }
 .desktop-right-sidebar > .desktop-tool { flex: 1 1 0; min-height: 0; }
 .desktop-right-sidebar > .desktop-tool + .desktop-tool { margin-block-start: var(--ex-gap); }
 .desktop-tool:not([data-panel="left"]) { margin-block-start: 0; }
@@ -577,13 +570,13 @@
   height: 26px;
   min-height: 0;
   padding: 0;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: var(--theme-control-radius, 6px);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
 }
-.desktop-tool .tool-collapse:hover { background: var(--surface); color: var(--text); }
+.desktop-tool .tool-collapse:hover { border-color: var(--border); background: var(--surface); color: var(--text); }
 .desktop-tool.shared .tool-collapse svg { transition: transform 0.12s; }
 .desktop-tool.collapsed .tool-collapse svg { transform: rotate(-90deg); }
 .desktop-tool.collapsed { flex: 0 0 auto !important; }
@@ -626,3 +619,9 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* 文字装飾バーを隠す(表示メニュー)。バーの段は高さ0になる。 */
+.desktop[data-format-open="false"] .toolbar { display: none; }
+
+/* 文書を開いていないときは、文字装飾バーも隠す。 */
+.desktop[data-no-document="true"] .toolbar { display: none; }

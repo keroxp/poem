@@ -12,7 +12,6 @@ export const commands = [
   { id: "duplicate", group: "ブロック", label: "ブロックを下に複製", keys: ["Alt-Shift-ArrowDown"] },
   { id: "kind", group: "ブロック", label: "種類を切り替える", keys: ["Alt-Tab"] },
   { id: "kind-back", group: "ブロック", label: "種類を逆順に切り替える", keys: ["Alt-Shift-Tab"] },
-  { id: "command-enter", group: "ブロック", label: "現在の行の下に新しい行を挿入", keys: ["Mod-Enter"] },
   { id: "insert-code", group: "ブロック", label: "コードブロックを挿入", keys: ["Ctrl-Meta-c", "Ctrl-Alt-c"] },
   { id: "italic", group: "文字装飾", label: "斜体", keys: ["Mod-i"] },
   { id: "underline", group: "文字装飾", label: "下線", keys: ["Mod-u"] },
@@ -26,6 +25,7 @@ export const commands = [
   { id: "sidebar-left", group: "表示", label: "左サイドバーを開閉", keys: ["Mod-b"] },
   { id: "sidebar-right", group: "表示", label: "右サイドバーを開閉", keys: ["Mod-Alt-b"] },
   { id: "bottom-panel", group: "表示", label: "下パネルを開閉", keys: ["Mod-j"] },
+  { id: "zen", group: "表示", label: "ZEN（バーとパネルをすべて隠す・戻す）", keys: ["Mod-Enter"] },
 ];
 
 export const groupNames = [...new Set(commands.map(command => command.group))];

@@ -9,7 +9,7 @@ import { handleLinkClick, noteDecorations } from "./decorations.js";
 import { format, linkAddress, linkContext, markActive, rubyContext, saveLink, saveRuby, serializeRange } from "./inline.js";
 import { createNote, note, noteHistory } from "./note.js";
 import {
-  arrange, backspace, commandEnter, cycleKind, enter, indent, insertCode,
+  arrange, backspace, cycleKind, enter, indent, insertCode,
   activeBlock, selectAllMatches, stepLine, stepWord, toggleBlock,
 } from "./outline.js";
 import { notationCheck } from "./notation.js";
@@ -42,11 +42,13 @@ if (desktop) {
   bindings.subscribe(sendOutlineShortcuts);
 }
 const sidebar = document.querySelector(".desktop-sidebar");
+let layoutApi;
 if (desktop) {
   document.documentElement.classList.add("desktop");
   document.documentElement.dataset.platform = desktop.platform;
   sidebar.hidden = false;
-  installTools(installSidebarLayout());
+  layoutApi = installSidebarLayout();
+  installTools(layoutApi);
   document.querySelector(".desktop-format").hidden = false;
 }
 
@@ -71,8 +73,35 @@ function installSidebarLayout() {
       else root.style.removeProperty(side.variable);
       document.querySelector(side.toggle).setAttribute("aria-pressed", String(open));
     }
-    if (persist) localStorage.setItem(key, JSON.stringify(layout));
+    root.dataset.formatOpen = String(layout.formatOpen ?? true);
+    if (persist) {
+      localStorage.setItem(key, JSON.stringify(layout));
+      sendViewMenu();
+    }
   };
+  // OSの表示メニューに、開閉の状態と現在のショートカットを伝える。変わったときだけ送る。
+  const viewIds = ["sidebar-left", "sidebar-right", "bottom-panel", "zen"];
+  let sentMenu = "";
+  function sendViewMenu() {
+    if (!desktop?.setViewMenu) return;
+    const checked = {
+      "sidebar-left": layout[sides.left.open] ?? sides.left.openDefault,
+      "sidebar-right": layout[sides.right.open] ?? sides.right.openDefault,
+      "bottom-panel": layout[sides.bottom.open] ?? sides.bottom.openDefault,
+      "format-bar": layout.formatOpen ?? true,
+      zen: !anyOpen(),
+    };
+    const shortcuts = {};
+    for (const id of viewIds) {
+      const shortcut = bindings.keys(id)[0];
+      if (shortcut) shortcuts[id] = acceleratorFor(shortcut);
+    }
+    const message = JSON.stringify({ checked, shortcuts });
+    if (message === sentMenu) return;
+    sentMenu = message;
+    desktop.setViewMenu({ checked, shortcuts });
+  }
+  bindings.subscribe(sendViewMenu);
   // ドラッグ中は描画フレームごとに1回だけ反映し、保存は離したときにまとめて行う。
   let dragFrame = 0;
   const applyDrag = () => {
@@ -84,15 +113,35 @@ function installSidebarLayout() {
     apply();
   };
   const toggle = side => { layout[side.open] = !(layout[side.open] ?? side.openDefault); apply(); };
+  // ZEN: バーとパネルをすべて隠し、もう一度で元の開閉に戻す。すべて閉じているときは、直前の状態か、既定(左サイドバーと文字装飾バー)に戻す。
+  const anyOpen = () => Object.values(sides).some(side => layout[side.open] ?? side.openDefault) || (layout.formatOpen ?? true);
+  function zen() {
+    if (anyOpen()) {
+      layout.zenRestore = Object.fromEntries([
+        ...Object.values(sides).map(side => [side.open, layout[side.open] ?? side.openDefault]),
+        ["formatOpen", layout.formatOpen ?? true],
+      ]);
+      for (const side of Object.values(sides)) layout[side.open] = false;
+      layout.formatOpen = false;
+    } else {
+      const back = layout.zenRestore ?? { [sides.left.open]: true, formatOpen: true };
+      for (const side of Object.values(sides)) layout[side.open] = back[side.open] === true;
+      layout.formatOpen = back.formatOpen === true;
+      delete layout.zenRestore;
+    }
+    apply();
+  }
   for (const side of Object.values(sides)) document.querySelector(side.toggle).addEventListener("click", () => toggle(side));
   const toggles = { "sidebar-left": sides.left, "sidebar-right": sides.right, "bottom-panel": sides.bottom };
   window.addEventListener("keydown", event => {
     if (event.isComposing || document.querySelector("dialog[open]")) return;
-    const side = toggles[bindings.match(event)];
-    if (!side) return;
+    const id = bindings.match(event);
+    const side = toggles[id];
+    if (!side && id !== "zen") return;
     event.preventDefault();
     event.stopPropagation();
-    toggle(side);
+    if (side) toggle(side);
+    else zen();
   }, true);
   for (const side of Object.values(sides)) {
     const resizer = side.aside.querySelector(".desktop-sidebar-resizer");
@@ -124,6 +173,13 @@ function installSidebarLayout() {
   }
   apply();
   return {
+    toggleView(id) {
+      if (id === "format-bar") {
+        layout.formatOpen = !(layout.formatOpen ?? true);
+        apply();
+      } else if (id === "zen") zen();
+      else if (toggles[id]) toggle(toggles[id]);
+    },
     isOpen: name => layout[sides[name].open] ?? sides[name].openDefault,
     setOpen(name, open) {
       layout[sides[name].open] = open;
@@ -266,6 +322,8 @@ const actions = {
 // 固定のキー。設定画面では変更できない。
 const fixedKeys = [
   { key: "Enter", run: enter },
+  // 標準の「下に空行を挿入」は、行の階層や装飾を置き去りにするので使わない。
+  { key: "Mod-Enter", run: () => true },
   { key: "Backspace", run: backspace },
   { key: "Tab", run: view => indent(view, 1, true), shift: view => indent(view, -1, true) },
   { key: "Escape", run: view => simplifySelection(view) || temporarilySetTabFocusMode(view) },
@@ -281,7 +339,6 @@ const commandRuns = {
   duplicate: actions.duplicate,
   kind: cycleKind,
   "kind-back": view => cycleKind(view, true),
-  "command-enter": commandEnter,
   "insert-code": insertCode,
   italic: actions.italic,
   underline: actions.underline,
@@ -416,6 +473,10 @@ if (desktop?.notes) {
 }
 
 desktop?.onEditCommand((command, id) => {
+  if (command.startsWith("view:")) {
+    layoutApi?.toggleView(command.slice("view:".length));
+    return;
+  }
   if (library?.command(command, id)) return;
   if (command === "settings") {
     if (!dialog.open) settings.open();
@@ -448,6 +509,8 @@ function selectSample(sample, rows) {
   const saved = documents.get(sample);
   view.setState(saved?.state ?? createDocument(sample, rows));
   view.contentDOM.inert = sample === "empty";
+  // 文書を開いていないとき(空の状態)は、文字装飾バーを出さない。
+  document.documentElement.dataset.noDocument = String(sample === "empty");
   view.scrollDOM.scrollTop = 0;
   if (saved) view.dispatch({ effects: saved.scroll });
   updateStatus(view);

@@ -8,6 +8,9 @@ contextBridge.exposeInMainWorld("poemDesktop", {
   setOutlineShortcuts(shortcuts) {
     ipcRenderer.send("set-outline-shortcuts", shortcuts);
   },
+  setViewMenu(state) {
+    ipcRenderer.send("set-view-menu", state);
+  },
   notes(command, ...args) {
     return ipcRenderer.invoke("notes", command, ...args);
   },

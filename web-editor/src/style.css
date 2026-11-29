@@ -225,14 +225,20 @@ select:focus-visible {
 #editor .note-code.note-block-end::before { border-end-start-radius: var(--theme-code-block-radius, 5px); border-end-end-radius: var(--theme-code-block-radius, 5px); }
 #editor .note-quote::before { inset-inline-end: auto; width: 3px; background: var(--markup); }
 
+/* コピーのボタンは、ブロックの一行目の高さの中央に置く。 */
+#editor .note-quote { --block-line: var(--editor-quote-height, 24px); }
+#editor .note-code { --block-line: var(--editor-code-height, 22px); }
 .block-copy {
   position: absolute;
-  inset-block-start: calc(var(--block-padding) + 3px);
+  inset-block-start: calc(var(--block-padding) + var(--block-leading) + (var(--block-line) - 1.5rem) / 2);
   inset-inline-end: 6px;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
   border-color: transparent;
-  padding: 0.1rem 0.35rem;
   color: var(--muted);
-  font-size: 0.75rem;
 }
 
 .note-strong { font-weight: 700; }
