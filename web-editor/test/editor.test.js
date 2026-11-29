@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { history, redo, undo } from "@codemirror/commands";
 import { EditorSelection, EditorState } from "@codemirror/state";
+import { insertRows, parseNotation, pasteRich } from "../src/clipboard.js";
 import { automaticLinks, format, markActive, rubyContext, saveRuby, serializeRange, linkAddress, linkContext, saveLink } from "../src/inline.js";
 import { createNote, inlineAt, note, noteHistory, plain, readRow, styleAt } from "../src/note.js";
 import { wordAt } from "../src/words.js";
@@ -340,6 +341,39 @@ test("re-applying right after a caret-only removal restores the removed range un
   view.at(2, 6);
   format(view, "bold");
   assert.deepEqual(view.row(2).spans, [{ mark: "bold", from: 4, to: 8, value: true }]);
+});
+
+test("rich paste keeps formatting, kinds and relative depth", () => {
+  const view = editor([text("Title"), text("plain", 0, [{ mark: "bold", from: 0, to: 5, value: true }]),
+    text("child", 1), text("quote", 0), text("target")]);
+  const rows = [
+    { text: "ain", style: { kind: "text", depth: 0 }, spans: [{ mark: "bold", from: 0, to: 3, value: true }] },
+    { text: "chil", style: { kind: "text", depth: 1 }, spans: [] },
+    { text: "q", style: { kind: "quote", depth: 1 }, spans: [{ mark: "ruby", from: 0, to: 1, value: "き" }] },
+  ];
+  view.at(5, 3);
+  insertRows(view, rows);
+  assert.equal(view.state.sliceDoc(view.state.doc.line(5).from), "tarain\nchil\nqget");
+  assert.deepEqual(view.row(5).spans, [{ mark: "bold", from: 3, to: 6, value: true }]);
+  assert.deepEqual([6, 7].map(n => view.row(n).style), [{ kind: "text", depth: 1 }, { kind: "quote", depth: 1 }]);
+  assert.deepEqual(view.row(7).spans, [{ mark: "ruby", from: 0, to: 1, value: "き" }]);
+  assert.equal(view.state.selection.main.head, view.state.doc.line(7).from + 1);
+});
+
+test("pasting 《》 notation restores ruby and emphasis dots", () => {
+  assert.deepEqual(parseNotation("漢字《かんじ》と｜ひらがな《ほんぶん》と《《強調》》").map(row => [row.text, row.spans]), [[
+    "漢字とひらがなと強調", [
+      { mark: "ruby", from: 0, to: 2, value: "かんじ" },
+      { mark: "ruby", from: 3, to: 7, value: "ほんぶん" },
+      { mark: "emphasis", from: 8, to: 10, value: true },
+    ]]]);
+  const view = editor([text("Title"), text("ab")]);
+  view.at(2, 1);
+  const event = { clipboardData: { getData: () => "漢字《かんじ》\n次《つぎ》" }, preventDefault() {} };
+  assert.equal(pasteRich(event, view), true);
+  assert.equal(view.state.doc.toString(), "Title\na漢字\n次b");
+  assert.deepEqual(view.row(2).spans, [{ mark: "ruby", from: 1, to: 3, value: "かんじ" }]);
+  assert.deepEqual(view.row(3).spans, [{ mark: "ruby", from: 0, to: 1, value: "つぎ" }]);
 });
 
 test("undo and redo restore the formatting of an entire typing group", () => {

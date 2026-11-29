@@ -3,6 +3,7 @@ import {
 } from "@codemirror/commands";
 import { EditorState, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder, scrollPastEnd } from "@codemirror/view";
+import { forgetCopy, pasteRich, rememberCopy } from "./clipboard.js";
 import { handleLinkClick, noteDecorations } from "./decorations.js";
 import { format, linkAddress, linkContext, markActive, rubyContext, saveLink, saveRuby, serializeRange } from "./inline.js";
 import { createNote, note, noteHistory } from "./note.js";
@@ -106,6 +107,9 @@ function copySelection(event, view, cut) {
   const text = state.selection.ranges.filter(range => !range.empty)
     .map(range => serializeRange(state, range.from, range.to)).join("\n");
   event.clipboardData.setData("text/plain", text);
+  const { main } = state.selection;
+  if (state.selection.ranges.length === 1) rememberCopy(state, main.from, main.to, text);
+  else forgetCopy();
   event.preventDefault();
   if (cut) view.dispatch({ ...state.replaceSelection(""), userEvent: "delete.cut", scrollIntoView: true });
   return true;
@@ -199,6 +203,11 @@ const extensions = [
     // 選択範囲のコピーとカットには、ルビと傍点を 《》 の記法で含める。
     copy(event, view) {
       return copySelection(event, view, false);
+    },
+    // アプリ内でコピーした断片は、スタイル(階層・引用・コード・装飾・ルビ)ごと貼り付ける。
+    // 《》 記法の文字列は、ルビと傍点に戻す。
+    paste(event, view) {
+      return pasteRich(event, view);
     },
     cut(event, view) {
       return copySelection(event, view, true);
