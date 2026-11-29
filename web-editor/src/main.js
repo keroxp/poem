@@ -12,6 +12,7 @@ import {
   arrange, backspace, commandEnter, cycleKind, enter, indent, insertCode,
   activeBlock, selectAllMatches, stepLine, stepWord, toggleBlock,
 } from "./outline.js";
+import { notationCheck } from "./notation.js";
 import { makeLongSample, shortSample } from "./sample.js";
 import "./style.css";
 import "./desktop.css";
@@ -287,6 +288,7 @@ const extensions = [
   keymap.of([...defaultKeymap, ...historyKeymap]),
   placeholder("タイトルを入力"),
   noteDecorations,
+  notationCheck,
   scrollPastEnd(),
   wordMouseSelection,
   EditorView.domEventHandlers({

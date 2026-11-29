@@ -5,6 +5,7 @@ const sideLabels = { left: "左サイドバー", right: "右サイドバー", bo
 const tools = {
   library: { selector: ".desktop-notes", label: "文書", home: "left" },
   outline: { selector: ".outline-panel", label: "アウトライン", home: "right" },
+  notation: { selector: ".notation-panel", label: "校正", home: "bottom" },
 };
 const [minRatio, maxRatio] = [0.15, 0.85];
 const clampRatio = ratio => Math.min(maxRatio, Math.max(minRatio, ratio));

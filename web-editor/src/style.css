@@ -433,3 +433,36 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px 
 #editor .cm-editor .cm-searchMatch-selected {
   background: color-mix(in srgb, var(--accent) 45%, transparent);
 }
+
+.notation-warning {
+  text-decoration: underline wavy light-dark(#a25913, #e5aa65);
+  text-underline-offset: 0.19em;
+}
+
+#editor .cm-tooltip:has(.notation-tooltip) {
+  border: var(--theme-border-width, 1px) solid var(--border);
+  border-radius: var(--theme-control-radius, 6px);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.notation-tooltip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 7px;
+  font-size: 0.8125rem;
+}
+
+.notation-tooltip .notation-fix {
+  border: 0;
+  border-radius: var(--theme-control-radius, 6px);
+  padding: 4px 6px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.notation-tooltip .notation-fix:hover { background: var(--paper); }
