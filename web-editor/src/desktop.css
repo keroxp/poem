@@ -16,7 +16,7 @@
 .desktop body {
   --left-size: var(--sidebar-width);
   --right-size: 0px;
-  grid-template: 61px minmax(0, 1fr) 32px / var(--left-size) minmax(0, 1fr) var(--right-size);
+  grid-template: 61px auto minmax(0, 1fr) 32px / var(--left-size) minmax(0, 1fr) var(--right-size);
 }
 .desktop[data-sidebar-open="false"] body { --left-size: 0px; }
 .desktop[data-right-open="true"] body { --right-size: var(--right-sidebar-width, var(--sidebar-width)); }
@@ -205,8 +205,8 @@
 .desktop-link-icon::before { left: 0; }
 .desktop-link-icon::after { right: 0; }
 
-.desktop #editor { grid-area: 2 / 2; }
-.desktop .status { grid-area: 3 / 2; min-height: 0; padding-inline: 17px; }
+.desktop #editor { grid-area: 3 / 2; }
+.desktop .status { grid-area: 4 / 2; min-height: 0; padding-inline: 17px; }
 .desktop .toolbar, .desktop .status { background: var(--paper); }
 
 .desktop #editor .cm-scroller {
@@ -347,3 +347,61 @@
 }
 .desktop .sidebar-toggle { display: grid; }
 .sidebar-toggle[aria-pressed="true"] { color: var(--selected-text); }
+
+/* 文書のタブ。一覧のシングルクリックは斜体の仮タブ、ダブルクリックか編集で固定する。 */
+.desktop-tabs {
+  grid-area: 2 / 2;
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: var(--theme-border-width, 1px) solid var(--border);
+  background: var(--paper);
+}
+.desktop-tabs[hidden] { display: none; }
+.desktop-tab {
+  display: flex;
+  align-items: center;
+  flex: 0 1 180px;
+  min-width: 96px;
+  height: 34px;
+  border-inline-end: var(--theme-border-width, 1px) solid var(--border);
+  color: var(--muted);
+  cursor: default;
+}
+.desktop-tab[aria-selected="true"] { background: var(--sidebar); color: var(--text); }
+.desktop-tab.preview .desktop-tab-title { font-style: italic; }
+.desktop-tab-title {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 12px 4px;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.8125rem;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.desktop-tab-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-inline-end: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.9rem;
+  line-height: 1;
+  opacity: 0;
+  cursor: pointer;
+}
+.desktop-tab:hover .desktop-tab-close, .desktop-tab[aria-selected="true"] .desktop-tab-close, .desktop-tab-close:focus-visible { opacity: 1; }
+.desktop-tab-close:hover { background: var(--surface); }

@@ -2,12 +2,14 @@ import { decodeRows, encodeNote } from "./note-file.js";
 
 const seedId = "f3bf0ad0-360e-42a0-818a-1285687fc62e";
 const lastNote = "poem-selected-note";
+const tabsKey = "poem-open-tabs";
 
 export function installLibrary({ desktop, view, selectDocument, hasDocument, currentDocument }) {
   const list = document.querySelector(".desktop-library");
   const status = document.querySelector("#save-status");
   const renameDialog = document.querySelector("#rename-note");
   const renameInput = renameDialog.querySelector("input");
+  const tabBar = document.querySelector(".desktop-tabs");
   const notes = new Map();
   const buttons = new Map();
   const pending = new Map();
@@ -16,6 +18,9 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
   let timer;
   let saving = Promise.resolve(true);
   let skipped = 0;
+  // 開いているタブ。previewId は斜体の仮タブで、別の文書を一覧で選ぶと置き換わる。
+  let tabIds = [];
+  let previewId = null;
 
   const message = text => { if (status.textContent !== text) status.textContent = text; };
   const displayTitle = note => note.title.trim() || "無題のメモ";
@@ -23,6 +28,76 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
   function report(error) {
     console.error(error);
     message("ファイルを操作できませんでした");
+  }
+
+  function saveTabs() {
+    localStorage.setItem(tabsKey, JSON.stringify({ tabs: tabIds, preview: previewId }));
+  }
+
+  function renderTabs() {
+    tabBar.hidden = !tabIds.length;
+    tabBar.replaceChildren(...tabIds.filter(id => notes.has(id)).map(id => {
+      const tab = document.createElement("div");
+      tab.className = "desktop-tab" + (id === previewId ? " preview" : "");
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", String(currentDocument() === id));
+      const title = document.createElement("button");
+      title.type = "button";
+      title.className = "desktop-tab-title";
+      title.textContent = displayTitle(notes.get(id));
+      title.addEventListener("click", () => { open(id).catch(report); });
+      title.addEventListener("dblclick", () => pin(id));
+      const close = document.createElement("button");
+      close.type = "button";
+      close.className = "desktop-tab-close";
+      close.title = "タブを閉じる";
+      close.setAttribute("aria-label", "タブを閉じる");
+      close.textContent = "×";
+      close.addEventListener("click", () => closeTab(id));
+      tab.addEventListener("auxclick", event => { if (event.button === 1) closeTab(id); });
+      tab.append(title, close);
+      return tab;
+    }));
+  }
+
+  // 文書を開いたときにタブへ登録する。固定しない文書は仮タブを置き換える。
+  function track(id, fix = false) {
+    if (!tabIds.includes(id)) {
+      const at = previewId ? tabIds.indexOf(previewId) : -1;
+      if (!fix && at >= 0) tabIds[at] = id;
+      else tabIds.push(id);
+      if (!fix) previewId = id;
+    }
+    if (fix && previewId === id) previewId = null;
+    saveTabs();
+    renderTabs();
+  }
+
+  function pin(id) {
+    open(id, undefined, true).then(opened => { if (opened) track(id, true); }).catch(report);
+  }
+
+  function neighbour(id) {
+    const at = tabIds.indexOf(id);
+    const rest = tabIds.filter(tab => tab !== id && notes.has(tab));
+    return rest[Math.min(Math.max(at, 0), rest.length - 1)];
+  }
+
+  function dropTab(id) {
+    tabIds = tabIds.filter(tab => tab !== id);
+    if (previewId === id) previewId = null;
+    saveTabs();
+  }
+
+  function closeTab(id) {
+    if (!tabIds.includes(id)) return;
+    const next = currentDocument() === id ? neighbour(id) : undefined;
+    dropTab(id);
+    if (currentDocument() === id) {
+      if (next) open(next, undefined, false).catch(report);
+      else blank();
+    }
+    renderTabs();
   }
 
   function render() {
@@ -39,6 +114,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
       title.textContent = displayTitle(record);
       button.append(icon, title);
       button.addEventListener("click", () => { open(record.id).catch(report); });
+      button.addEventListener("dblclick", () => pin(record.id));
       button.addEventListener("contextmenu", event => {
         event.preventDefault();
         button.focus();
@@ -60,6 +136,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
       if (currentDocument() === id) button.setAttribute("aria-current", "page");
       else button.removeAttribute("aria-current");
     }
+    renderTabs();
   }
 
   function blank() {
@@ -74,6 +151,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     const rows = hasDocument(id) ? undefined : decodeRows(file ?? await desktop.notes("open", id));
     if (requested !== ticket || !notes.has(id)) return false;
     selectDocument(id, rows);
+    track(id);
     view.contentDOM.inert = false;
     if (focus) view.focus();
     localStorage.setItem(lastNote, id);
@@ -116,7 +194,9 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     if (item.title !== title) {
       item.title = title;
       buttons.get(id).querySelector(".desktop-note-title").textContent = displayTitle(item);
+      renderTabs();
     }
+    if (previewId === id) track(id, true);
     pending.set(id, state);
     message("保存待ち");
     scheduleSave();
@@ -131,6 +211,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     for (const [key, item] of previous) notes.set(key, item);
     render();
     await open(id, file);
+    track(id, true);
   }
 
   async function rename(id) {
@@ -165,11 +246,13 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     try {
       if (!await flush() || pending.has(id)) return;
       const token = await desktop.notes("trash", id);
+      const near = neighbour(id);
       notes.delete(id);
       pending.delete(id);
+      dropTab(id);
       render();
       if (active && currentDocument() === id) {
-        const next = notes.keys().next().value;
+        const next = near ?? notes.keys().next().value;
         if (next) await open(next, undefined, false);
         else blank();
         (buttons.get(next) ?? document.querySelector("[data-new-note]")).focus();
@@ -240,6 +323,11 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
   desktop.notes("list", encodeNote(view.state, seedId)).then(async result => {
     skipped = result.skipped;
     for (const item of result.notes) notes.set(item.id, item);
+    try {
+      const saved = JSON.parse(localStorage.getItem(tabsKey));
+      tabIds = (saved?.tabs ?? []).filter(id => notes.has(id));
+      previewId = tabIds.includes(saved?.preview) ? saved.preview : null;
+    } catch {}
     render();
     const saved = localStorage.getItem(lastNote) ?? localStorage.getItem("narrative-selected-note");
     const first = notes.has(saved) ? saved : notes.keys().next().value;
