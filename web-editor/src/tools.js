@@ -83,26 +83,45 @@ export function installTools(panels) {
     splitter.setAttribute("aria-label", "表示の境目");
     splitter.tabIndex = 0;
     splitter.title = "ドラッグで比率を変更（ダブルクリックで半分ずつ）";
-    const setRatio = ratio => {
+    const setRatio = (ratio, persist = true) => {
       state.splits[side] = clampRatio(ratio);
       first.style.flexGrow = String(state.splits[side]);
       second.style.flexGrow = String(1 - state.splits[side]);
-      save();
+      if (persist) save();
     };
+    // ドラッグ中は、開始時に測った寸法を使い、描画フレームごとに1回だけ反映する。
+    // 動かしている間は寸法を読み直さず、レイアウトの再計算を強制しない。
+    let geometry = null;
+    let frame = 0;
+    let pending = 0;
     splitter.addEventListener("pointerdown", event => {
       event.preventDefault();
+      const a = first.getBoundingClientRect(), b = second.getBoundingClientRect();
+      const gap = vertical ? splitter.offsetWidth : splitter.offsetHeight;
+      geometry = {
+        start: vertical ? a.left : a.top,
+        total: (vertical ? b.right - a.left : b.bottom - a.top) - gap,
+        gap,
+      };
       splitter.setPointerCapture(event.pointerId);
       splitter.classList.add("dragging");
     });
     splitter.addEventListener("pointermove", event => {
-      if (!splitter.hasPointerCapture(event.pointerId)) return;
-      const a = first.getBoundingClientRect(), b = second.getBoundingClientRect();
-      const start = vertical ? a.left : a.top;
-      const total = vertical ? b.right - a.left : b.bottom - a.top;
-      const gap = vertical ? splitter.offsetWidth : splitter.offsetHeight;
-      setRatio((((vertical ? event.clientX : event.clientY) - start - gap / 2) / (total - gap)));
+      if (!geometry || !splitter.hasPointerCapture(event.pointerId)) return;
+      pending = ((vertical ? event.clientX : event.clientY) - geometry.start - geometry.gap / 2) / geometry.total;
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; setRatio(pending, false); });
     });
-    splitter.addEventListener("pointerup", () => splitter.classList.remove("dragging"));
+    const release = () => {
+      if (!geometry) return;
+      cancelAnimationFrame(frame);
+      if (frame) setRatio(pending, false);
+      frame = 0;
+      geometry = null;
+      splitter.classList.remove("dragging");
+      save();
+    };
+    splitter.addEventListener("pointerup", release);
+    splitter.addEventListener("pointercancel", release);
     splitter.addEventListener("dblclick", () => setRatio(0.5));
     splitter.addEventListener("keydown", event => {
       const step = { [vertical ? "ArrowLeft" : "ArrowUp"]: -0.05, [vertical ? "ArrowRight" : "ArrowDown"]: 0.05 }[event.key];
