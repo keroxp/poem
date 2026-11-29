@@ -92,14 +92,14 @@ test("同梱のサンプルを読み込める", () => {
 
 test("読み込んだテーマは組み込みテーマと同じ一覧に追加する", () => {
   const names = themeList(builtins, []).map(item => item.name);
-  assert.deepEqual(names, ["ペーパー", "セピア", "ミッドナイト"]);
+  assert.deepEqual(names, ["ペーパー", "セピア", "ミッドナイト", "ダーク"]);
   let { userThemes, item } = addUserTheme([], names, theme({ name: "ペーパー" }), "file", "user-a");
   assert.equal(item.name, "ペーパー (2)");
   ({ userThemes } = addUserTheme(userThemes, [...names, item.name], theme({}), "夜", "user-b"));
   const list = themeList(builtins, userThemes);
   assert.deepEqual(list.map(entry => [entry.id, entry.builtin]),
-    [["paper", true], ["sepia", true], ["midnight", true], ["user-a", false], ["user-b", false]]);
-  assert.equal(list[4].name, "夜");
+    [["paper", true], ["sepia", true], ["midnight", true], ["dark", true], ["user-a", false], ["user-b", false]]);
+  assert.equal(list[5].name, "夜");
   assert.throws(() => addUserTheme(userThemes, names, "{", "x", "user-c"), ThemeError);
 });
 

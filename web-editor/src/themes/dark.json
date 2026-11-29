@@ -1,0 +1,35 @@
+{
+  "format": "narrative-theme",
+  "version": 1,
+  "name": "ダーク",
+  "type": "dark",
+  "colors": {
+    "background": "#1e1e1e",
+    "foreground": "#dddddd",
+    "muted": "#9a9a9a",
+    "markup": "#8a8a8a",
+    "accent": "#419cff",
+    "error": "#ff6961",
+    "border": "#343434",
+    "surface": "#292929",
+    "code": "#292929",
+    "mark": "#3a3a3a",
+    "heading.foreground": "foreground",
+    "quote.foreground": "muted",
+    "quote.background": "transparent",
+    "quote.border": "muted",
+    "codeBlock.foreground": "foreground",
+    "codeBlock.background": "surface",
+    "ruby.foreground": "muted"
+  },
+  "decorations": {
+    "bold": { "fontWeight": 700 },
+    "italic": { "fontStyle": "italic" },
+    "underline": { "textDecorationLine": "underline" },
+    "strike": { "textDecorationLine": "line-through" },
+    "inlineCode": { "borderRadius": 4 },
+    "emphasis": { "textEmphasisStyle": "filled sesame" },
+    "ruby": {},
+    "link": { "textDecorationLine": "underline" }
+  }
+}
