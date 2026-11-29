@@ -285,7 +285,7 @@
   justify-content: space-between;
 }
 
-.desktop-library-header h2 { margin: 0; }
+.desktop-library-header h2 { flex: 1; min-width: 0; margin: 0; white-space: nowrap; }
 
 .desktop-library-header [data-new-note] {
   display: grid;
@@ -470,3 +470,54 @@
 .outline-list button:hover { background: var(--surface); }
 .outline-list button[aria-current] { background: var(--selected); color: var(--selected-text); }
 .outline-empty { margin: 0; padding-inline: 9px; color: var(--muted); font-size: 0.8125rem; }
+
+/* 移動できる道具(文書一覧・アウトライン)。置かれた場所ごとに並べ方を変える。 */
+.tool-move {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--theme-control-radius, 6px);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.tool-move:hover, .tool-move[aria-expanded="true"] { background: var(--surface); color: var(--text); }
+.desktop-right-sidebar > .desktop-tool { flex: 1 1 0; min-height: 0; }
+.desktop-right-sidebar > .desktop-tool + .desktop-tool { margin-block-start: 16px; }
+.desktop-tool:not([data-panel="left"]) { margin-block-start: 0; }
+.desktop-bottom-panel { display: flex; gap: 20px; padding: 12px 14px; }
+.desktop-bottom-panel > .desktop-tool { flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; }
+.desktop-sidebar > .outline-panel { flex: 1; margin-block-start: 33px; }
+.desktop-sidebar > .desktop-notes + .outline-panel { margin-block-start: 16px; }
+.desktop-sidebar > .desktop-tool[data-panel="left"] + .desktop-sidebar-actions { margin-block-start: 12px; }
+
+.tool-menu {
+  position: fixed;
+  z-index: 20;
+  display: grid;
+  min-width: 150px;
+  padding: 4px;
+  border: var(--theme-border-width, 1px) solid var(--border);
+  border-radius: var(--theme-control-radius, 8px);
+  background: var(--paper);
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--text) 18%, transparent);
+}
+.tool-menu[hidden] { display: none; }
+.tool-menu button {
+  padding: 7px 10px;
+  border: 0;
+  border-radius: calc(var(--theme-control-radius, 8px) - 2px);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: start;
+  cursor: pointer;
+}
+.tool-menu button:hover, .tool-menu button:focus-visible { background: var(--surface); outline: 0; }
+.tool-menu button[aria-checked="true"]::before { content: "✓ "; }
+.tool-menu button[aria-checked="false"]::before { content: "\00a0\00a0 "; }

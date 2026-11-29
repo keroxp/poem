@@ -19,6 +19,7 @@ import { installEditorSettings } from "./settings.js";
 import { installLibrary } from "./library.js";
 import { wordMouseSelection } from "./words.js";
 import { installOutlineView } from "./outline-view.js";
+import { installTools } from "./tools.js";
 
 if (import.meta.env.DEV) (await import("./dev-desktop.js")).installDevDesktop();
 
@@ -28,7 +29,7 @@ if (desktop) {
   document.documentElement.classList.add("desktop");
   document.documentElement.dataset.platform = desktop.platform;
   sidebar.hidden = false;
-  installSidebarLayout();
+  installTools(installSidebarLayout());
   document.querySelector(".desktop-format").hidden = false;
   const branch = new URLSearchParams(location.search).get("branch");
   if (branch) {
@@ -97,6 +98,13 @@ function installSidebarLayout() {
     });
   }
   apply();
+  return {
+    isOpen: name => layout[sides[name].open] ?? sides[name].openDefault,
+    setOpen(name, open) {
+      layout[sides[name].open] = open;
+      apply();
+    },
+  };
 }
 
 const picker = document.querySelector("#sample");
@@ -319,7 +327,7 @@ const view = new EditorView({
 });
 let currentSample = "short";
 outlineView = desktop ? installOutlineView(view) : null;
-const noteButtons = desktop ? Array.from(sidebar.querySelectorAll("[data-sample]")) : [];
+const noteButtons = desktop ? Array.from(document.querySelectorAll("[data-sample]")) : [];
 updateStatus(view);
 updateSidebar();
 
