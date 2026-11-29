@@ -1,0 +1,218 @@
+// サイドバーの道具(文書一覧・アウトライン)を、左・右・下のどこへでも移せるようにする。
+// 同じパネルに2つ置いたときは、境目をドラッグして比率を変え、それぞれ折りたためる。
+const storageKey = "poem-tool-layout";
+const sideLabels = { left: "左サイドバー", right: "右サイドバー", bottom: "下部パネル" };
+const tools = {
+  library: { selector: ".desktop-notes", label: "文書", home: "left" },
+  outline: { selector: ".outline-panel", label: "アウトライン", home: "right" },
+};
+const [minRatio, maxRatio] = [0.15, 0.85];
+const clampRatio = ratio => Math.min(maxRatio, Math.max(minRatio, ratio));
+
+function readSaved() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(storageKey)) ?? {}; } catch {}
+  const side = name => saved[name] in sideLabels ? saved[name] : tools[name].home;
+  return {
+    ...Object.fromEntries(Object.keys(tools).map(name => [name, side(name)])),
+    splits: Object.fromEntries(Object.keys(sideLabels).map(key => [key, clampRatio(Number(saved.splits?.[key]) || 0.5)])),
+    collapsed: Object.fromEntries(Object.keys(tools).map(name => [name, saved.collapsed?.[name] === true])),
+  };
+}
+
+const chevron = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+const dots = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>';
+
+export function installTools(panels) {
+  const hosts = {
+    left: document.querySelector(".desktop-sidebar"),
+    right: document.querySelector(".desktop-right-sidebar"),
+    bottom: document.querySelector(".desktop-bottom-panel"),
+  };
+  const state = readSaved();
+  const elements = Object.fromEntries(Object.entries(tools).map(([name, tool]) => [name, document.querySelector(tool.selector)]));
+  const menu = document.createElement("div");
+  menu.className = "tool-menu";
+  menu.setAttribute("role", "menu");
+  menu.hidden = true;
+  document.body.append(menu);
+  let menuTool = null;
+  let menuButton = null;
+
+  const save = () => localStorage.setItem(storageKey, JSON.stringify(state));
+  const toolsIn = side => [...hosts[side].children].filter(child => child.classList.contains("desktop-tool"));
+
+  // 各パネルの並びを整える。2つあるときだけ境目と折りたたみボタンを出す。
+  function arrange() {
+    for (const [side, host] of Object.entries(hosts)) {
+      host.querySelector(":scope > .tool-splitter")?.remove();
+      const inside = toolsIn(side);
+      const shared = inside.length === 2;
+      for (const element of inside) {
+        element.classList.toggle("shared", shared);
+        element.classList.toggle("collapsed", shared && state.collapsed[toolName(element)]);
+        element.style.flexGrow = "";
+        element.style.flexBasis = "";
+      }
+      if (!shared) continue;
+      const [first, second] = inside;
+      const open = inside.map(element => !element.classList.contains("collapsed"));
+      if (open[0] && open[1]) {
+        first.style.flexGrow = String(state.splits[side]);
+        second.style.flexGrow = String(1 - state.splits[side]);
+        first.style.flexBasis = second.style.flexBasis = "0";
+        first.after(createSplitter(side, first, second));
+      } else if (!open[0] && !open[1]) {
+        // どちらも折りたたんだときは、並びだけ保つ。
+      } else {
+        // 開いている側が残りの場所をすべて使う。
+        (open[0] ? first : second).style.flexGrow = "1";
+        (open[0] ? first : second).style.flexBasis = "0";
+      }
+    }
+  }
+
+  const toolName = element => Object.keys(elements).find(name => elements[name] === element);
+
+  function createSplitter(side, first, second) {
+    const vertical = side === "bottom"; // 下部パネルでは道具が横に並ぶ。境目は縦線になる。
+    const splitter = document.createElement("div");
+    splitter.className = "tool-splitter";
+    splitter.setAttribute("role", "separator");
+    splitter.setAttribute("aria-orientation", vertical ? "vertical" : "horizontal");
+    splitter.setAttribute("aria-label", "表示の境目");
+    splitter.tabIndex = 0;
+    splitter.title = "ドラッグで比率を変更（ダブルクリックで半分ずつ）";
+    const setRatio = ratio => {
+      state.splits[side] = clampRatio(ratio);
+      first.style.flexGrow = String(state.splits[side]);
+      second.style.flexGrow = String(1 - state.splits[side]);
+      save();
+    };
+    splitter.addEventListener("pointerdown", event => {
+      event.preventDefault();
+      splitter.setPointerCapture(event.pointerId);
+      splitter.classList.add("dragging");
+    });
+    splitter.addEventListener("pointermove", event => {
+      if (!splitter.hasPointerCapture(event.pointerId)) return;
+      const a = first.getBoundingClientRect(), b = second.getBoundingClientRect();
+      const start = vertical ? a.left : a.top;
+      const total = vertical ? b.right - a.left : b.bottom - a.top;
+      const gap = vertical ? splitter.offsetWidth : splitter.offsetHeight;
+      setRatio((((vertical ? event.clientX : event.clientY) - start - gap / 2) / (total - gap)));
+    });
+    splitter.addEventListener("pointerup", () => splitter.classList.remove("dragging"));
+    splitter.addEventListener("dblclick", () => setRatio(0.5));
+    splitter.addEventListener("keydown", event => {
+      const step = { [vertical ? "ArrowLeft" : "ArrowUp"]: -0.05, [vertical ? "ArrowRight" : "ArrowDown"]: 0.05 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      setRatio(state.splits[side] + step);
+    });
+    return splitter;
+  }
+
+  function place(name, side) {
+    const element = elements[name];
+    const host = hosts[side];
+    const anchor = host.querySelector(side === "left" ? ":scope > .desktop-sidebar-actions" : ":scope > .desktop-sidebar-resizer");
+    host.insertBefore(element, anchor);
+    element.classList.add("desktop-tool");
+    element.dataset.panel = side;
+    state[name] = side;
+  }
+
+  function move(name, side) {
+    const from = state[name];
+    if (from === side) return;
+    place(name, side);
+    arrange();
+    save();
+    panels.setOpen(side, true);
+    // 道具がなくなった右・下のパネルは閉じる。左は文書名の表示や設定が残るので閉じない。
+    if (from !== "left" && !toolsIn(from).length) panels.setOpen(from, false);
+  }
+
+  function closeMenu() {
+    menu.hidden = true;
+    menuButton?.setAttribute("aria-expanded", "false");
+    menuTool = null;
+    menuButton = null;
+  }
+
+  function openMenu(name, button) {
+    closeMenu();
+    menuTool = name;
+    menuButton = button;
+    button.setAttribute("aria-expanded", "true");
+    menu.replaceChildren(...Object.entries(sideLabels).map(([side, label]) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.setAttribute("role", "menuitemradio");
+      item.setAttribute("aria-checked", String(state[name] === side));
+      item.textContent = label;
+      item.addEventListener("click", () => {
+        move(name, side);
+        closeMenu();
+      });
+      return item;
+    }));
+    menu.hidden = false;
+    const box = button.getBoundingClientRect();
+    const width = menu.offsetWidth;
+    menu.style.left = Math.max(8, Math.min(innerWidth - width - 8, box.right - width)) + "px";
+    const below = box.bottom + 4;
+    menu.style.top = (below + menu.offsetHeight > innerHeight ? Math.max(8, box.top - 4 - menu.offsetHeight) : below) + "px";
+    menu.querySelector('[aria-checked="true"]')?.focus();
+  }
+
+  for (const [name, tool] of Object.entries(tools)) {
+    place(name, state[name]);
+    const header = elements[name].querySelector("header");
+
+    const collapse = document.createElement("button");
+    collapse.type = "button";
+    collapse.className = "tool-collapse";
+    collapse.title = `「${tool.label}」を折りたたむ・開く`;
+    collapse.setAttribute("aria-label", `「${tool.label}」を折りたたむ・開く`);
+    collapse.innerHTML = chevron;
+    collapse.addEventListener("click", () => {
+      state.collapsed[name] = !state.collapsed[name];
+      collapse.setAttribute("aria-expanded", String(!state.collapsed[name]));
+      arrange();
+      save();
+    });
+    collapse.setAttribute("aria-expanded", String(!state.collapsed[name]));
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tool-move";
+    button.title = `「${tool.label}」の場所を変更`;
+    button.setAttribute("aria-label", `「${tool.label}」の場所を変更`);
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-expanded", "false");
+    button.innerHTML = dots;
+    button.addEventListener("click", () => (menuTool === name ? closeMenu() : openMenu(name, button)));
+    header.append(collapse, button);
+  }
+  arrange();
+
+  document.addEventListener("pointerdown", event => {
+    if (!menu.hidden && !menu.contains(event.target) && !event.target.closest?.(".tool-move")) closeMenu();
+  }, true);
+  document.addEventListener("keydown", event => {
+    if (menu.hidden) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      menuButton?.focus();
+      closeMenu();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const items = [...menu.children];
+      const at = items.indexOf(document.activeElement);
+      items[(at + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
+    }
+  }, true);
+}
