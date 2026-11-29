@@ -3,6 +3,8 @@ import { decodeRows, encodeNote } from "./note-file.js";
 const seedId = "f3bf0ad0-360e-42a0-818a-1285687fc62e";
 const lastNote = "poem-selected-note";
 const tabsKey = "poem-open-tabs";
+// 一覧に固定で並ぶ長文サンプルも、メモと同じようにタブで開く。
+const sampleId = "long";
 
 export function installLibrary({ desktop, view, selectDocument, hasDocument, currentDocument }) {
   const list = document.querySelector(".desktop-library");
@@ -32,9 +34,14 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     localStorage.setItem(tabsKey, JSON.stringify({ tabs: tabIds }));
   }
 
+  const exists = id => notes.has(id) || id === sampleId;
+  const tabTitle = id => id === sampleId
+    ? document.querySelector(`[data-sample="${sampleId}"] .desktop-note-title`)?.textContent ?? "長文サンプル"
+    : displayTitle(notes.get(id));
+
   function renderTabs() {
     tabBar.hidden = !tabIds.length;
-    tabBar.replaceChildren(...tabIds.filter(id => notes.has(id)).map(id => {
+    tabBar.replaceChildren(...tabIds.filter(exists).map(id => {
       const tab = document.createElement("div");
       tab.className = "desktop-tab";
       tab.setAttribute("role", "tab");
@@ -42,7 +49,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
       const title = document.createElement("button");
       title.type = "button";
       title.className = "desktop-tab-title";
-      title.textContent = displayTitle(notes.get(id));
+      title.textContent = tabTitle(id);
       title.addEventListener("click", () => { open(id).catch(report); });
       const close = document.createElement("button");
       close.type = "button";
@@ -66,7 +73,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
 
   function neighbour(id) {
     const at = tabIds.indexOf(id);
-    const rest = tabIds.filter(tab => tab !== id && notes.has(tab));
+    const rest = tabIds.filter(tab => tab !== id && exists(tab));
     return rest[Math.min(Math.max(at, 0), rest.length - 1)];
   }
 
@@ -130,6 +137,14 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
   }
 
   async function open(id, file, focus = true) {
+    if (id === sampleId) {
+      requested = undefined;
+      selectDocument(id);
+      track(id);
+      view.contentDOM.inert = false;
+      if (focus) view.focus();
+      return true;
+    }
     if (!notes.has(id)) return false;
     const ticket = Symbol();
     requested = ticket;
@@ -308,7 +323,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     for (const item of result.notes) notes.set(item.id, item);
     try {
       const saved = JSON.parse(localStorage.getItem(tabsKey));
-      tabIds = (saved?.tabs ?? []).filter(id => notes.has(id));
+      tabIds = (saved?.tabs ?? []).filter(exists);
     } catch {}
     render();
     const saved = localStorage.getItem(lastNote) ?? localStorage.getItem("narrative-selected-note");
@@ -323,6 +338,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
 
   return {
     command, changed, updateSelection,
+    openSample: () => open(sampleId).catch(report),
     invalidateSelection() { requested = undefined; },
     openTitle(title) {
       const candidate = [...notes.values()].find(item => displayTitle(item) === title);

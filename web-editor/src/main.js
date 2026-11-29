@@ -330,6 +330,10 @@ function updateSidebar() {
 
 for (const button of noteButtons) {
   button.addEventListener("click", () => {
+    if (library && button.dataset.sample === "long") {
+      library.openSample();
+      return;
+    }
     selectSample(button.dataset.sample);
     view.focus();
   });
