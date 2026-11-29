@@ -278,6 +278,26 @@
 }
 
 .desktop-library-header h2 { flex: 1; min-width: 0; margin: 0; white-space: nowrap; }
+/* パネルの見出しの横に出す件数。 */
+.desktop-library-header .panel-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 1.6em;
+  height: 1.6em;
+  margin-inline-start: 0.5em;
+  padding-inline: 0.45em;
+  border-radius: 999px;
+  color: var(--paper);
+  background: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  vertical-align: 0.08em;
+}
+.desktop-library-header .panel-count:empty { display: none; }
 
 .desktop-library-header [data-new-note] {
   display: grid;
@@ -595,3 +615,14 @@
 .desktop-sidebar > .tool-splitter + .desktop-tool { margin-block-start: 0; }
 .desktop-sidebar > .tool-splitter + .desktop-tool, .desktop-right-sidebar > .tool-splitter + .desktop-tool { padding-block-start: calc(var(--ex-gap) * 0.5 * var(--ex-connected)); }
 .desktop-sidebar > .desktop-tool:has(+ .tool-splitter), .desktop-right-sidebar > .desktop-tool:has(+ .tool-splitter) { padding-block-end: calc(var(--ex-gap) * 0.5 * var(--ex-connected)); }
+
+/* 校正の状況の文は、見出しの横の件数に任せて見えなくする(読み上げ用には残す)。 */
+#notation-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

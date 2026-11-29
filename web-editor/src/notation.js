@@ -57,8 +57,8 @@ function fixButton(plugin, finding) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "notation-fix";
-  button.textContent = "置換";
-  button.setAttribute("aria-label", `「${finding.actual}」を「${finding.replacement}」に置換`);
+  button.textContent = "修正";
+  button.setAttribute("aria-label", `「${finding.actual}」を「${finding.replacement}」に修正`);
   button.addEventListener("click", () => plugin.activate(finding, true));
   return button;
 }
@@ -73,6 +73,8 @@ const notation = ViewPlugin.fromClass(class {
     this.status = document.querySelector("#notation-status");
     this.list = document.querySelector("#notation-findings");
     this.more = document.querySelector("#notation-more");
+    this.count = document.querySelector("#notation-count");
+    this.count.textContent = "";
     this.more.onclick = () => this.appendFindings(true);
     this.schedule();
   }
@@ -127,6 +129,7 @@ const notation = ViewPlugin.fromClass(class {
         this.baseline = { doc: update.state.doc, decorations: this.decorations };
         this.changes = undefined;
         const count = this.decorations.size;
+        this.count.textContent = count ? count.toLocaleString("ja") : "";
         this.render(count ? `${count.toLocaleString("ja")}件の指摘` : "指摘はありません");
       }
     }
