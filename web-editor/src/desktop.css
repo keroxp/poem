@@ -317,10 +317,18 @@
   -webkit-app-region: no-drag;
 }
 .desktop[data-sidebar-side="right"] .desktop-sidebar-resizer { inset-inline-end: auto; inset-inline-start: -3px; }
-.desktop-sidebar-resizer:hover, .desktop-sidebar-resizer:focus-visible, .desktop-sidebar-resizer.dragging {
-  outline: 0;
-  background: color-mix(in srgb, var(--accent) 35%, transparent);
+.desktop-sidebar-resizer::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 3px;
+  width: 1px;
+  background: transparent;
 }
+.desktop-sidebar-resizer:hover::after, .desktop-sidebar-resizer:focus-visible::after, .desktop-sidebar-resizer.dragging::after {
+  background: var(--accent);
+}
+.desktop-sidebar-resizer:focus-visible { outline: 0; }
 .desktop .toolbar > .sidebar-toggle { position: absolute; inset-inline-start: 12px; inset-block-start: 15px; -webkit-app-region: no-drag; }
 .desktop[data-platform="darwin"]:is([data-sidebar-open="false"], [data-sidebar-side="right"]) .toolbar > .sidebar-toggle { inset-inline-start: 84px; }
 .desktop[data-platform="darwin"]:is([data-sidebar-open="false"], [data-sidebar-side="right"]) .toolbar { padding-inline-start: 124px; }
