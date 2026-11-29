@@ -4,7 +4,8 @@ import { history, redo, undo } from "@codemirror/commands";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { automaticLinks, format, linkAddress, linkContext, saveLink } from "../src/inline.js";
 import { createNote, inlineAt, note, noteHistory, plain, readRow, styleAt } from "../src/note.js";
-import { arrange, backspace, commandEnter, cycleKind, enter, indent, insertCode, selectOccurrences } from "../src/outline.js";
+import { sentenceAt, wordAt } from "../src/words.js";
+import { arrange, backspace, commandEnter, cycleKind, enter, indent, growSelection, insertCode, selectAllMatches } from "../src/outline.js";
 
 const text = (text, depth = 0, spans) => ({ text, style: { ...plain, depth }, spans });
 
@@ -149,17 +150,41 @@ test("automatic links trim punctuation, and removal disables detection until und
   assert.equal(Array.from(automaticLinks(view.state, view.state.doc.line(2))).length, 1);
 });
 
-test("next match wraps and all matches can be edited together", () => {
+test("all matches can be edited together", () => {
   const view = editor([text("Title"), text("cat cat"), text("cat")]);
   view.at(3, 2);
-  selectOccurrences(view);
-  selectOccurrences(view);
-  assert.equal(view.state.selection.ranges.length, 2);
-  assert.equal(view.state.doc.lineAt(view.state.selection.main.from).number, 2);
-  selectOccurrences(view, true);
+  selectAllMatches(view);
   assert.equal(view.state.selection.ranges.length, 3);
   view.type("dog");
   assert.equal(view.state.doc.toString(), "Title\ndog dog\ndog");
+});
+
+test("word segmentation follows Intl.Segmenter for Japanese text", () => {
+  assert.deepEqual(wordAt("今日は晴れです", 1), { from: 0, to: 2 });
+  assert.deepEqual(wordAt("foo_bar baz-qux", 9), { from: 8, to: 11 });
+  assert.equal(wordAt("a, b", 2), undefined);
+  assert.deepEqual(sentenceAt("一文目です。二文目です。", 8), { from: 6, to: 12 });
+});
+
+test("growing the selection adds one word segment at a time, then widens by structure", () => {
+  const view = editor([text("Title"), text("Heading. Second one."), text("今日は晴れです", 1), text("grandchild", 2), text("Other")]);
+  const selected = () => view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to);
+  view.at(2, 1);
+  const steps = [];
+  for (let i = 0; i < 7; i++) {
+    growSelection(view);
+    steps.push(selected());
+  }
+  assert.deepEqual(steps, [
+    "Heading", "Heading. Second", "Heading. Second one", "Heading. Second one.",
+    "Heading. Second one.\n今日は晴れです\ngrandchild",
+    "Title\nHeading. Second one.\n今日は晴れです\ngrandchild\nOther",
+    "Title\nHeading. Second one.\n今日は晴れです\ngrandchild\nOther",
+  ]);
+  view.at(3, 0);
+  growSelection(view);
+  growSelection(view);
+  assert.equal(selected(), "今日は");
 });
 
 test("undo and redo restore the formatting of an entire typing group", () => {

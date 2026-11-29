@@ -2,6 +2,7 @@ import { EditorSelection } from "@codemirror/state";
 import {
   lineSelection, plain, readRow, readRows, replaceRows, selectionOffsets, sliceRow, styleAt,
 } from "./note.js";
+import { nextWordEnd, wordAt, wordRangeAt } from "./words.js";
 
 const emptyRow = (style = plain) => ({ text: "", style });
 
@@ -272,37 +273,51 @@ function* occurrences(doc, phrase, from, to) {
   }
 }
 
-export function selectOccurrences(view, all = false) {
+export function selectAllMatches(view) {
   if (view.compositionStarted) return false;
   const { state } = view;
   const { doc, selection } = state;
-  const seed = selection.main.empty ? state.wordAt(selection.main.head) : selection.main;
+  const seed = selection.main.empty ? wordRangeAt(state, selection.main.head) : selection.main;
   if (!seed || seed.empty) return true;
   const phrase = doc.sliceString(seed.from, seed.to);
   if (phrase.includes("\n") || !phrase.trim()) return true;
-  if (selection.main.empty && !all) {
-    view.dispatch({ selection: seed, scrollIntoView: true });
+  const matches = [...occurrences(doc, phrase, 0, seed.from), seed, ...occurrences(doc, phrase, seed.to, doc.length)];
+  view.dispatch({ selection: EditorSelection.create(matches, matches.indexOf(seed)) });
+  return true;
+}
+
+function parentLine(state, number) {
+  const depth = styleAt(state, number).depth;
+  if (!depth) return 0;
+  let parent = number - 1;
+  while (parent > 1 && styleAt(state, parent).depth >= depth) parent--;
+  return parent;
+}
+
+// 単語を選び、続けて押すと後ろへ単語(セグメント)を1つずつ足す。行末まで届いたら
+// 行 → 子孫を含む項目 → 親の項目 … → 文書全体 の順に広げる。
+export function growSelection(view) {
+  if (view.compositionStarted) return false;
+  const { state } = view;
+  const { doc } = state;
+  const { from, to } = state.selection.main;
+  const line = doc.lineAt(from);
+  if (from < to && to < line.to && doc.lineAt(to).number === line.number) {
+    const end = line.from + nextWordEnd(line.text, to - line.from);
+    view.dispatch({ selection: EditorSelection.range(from, end), scrollIntoView: true });
     return true;
   }
-
-  if (all) {
-    const matches = [...occurrences(doc, phrase, 0, seed.from), seed, ...occurrences(doc, phrase, seed.to, doc.length)];
-    view.dispatch({ selection: EditorSelection.create(matches, matches.indexOf(seed)) });
-    return true;
+  const candidates = [];
+  const word = wordAt(line.text, from - line.from);
+  if (word) candidates.push([line.from + word.from, line.from + word.to]);
+  candidates.push([line.from, line.to]);
+  for (let number = line.number; number; number = parentLine(state, number)) {
+    candidates.push([doc.line(number).from, doc.line(subtreeEnd(state, number) - 1).to]);
   }
-
-  const edge = selection.ranges.at(-1).to;
-  let next = occurrences(doc, phrase, edge, doc.length).next().value;
-  if (!next) {
-    let selected = 0;
-    for (const match of occurrences(doc, phrase, 0, edge)) {
-      while (selected < selection.ranges.length && selection.ranges[selected].to <= match.from) selected++;
-      if (selected === selection.ranges.length || selection.ranges[selected].from >= match.to) {
-        next = match;
-        break;
-      }
-    }
-  }
-  if (next) view.dispatch({ selection: selection.addRange(next, true), scrollIntoView: true });
+  candidates.push([0, doc.length]);
+  const next = candidates
+    .filter(([start, end]) => start <= from && end >= to && (start < from || end > to))
+    .sort((a, b) => a[1] - a[0] - (b[1] - b[0]))[0];
+  if (next) view.dispatch({ selection: EditorSelection.range(next[0], next[1]), scrollIntoView: true });
   return true;
 }
