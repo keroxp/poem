@@ -27,6 +27,7 @@ if (desktop) {
   document.documentElement.classList.add("desktop");
   document.documentElement.dataset.platform = desktop.platform;
   sidebar.hidden = false;
+  installSidebarLayout();
   document.querySelector(".desktop-format").hidden = false;
   const branch = new URLSearchParams(location.search).get("branch");
   if (branch) {
@@ -34,6 +35,32 @@ if (desktop) {
     build.textContent = branch;
     build.hidden = false;
   }
+}
+
+// サイドバーの左右と開閉は、再起動後も保つ。
+function installSidebarLayout() {
+  const root = document.documentElement;
+  const toggle = document.querySelector(".sidebar-toggle");
+  const key = "poem-sidebar-layout";
+  let layout = { side: "left", open: true };
+  try { layout = { ...layout, ...JSON.parse(localStorage.getItem(key)) }; } catch {}
+  const apply = () => {
+    root.dataset.sidebarSide = layout.side === "right" ? "right" : "left";
+    root.dataset.sidebarOpen = String(layout.open !== false);
+    toggle.setAttribute("aria-pressed", root.dataset.sidebarOpen);
+    localStorage.setItem(key, JSON.stringify(layout));
+  };
+  const flip = () => { layout.side = layout.side === "right" ? "left" : "right"; apply(); };
+  const toggleOpen = () => { layout.open = layout.open === false; apply(); };
+  toggle.addEventListener("click", toggleOpen);
+  sidebar.querySelector(".desktop-sidebar-move").addEventListener("click", flip);
+  window.addEventListener("keydown", event => {
+    if ((event.metaKey || event.ctrlKey) && event.altKey && event.code === "KeyS") {
+      event.preventDefault();
+      toggleOpen();
+    }
+  }, true);
+  apply();
 }
 
 const picker = document.querySelector("#sample");
