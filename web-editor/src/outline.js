@@ -2,7 +2,7 @@ import { EditorSelection } from "@codemirror/state";
 import {
   lineSelection, plain, readRow, readRows, replaceRows, selectionOffsets, sliceRow, styleAt,
 } from "./note.js";
-import { nextWordEnd, wordAt, wordRangeAt } from "./words.js";
+import { wordEndAfter, wordRangeAt, wordStartAfter, wordStartBefore } from "./words.js";
 
 const emptyRow = (style = plain) => ({ text: "", style });
 
@@ -250,21 +250,6 @@ export function quote(view) {
   return changeKind(view, quoteAll ? "text" : "quote", { skipCode: true });
 }
 
-// カーソル行を選び、行全体が選ばれている状態で続けて呼ぶと次の行を1行ずつ足す。
-export function selectLines(view) {
-  if (view.compositionStarted) return false;
-  const { state } = view;
-  const { doc, selection: { main } } = state;
-  const [first, last] = lineSelection(state);
-  const start = doc.line(first).from;
-  const end = last < doc.lines ? doc.line(last + 1).from : doc.length;
-  const whole = !main.empty && main.from === start && main.to === end;
-  const target = whole && last < doc.lines
-    ? (last + 1 < doc.lines ? doc.line(last + 2).from : doc.length) : end;
-  view.dispatch({ selection: EditorSelection.range(start, target), scrollIntoView: true });
-  return true;
-}
-
 function* occurrences(doc, phrase, from, to) {
   const iter = doc.iterLines(doc.lineAt(from).number);
   let at = doc.lineAt(from).from;
@@ -292,38 +277,77 @@ export function selectAllMatches(view) {
   return true;
 }
 
-function parentLine(state, number) {
-  const depth = styleAt(state, number).depth;
-  if (!depth) return 0;
-  let parent = number - 1;
-  while (parent > 1 && styleAt(state, parent).depth >= depth) parent--;
-  return parent;
+// 選択は anchor を固定し、head を動かして広げる・縮める。head が anchor を越えると反転する。
+// 越える手前では一度 anchor で止まり(選択が空になる)、次の操作で反対側へ伸び始める。
+function moveHead(view, head, anchor) {
+  view.dispatch({ selection: EditorSelection.range(anchor, head), scrollIntoView: true });
+  return true;
 }
 
-// 単語を選び、続けて押すと後ろへ単語(セグメント)を1つずつ足す。行末まで届いたら
-// 行 → 子孫を含む項目 → 親の項目 … → 文書全体 の順に広げる。
-export function growSelection(view) {
+function clampToAnchor(head, target, anchor) {
+  return (head - anchor) * (target - anchor) < 0 ? anchor : target;
+}
+
+function nextWordEnd(doc, position) {
+  for (let line = doc.lineAt(position); ; line = doc.line(line.number + 1)) {
+    const end = wordEndAfter(line.text, Math.max(0, position - line.from));
+    if (end >= 0) return line.from + end;
+    if (line.number === doc.lines) return doc.length;
+  }
+}
+
+function nextWordStart(doc, position) {
+  for (let line = doc.lineAt(position); ; line = doc.line(line.number + 1)) {
+    const start = wordStartAfter(line.text, position - line.from);
+    if (start >= 0) return line.from + start;
+    if (line.number === doc.lines) return doc.length;
+    position = doc.line(line.number + 1).from - 1;
+  }
+}
+
+function previousWordStart(doc, position) {
+  for (let line = doc.lineAt(position); ; line = doc.line(line.number - 1)) {
+    const start = wordStartBefore(line.text, Math.min(line.length, position - line.from));
+    if (start >= 0) return line.from + start;
+    if (line.number === 1) return 0;
+    position = line.from;
+  }
+}
+
+// ⌘D: 単語を選び、続けて押すと書字方向(後ろ)へ単語を1つずつ広げる。
+// ⇧⌘D: head を前の単語の頭へ戻して縮める。anchor を越えたら反転して前へ広げる。
+// 空の選択からの ⇧⌘D は、カーソルから前の単語の頭までを反転して選ぶ。
+export function stepWord(view, forward = true) {
   if (view.compositionStarted) return false;
-  const { state } = view;
-  const { doc } = state;
-  const { from, to } = state.selection.main;
-  const line = doc.lineAt(from);
-  if (from < to && to < line.to && doc.lineAt(to).number === line.number) {
-    const end = line.from + nextWordEnd(line.text, to - line.from);
-    view.dispatch({ selection: EditorSelection.range(from, end), scrollIntoView: true });
-    return true;
+  const { doc, selection: { main } } = view.state;
+  if (main.empty && forward) {
+    const word = wordRangeAt(view.state, main.head);
+    if (word) return moveHead(view, word.to, word.from);
   }
-  const candidates = [];
-  const word = wordAt(line.text, from - line.from);
-  if (word) candidates.push([line.from + word.from, line.from + word.to]);
-  candidates.push([line.from, line.to]);
-  for (let number = line.number; number; number = parentLine(state, number)) {
-    candidates.push([doc.line(number).from, doc.line(subtreeEnd(state, number) - 1).to]);
+  // 前向きの選択は単語の終端へ、反転した選択は単語の始端へ head を進める。
+  const target = !forward ? previousWordStart(doc, main.head)
+    : main.head < main.anchor ? nextWordStart(doc, main.head) : nextWordEnd(doc, main.head);
+  return moveHead(view, clampToAnchor(main.head, target, main.anchor), main.anchor);
+}
+
+const lineStartAfter = (doc, position) => {
+  const line = doc.lineAt(position);
+  return line.number < doc.lines ? doc.line(line.number + 1).from : doc.length;
+};
+const lineStartBefore = (doc, position) => {
+  const line = doc.lineAt(position);
+  return position > line.from ? line.from : line.number > 1 ? doc.line(line.number - 1).from : 0;
+};
+
+// ⌘L: 現在の行を選び、続けて押すと次の行を1行ずつ加える。
+// ⇧⌘L: 行単位で縮める。anchor を越えたら反転して前の行へ広げる。
+export function stepLine(view, forward = true) {
+  if (view.compositionStarted) return false;
+  const { doc, selection: { main } } = view.state;
+  if (main.empty && forward) {
+    const line = doc.lineAt(main.head);
+    return moveHead(view, lineStartAfter(doc, line.from), line.from);
   }
-  candidates.push([0, doc.length]);
-  const next = candidates
-    .filter(([start, end]) => start <= from && end >= to && (start < from || end > to))
-    .sort((a, b) => a[1] - a[0] - (b[1] - b[0]))[0];
-  if (next) view.dispatch({ selection: EditorSelection.range(next[0], next[1]), scrollIntoView: true });
-  return true;
+  const target = forward ? lineStartAfter(doc, main.head) : lineStartBefore(doc, main.head);
+  return moveHead(view, clampToAnchor(main.head, target, main.anchor), main.anchor);
 }

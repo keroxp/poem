@@ -2,7 +2,6 @@ import { EditorSelection } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
 const words = new Intl.Segmenter(undefined, { granularity: "word" });
-const sentences = new Intl.Segmenter(undefined, { granularity: "sentence" });
 
 // offset を含むセグメントを返す。条件に合わなければ、直前で終わるセグメントを試す。
 function segmentAt(segmenter, text, offset, accept) {
@@ -22,20 +21,31 @@ export function wordAt(text, offset) {
   return segment && { from: segment.index, to: segment.index + segment.segment.length };
 }
 
-// offset 以降で次に現れる単語の終端。単語がなければ行末まで。
-export function nextWordEnd(text, offset) {
+// offset より後ろで最初に終わる単語の終端。なければ -1。
+export function wordEndAfter(text, offset) {
   for (const segment of words.segment(text)) {
     const end = segment.index + segment.segment.length;
-    if (end > offset && segment.isWordLike) return end;
+    if (segment.isWordLike && end > offset) return end;
   }
-  return text.length;
+  return -1;
 }
 
-// 行内の文字位置 offset にある文の [from, to)。末尾の空白は含めない。
-export function sentenceAt(text, offset) {
-  const segment = segmentAt(sentences, text, offset, () => true);
-  if (!segment) return;
-  return { from: segment.index, to: segment.index + segment.segment.trimEnd().length };
+// offset より後ろで最初に始まる単語の始端。なければ -1。
+export function wordStartAfter(text, offset) {
+  for (const segment of words.segment(text)) {
+    if (segment.isWordLike && segment.index > offset) return segment.index;
+  }
+  return -1;
+}
+
+// offset より前で最後に始まる単語の始端。なければ -1。
+export function wordStartBefore(text, offset) {
+  let found = -1;
+  for (const segment of words.segment(text)) {
+    if (segment.index >= offset) break;
+    if (segment.isWordLike) found = segment.index;
+  }
+  return found;
 }
 
 export function wordRangeAt(state, position) {

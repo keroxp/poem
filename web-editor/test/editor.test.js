@@ -4,8 +4,8 @@ import { history, redo, undo } from "@codemirror/commands";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { automaticLinks, format, linkAddress, linkContext, saveLink } from "../src/inline.js";
 import { createNote, inlineAt, note, noteHistory, plain, readRow, styleAt } from "../src/note.js";
-import { sentenceAt, wordAt } from "../src/words.js";
-import { arrange, selectLines, backspace, commandEnter, cycleKind, enter, indent, growSelection, insertCode, selectAllMatches } from "../src/outline.js";
+import { wordAt } from "../src/words.js";
+import { arrange, backspace, commandEnter, cycleKind, enter, indent, insertCode, selectAllMatches, stepLine, stepWord } from "../src/outline.js";
 
 const text = (text, depth = 0, spans) => ({ text, style: { ...plain, depth }, spans });
 
@@ -163,40 +163,56 @@ test("word segmentation follows Intl.Segmenter for Japanese text", () => {
   assert.deepEqual(wordAt("今日は晴れです", 1), { from: 0, to: 2 });
   assert.deepEqual(wordAt("foo_bar baz-qux", 9), { from: 8, to: 11 });
   assert.equal(wordAt("a, b", 2), undefined);
-  assert.deepEqual(sentenceAt("一文目です。二文目です。", 8), { from: 6, to: 12 });
 });
 
-test("growing the selection adds one word segment at a time, then widens by structure", () => {
-  const view = editor([text("Title"), text("Heading. Second one."), text("今日は晴れです", 1), text("grandchild", 2), text("Other")]);
-  const selected = () => view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to);
-  view.at(2, 1);
-  const steps = [];
-  for (let i = 0; i < 7; i++) {
-    growSelection(view);
-    steps.push(selected());
-  }
-  assert.deepEqual(steps, [
-    "Heading", "Heading. Second", "Heading. Second one", "Heading. Second one.",
-    "Heading. Second one.\n今日は晴れです\ngrandchild",
-    "Title\nHeading. Second one.\n今日は晴れです\ngrandchild\nOther",
-    "Title\nHeading. Second one.\n今日は晴れです\ngrandchild\nOther",
-  ]);
-  view.at(3, 0);
-  growSelection(view);
-  growSelection(view);
-  assert.equal(selected(), "今日は");
+test("word stepping extends forward, shrinks back, and flips past the anchor", () => {
+  const view = editor([text("Title"), text("one two three"), text("four")]);
+  const selected = () => {
+    const { anchor, head } = view.state.selection.main;
+    return [view.state.sliceDoc(Math.min(anchor, head), Math.max(anchor, head)), head < anchor ? "back" : "fwd"];
+  };
+  view.at(2, 5);
+  stepWord(view);
+  assert.deepEqual(selected(), ["two", "fwd"]);
+  stepWord(view);
+  assert.deepEqual(selected(), ["two three", "fwd"]);
+  stepWord(view);
+  assert.deepEqual(selected(), ["two three\nfour", "fwd"]);
+  stepWord(view, false);
+  stepWord(view, false);
+  stepWord(view, false);
+  assert.deepEqual(selected(), ["", "fwd"]);
+  stepWord(view, false);
+  assert.deepEqual(selected(), ["one ", "back"]);
+  stepWord(view);
+  assert.deepEqual(selected(), ["", "fwd"]);
+  view.at(2, 5);
+  stepWord(view, false);
+  assert.deepEqual(selected(), ["t", "back"]);
 });
 
-test("selecting lines adds one following line per repeat and stops at the end", () => {
+test("line stepping adds one line per repeat, shrinks, and flips past the anchor", () => {
   const view = editor([text("Title"), text("one"), text("two"), text("three")]);
-  const selected = () => view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to);
-  view.at(2, 1);
-  const steps = [];
-  for (let i = 0; i < 4; i++) {
-    selectLines(view);
-    steps.push(selected());
-  }
-  assert.deepEqual(steps, ["one\n", "one\ntwo\n", "one\ntwo\nthree", "one\ntwo\nthree"]);
+  const selected = () => {
+    const { anchor, head } = view.state.selection.main;
+    return [view.state.sliceDoc(Math.min(anchor, head), Math.max(anchor, head)), head < anchor ? "back" : "fwd"];
+  };
+  view.at(3, 1);
+  stepLine(view);
+  assert.deepEqual(selected(), ["two\n", "fwd"]);
+  stepLine(view);
+  stepLine(view);
+  stepLine(view);
+  assert.deepEqual(selected(), ["two\nthree", "fwd"]);
+  stepLine(view, false);
+  stepLine(view, false);
+  assert.deepEqual(selected(), ["", "fwd"]);
+  stepLine(view, false);
+  assert.deepEqual(selected(), ["one\n", "back"]);
+  stepLine(view, false);
+  assert.deepEqual(selected(), ["Title\none\n", "back"]);
+  stepLine(view);
+  assert.deepEqual(selected(), ["one\n", "back"]);
 });
 
 test("undo and redo restore the formatting of an entire typing group", () => {

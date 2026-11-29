@@ -7,8 +7,8 @@ import { handleLinkClick, noteDecorations } from "./decorations.js";
 import { format, linkAddress, linkContext, saveLink } from "./inline.js";
 import { createNote, note, noteHistory } from "./note.js";
 import {
-  arrange, backspace, commandEnter, cycleKind, enter, indent, insertCode, quote, selectLines,
-  growSelection, selectAllMatches,
+  arrange, backspace, commandEnter, cycleKind, enter, indent, insertCode, quote,
+  selectAllMatches, stepLine, stepWord,
 } from "./outline.js";
 import { makeLongSample, shortSample } from "./sample.js";
 import "./style.css";
@@ -87,8 +87,10 @@ const actions = {
   "move-down": view => arrange(view, true),
   duplicate: view => arrange(view, true, true),
   kind: cycleKind,
-  line: selectLines,
-  grow: growSelection,
+  line: view => stepLine(view),
+  "line-back": view => stepLine(view, false),
+  grow: view => stepWord(view),
+  "grow-back": view => stepWord(view, false),
   "all-matches": selectAllMatches,
 };
 
@@ -106,9 +108,8 @@ const shortcuts = [
   { key: "Ctrl-ArrowDown", run: actions["move-down"] },
   { key: "Alt-ArrowUp", run: actions["move-up"], shift: view => arrange(view, false, true) },
   { key: "Alt-ArrowDown", run: actions["move-down"], shift: actions.duplicate },
-  { key: "Mod-d", run: actions.grow },
-  { key: "Mod-Shift-d", run: actions.line },
-  { key: "Mod-l", run: actions.line, shift: actions["all-matches"] },
+  { key: "Mod-d", run: actions.grow, shift: actions["grow-back"] },
+  { key: "Mod-l", run: actions.line, shift: actions["line-back"] },
   { key: "Mod-b", run: actions.bold },
   { key: "Mod-i", run: actions.italic },
   { key: "Mod-k", run: actions.link },
