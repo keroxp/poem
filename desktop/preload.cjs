@@ -5,6 +5,9 @@ contextBridge.exposeInMainWorld("poemDesktop", {
   setAppearance(source, background) {
     ipcRenderer.send("set-appearance", source, background);
   },
+  setOutlineShortcuts(shortcuts) {
+    ipcRenderer.send("set-outline-shortcuts", shortcuts);
+  },
   notes(command, ...args) {
     return ipcRenderer.invoke("notes", command, ...args);
   },

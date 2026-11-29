@@ -158,7 +158,7 @@
   -webkit-app-region: drag;
 }
 
-.desktop .toolbar > .wordmark, .desktop .sample-picker, .desktop .browser-format { display: none; }
+.desktop .toolbar > .wordmark, .desktop .sample-picker, .desktop .browser-format, .desktop .browser-outline { display: none; }
 /* 引用とコードブロックは、デスクトップでは文字装飾と同じアイコンのグループに置く。 */
 .desktop .editor-actions > button[data-action="quote"], .desktop .editor-actions > button[data-action="code"] { display: none; }
 

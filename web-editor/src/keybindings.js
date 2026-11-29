@@ -180,3 +180,13 @@ export function createBindings(storage = globalThis.localStorage) {
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
   };
 }
+
+// CodeMirror 形式のキーを Electron のアクセラレータ表記にする。
+export function acceleratorFor(key) {
+  const parts = canonical(key, true).split("-");
+  const base = parts.pop();
+  const names = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "Cmd" };
+  const keys = { arrowup: "Up", arrowdown: "Down", arrowleft: "Left", arrowright: "Right", enter: "Return", tab: "Tab", space: "Space" };
+  const label = keys[base] ?? (base.length === 1 ? base.toUpperCase() : base[0].toUpperCase() + base.slice(1));
+  return [...parts.map(name => names[name]), label].join("+");
+}

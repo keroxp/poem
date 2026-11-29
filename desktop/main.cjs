@@ -56,6 +56,20 @@ function fromEditor(event) {
     event.senderFrame === event.sender.mainFrame;
 }
 
+// アウトラインメニューに表示するショートカット。表示専用で、実際のキー処理はエディタが行う。
+let outlineShortcuts = {};
+function registerOutlineShortcuts() {
+  ipcMain.on("set-outline-shortcuts", (event, shortcuts) => {
+    if (!fromEditor(event) || !mac || !shortcuts || typeof shortcuts !== "object") return;
+    const next = {};
+    for (const [id, accelerator] of Object.entries(shortcuts)) {
+      if (typeof accelerator === "string" && /^(?:(?:Ctrl|Alt|Shift|Cmd)\+)*[^+\s]+$/.test(accelerator)) next[id] = accelerator;
+    }
+    outlineShortcuts = next;
+    setMenu();
+  });
+}
+
 function registerAppearance() {
   ipcMain.on("set-appearance", (event, source, background) => {
     if (!fromEditor(event) ||
@@ -133,6 +147,11 @@ function registerNotes() {
 }
 
 function setMenu() {
+  const outline = (label, id) => ({
+    label,
+    ...(outlineShortcuts[id] ? { accelerator: outlineShortcuts[id], registerAccelerator: false } : {}),
+    click: (_item, window) => window?.webContents.send("editor-command", `outline:${id}`),
+  });
   const edit = (label, command, accelerator) => ({
     label,
     accelerator,
@@ -176,6 +195,23 @@ function setMenu() {
         { role: "copy", label: "コピー" },
         { role: "paste", label: "貼り付け" },
         { role: "selectAll", label: "すべて選択" },
+      ],
+    },
+    {
+      label: "アウトライン",
+      // キーは設定画面で変えられるので、エディタから受け取った現在の割り当てを表示だけする。
+      submenu: [
+        outline("字下げ", "indent"),
+        outline("字上げ", "outdent"),
+        { type: "separator" },
+        outline("上へ移動", "move-up"),
+        outline("下へ移動", "move-down"),
+        outline("子項目ごと複製", "duplicate"),
+        outline("行の種類を切り替え", "kind"),
+        { type: "separator" },
+        outline("行選択を広げる", "line"),
+        outline("単語選択を広げる", "grow"),
+        outline("すべての一致を選択", "all-matches"),
       ],
     },
     { role: "windowMenu", label: "ウィンドウ" },
@@ -247,6 +283,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     if (!devServer) registerRenderer();
     registerAppearance();
+    registerOutlineShortcuts();
     registerNotes();
     setMenu();
     app.setAboutPanelOptions({
