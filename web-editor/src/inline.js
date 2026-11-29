@@ -2,7 +2,7 @@ import { EditorSelection } from "@codemirror/state";
 import { wordRangeAt } from "./words.js";
 import { editInline, inlineAt, marks, note, setTyping, styleAt, typingValue, writeInline } from "./note.js";
 
-function selectedParts(state) {
+function selectedParts(state, mark) {
   const { doc, selection } = state;
   const parts = [];
   for (const range of selection.ranges) {
@@ -12,6 +12,18 @@ function selectedParts(state) {
       const from = Math.max(range.from, line.from), to = Math.min(range.to, line.to);
       if (from < to) parts.push({ from, to });
     }
+  }
+  if (!parts.length) {
+    // カーソルだけのときも、装飾の範囲の途中なら、その範囲全体を対象にして解除できる。
+    // 装飾がなければ、単語の途中の単語全体を対象にする(Word などと同じ)。
+    // 範囲や単語の端、単語の外では、次に入力する文字の装飾を切り替える。
+    const { head } = selection.main;
+    const run = selection.ranges.length === 1 && selection.main.empty && doc.lineAt(head).number > 1
+      ? inlineAt(state.field(note).inline[mark], head) : undefined;
+    if (run?.value && run.from < head) return [{ from: run.from, to: run.to }];
+    const word = selection.ranges.length === 1 && selection.main.empty && doc.lineAt(head).number > 1
+      ? wordRangeAt(state, head) : undefined;
+    if (word && word.from < head && head < word.to) parts.push({ from: word.from, to: word.to });
   }
   return parts;
 }
@@ -24,18 +36,31 @@ function covered(set, { from, to }) {
 
 // ツールバーに表示する状態。選択範囲がすべてその装飾なら true、カーソルだけなら次に入力する文字の装飾。
 export function markActive(state, mark) {
-  const parts = selectedParts(state);
+  const parts = selectedParts(state, mark);
   if (parts.length) return parts.every(part => covered(state.field(note).inline[mark], part));
   const { main } = state.selection;
   return main.empty && Boolean(typingValue(state, mark, main.head));
 }
+
+// カーソルだけで装飾を解除した直後に同じボタンを押すと、解除した範囲をそのまま戻せる。
+// 文書や装飾が変わった(または別の場所へ移った)後は通常の動作に戻る。
+const removals = new WeakMap();
 
 export function format(view, mark) {
   if (view.compositionStarted) return false;
   const { state } = view;
   const { doc, selection } = state;
   const { inline, typing } = state.field(note);
-  const parts = selectedParts(state);
+  const caretOnly = selection.ranges.length === 1 && selection.main.empty;
+  const removed = removals.get(view);
+  removals.delete(view);
+  if (caretOnly && removed && removed.mark === mark && removed.doc === doc && removed.inline === inline) {
+    const { head } = selection.main;
+    if (removed.from <= head && head <= removed.to) {
+      return editInline(view, state.changes([]), { ...inline, [mark]: writeInline(inline[mark], removed.from, removed.to, true) });
+    }
+  }
+  const parts = selectedParts(state, mark);
 
   if (!parts.length) {
     const { main } = selection;
@@ -49,7 +74,12 @@ export function format(view, mark) {
   const set = inline[mark];
   const remove = parts.every(part => covered(set, part));
   const updated = parts.reduce((ranges, { from, to }) => writeInline(ranges, from, to, remove ? undefined : true), set);
-  return editInline(view, state.changes([]), { ...inline, [mark]: updated });
+  editInline(view, state.changes([]), { ...inline, [mark]: updated });
+  if (remove && caretOnly) {
+    const [{ from, to }] = parts;
+    removals.set(view, { mark, from, to, doc: view.state.doc, inline: view.state.field(note).inline });
+  }
+  return true;
 }
 
 // 選択範囲(または1つのルビ範囲)の読みを書き込む。空なら取り除く。
