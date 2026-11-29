@@ -1,4 +1,4 @@
-import { bodyPreview, decodeRows, encodeNote } from "./note-file.js";
+import { bodyIsEmpty, bodyPreview, decodeRows, encodeNote, fileBodyIsEmpty } from "./note-file.js";
 
 const seedId = "f3bf0ad0-360e-42a0-818a-1285687fc62e";
 const lastNote = "poem-selected-note";
@@ -56,7 +56,8 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
       close.className = "desktop-tab-close";
       close.title = "タブを閉じる";
       close.setAttribute("aria-label", "タブを閉じる");
-      close.textContent = "×";
+      // 「+」ボタンのアイコンと同じ図形(CSSで45度回して×にする)。
+      close.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>';
       close.addEventListener("click", () => closeTab(id));
       tab.addEventListener("auxclick", event => { if (event.button === 1) closeTab(id); });
       tab.append(title, close);
@@ -82,8 +83,17 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     saveTabs();
   }
 
+  // タブを閉じたとき、本文が空のメモは、ゴミ箱へ移す(取り消しで戻せる)。
+  // 開いている文書と未保存の内容は、いまの内容で調べ、それ以外は保存ファイルを読んで調べる。
+  async function discardIfEmpty(id, state) {
+    if (!notes.has(id)) return;
+    const empty = state ? bodyIsEmpty(state.doc) : fileBodyIsEmpty(await desktop.notes("open", id));
+    if (empty) await trash(id);
+  }
+
   function closeTab(id) {
     if (!tabIds.includes(id)) return;
+    const state = currentDocument() === id ? view.state : pending.get(id);
     const next = currentDocument() === id ? neighbour(id) : undefined;
     dropTab(id);
     if (currentDocument() === id) {
@@ -91,6 +101,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
       else blank();
     }
     renderTabs();
+    discardIfEmpty(id, state).catch(report);
   }
 
   function render() {
@@ -306,6 +317,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     "save-notes": flush,
     "reveal-library": () => desktop.notes("reveal"),
     "reveal-note": id => desktop.notes("reveal", notes.has(id) ? id : undefined),
+    "close-tab": async () => closeTab(currentDocument()),
     "rename-note": rename,
     "trash-note": trash,
   };

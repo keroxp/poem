@@ -54,7 +54,6 @@ export function patchHeadings(headings, changes, state) {
 export function installOutlineView(view) {
   const root = document.documentElement;
   const list = document.querySelector(".outline-list");
-  const empty = document.querySelector(".outline-empty");
   // null は「数え直しが必要」。通常の編集では patchHeadings で更新する。
   let headings = null;
   let frame = 0;
@@ -104,7 +103,6 @@ export function installOutlineView(view) {
         return item;
       }));
       shownKey = key;
-      empty.hidden = headings.length > 0;
     }
     mark();
   }
@@ -120,7 +118,8 @@ export function installOutlineView(view) {
 
   return {
     // 文書が変わったとき。
-    refresh() { headings = null; shownKey = ""; schedule(); },
+    // 文書が変わったら、見出しがなくても一覧を作り直す(空の文書へ切り替えたとき、前の見出しを残さない)。
+    refresh() { headings = null; shownKey = "\0"; schedule(); },
     update(update) {
       const restored = update.transactions.some(tr => tr.effects.some(effect => effect.is(setNote)));
       if (restored) headings = null;

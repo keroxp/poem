@@ -47,6 +47,13 @@ function linkStyle(address) {
   });
 }
 
+const icon = paths => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const copyIcons = {
+  copy: icon('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>'),
+  done: icon('<path d="M20 6 9 17l-5-5"/>'),
+  failed: icon('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'),
+};
+
 class BlockCopy extends WidgetType {
   toDOM(view) {
     const button = document.createElement("button");
@@ -54,7 +61,7 @@ class BlockCopy extends WidgetType {
     button.className = "block-copy";
     button.setAttribute("aria-label", "ブロックをコピー");
     button.title = "ブロックをコピー";
-    button.textContent = "コピー";
+    button.innerHTML = copyIcons.copy;
     button.addEventListener("mousedown", event => event.preventDefault());
     button.addEventListener("click", async () => {
       const { state } = view;
@@ -69,11 +76,13 @@ class BlockCopy extends WidgetType {
       }
       try {
         await navigator.clipboard.writeText(state.doc.sliceString(first.from, end));
-        button.textContent = "コピー済み";
+        button.innerHTML = copyIcons.done;
+        button.title = "コピーしました";
       } catch {
-        button.textContent = "コピー失敗";
+        button.innerHTML = copyIcons.failed;
+        button.title = "コピーできませんでした";
       }
-      setTimeout(() => { button.textContent = "コピー"; }, 1300);
+      setTimeout(() => { button.innerHTML = copyIcons.copy; button.title = "ブロックをコピー"; }, 1300);
     });
     // ボタン自体は行の右端に絶対配置される。CodeMirrorは行頭の位置をウィジェットの
     // DOMで測るため、行頭に幅ゼロの目印を置き、カーソルが右端に描かれないようにする。

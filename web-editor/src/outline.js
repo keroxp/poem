@@ -123,26 +123,6 @@ function afterBlock(view, first) {
   return replaceRows(view, after, after, [emptyRow({ ...plain, depth })]);
 }
 
-export function commandEnter(view) {
-  if (!single(view)) return !view.compositionStarted;
-  const { state } = view;
-  const [first] = lineSelection(state);
-  if (first === 1) return toBody(view);
-  const style = styleAt(state, first);
-  if (style.kind !== "text") return afterBlock(view, first);
-  const line = state.doc.line(first);
-  if (!style.depth) return line.length ? splitBodyRow(view, first, true) : true;
-  if (style.depth !== 1) return true;
-
-  let parent = first - 1;
-  while (parent > 1 && styleAt(state, parent).depth) parent--;
-  if (parent === 1 || styleAt(state, parent).kind !== "text") return true;
-  const after = subtreeEnd(state, first);
-  if (line.length) return replaceRows(view, after, after, [emptyRow()]);
-  const children = readRows(state, first + 1, after).map(row => withDepth(row, -1));
-  return replaceRows(view, first, after, [emptyRow(), ...children]);
-}
-
 export function backspace(view) {
   if (!single(view)) return false;
   const { state } = view;

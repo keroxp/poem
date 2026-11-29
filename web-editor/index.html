@@ -11,7 +11,6 @@
       <nav class="desktop-notes" aria-label="文書">
         <header class="desktop-library-header">
           <h2>文書</h2>
-          <button type="button" data-new-note title="新規メモ" aria-label="新規メモ">+</button>
         </header>
         <div class="desktop-library"></div>
         <button type="button" data-sample="long">
@@ -26,13 +25,13 @@
       <section class="outline-panel" aria-labelledby="outline-title">
         <header class="desktop-library-header"><h2 id="outline-title">アウトライン</h2></header>
         <ol class="outline-list"></ol>
-        <p class="outline-empty" hidden>見出しがありません</p>
       </section>
       <div class="desktop-sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="右サイドバーの幅" tabindex="0" title="ドラッグで幅を変更（ダブルクリックで元に戻す）"></div>
     </aside>
     <div class="desktop-topbar">
       <button type="button" class="sidebar-toggle" title="左サイドバーを開閉（⌘B）" aria-label="左サイドバーを開閉" aria-pressed="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
       <div class="desktop-tabs" role="tablist" aria-label="開いている文書" hidden></div>
+      <button type="button" class="topbar-button" data-new-note title="新規メモ（⌘N）" aria-label="新規メモ"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button>
       <button type="button" class="sidebar-toggle" data-side="right" title="アウトラインを開閉（⌥⌘B）" aria-label="アウトラインを開閉" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg></button>
     </div>
     <header class="toolbar">

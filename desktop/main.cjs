@@ -70,6 +70,29 @@ function registerOutlineShortcuts() {
   });
 }
 
+// 表示メニューのチェックと、表示するショートカット。キー処理と開閉はエディタが行う。
+const viewItems = [
+  ["sidebar-left", "左サイドバー"],
+  ["sidebar-right", "右サイドバー"],
+  ["bottom-panel", "下パネル"],
+  ["format-bar", "文字装飾バー"],
+  ["zen", "ZEN"],
+];
+let viewState = { checked: { "sidebar-left": true, "format-bar": true }, shortcuts: {} };
+function registerViewMenu() {
+  ipcMain.on("set-view-menu", (event, state) => {
+    if (!fromEditor(event) || !state || typeof state !== "object") return;
+    const next = { checked: {}, shortcuts: {} };
+    for (const [id] of viewItems) {
+      next.checked[id] = state.checked?.[id] === true;
+      const accelerator = state.shortcuts?.[id];
+      if (mac && typeof accelerator === "string" && /^(?:(?:Ctrl|Alt|Shift|Cmd)\+)*[^+\s]+$/.test(accelerator)) next.shortcuts[id] = accelerator;
+    }
+    viewState = next;
+    setMenu();
+  });
+}
+
 function registerAppearance() {
   ipcMain.on("set-appearance", (event, source, background) => {
     if (!fromEditor(event) ||
@@ -179,6 +202,7 @@ function setMenu() {
       submenu: [
         edit("新規メモ", "new-note", "CmdOrCtrl+N"),
         edit("保存", "save-notes", "CmdOrCtrl+S"),
+        edit("タブを閉じる", "close-tab", "CmdOrCtrl+W"),
         { type: "separator" },
         edit("ファイルを表示", "reveal-note"),
         edit("保存先を表示", "reveal-library"),
@@ -213,6 +237,16 @@ function setMenu() {
         outline("単語選択を広げる", "grow"),
         outline("すべての一致を選択", "all-matches"),
       ],
+    },
+    {
+      label: "表示",
+      submenu: viewItems.flatMap(([id, label]) => [...(id === "zen" ? [{ type: "separator" }] : []), {
+        label,
+        type: "checkbox",
+        checked: viewState.checked[id] ?? false,
+        ...(viewState.shortcuts[id] ? { accelerator: viewState.shortcuts[id], registerAccelerator: false } : {}),
+        click: () => editorWindow?.webContents.send("editor-command", `view:${id}`),
+      }]),
     },
     { role: "windowMenu", label: "ウィンドウ" },
   ]));
@@ -284,6 +318,7 @@ if (!app.requestSingleInstanceLock()) {
     if (!devServer) registerRenderer();
     registerAppearance();
     registerOutlineShortcuts();
+    registerViewMenu();
     registerNotes();
     setMenu();
     app.setAboutPanelOptions({

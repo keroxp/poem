@@ -6,7 +6,7 @@ import { insertRows, parseNotation, pasteRich } from "../src/clipboard.js";
 import { automaticLinks, format, markActive, rubyContext, saveRuby, serializeRange, linkAddress, linkContext, saveLink } from "../src/inline.js";
 import { createNote, inlineAt, note, noteHistory, plain, readRow, styleAt } from "../src/note.js";
 import { wordAt } from "../src/words.js";
-import { activeBlock, arrange, toggleBlock, backspace, commandEnter, cycleKind, enter, indent, insertCode, selectAllMatches, stepLine, stepWord } from "../src/outline.js";
+import { activeBlock, arrange, toggleBlock, backspace, cycleKind, enter, indent, insertCode, selectAllMatches, stepLine, stepWord } from "../src/outline.js";
 
 const text = (text, depth = 0, spans) => ({ text, style: { ...plain, depth }, spans });
 
@@ -84,7 +84,7 @@ test("code and quote kinds preserve depth and commands leave the complete block"
   enter(view);
   view.type("\tsecond");
   assert.deepEqual(rows(view).slice(3, 5), [["first", 1, "code"], ["\tsecond", 1, "code"]]);
-  commandEnter(view);
+  insertCode(view);
   view.type("after");
   assert.deepEqual(rows(view).slice(5), [["after", 1, "text"], ["Sibling", 1, "text"]]);
   cycleKind(view);
