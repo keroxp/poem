@@ -16,7 +16,7 @@
 .desktop body {
   --left-size: var(--sidebar-width);
   --right-size: 0px;
-  grid-template: 61px auto minmax(0, 1fr) 32px / var(--left-size) minmax(0, 1fr) var(--right-size);
+  grid-template: auto auto minmax(0, 1fr) 32px / var(--left-size) minmax(0, 1fr) var(--right-size);
 }
 .desktop[data-sidebar-open="false"] body { --left-size: 0px; }
 .desktop[data-right-open="true"] body { --right-size: var(--right-sidebar-width, var(--sidebar-width)); }
@@ -134,11 +134,12 @@
 }
 
 .desktop .toolbar {
-  position: relative;
-  grid-area: 1 / 2;
+  grid-area: 2 / 2;
   min-height: 0;
+  height: 44px;
+  padding-block: 0;
   justify-content: center;
-  padding: 0 12px;
+  padding-inline: 12px;
   -webkit-app-region: drag;
 }
 
@@ -326,11 +327,23 @@
   background: var(--accent);
 }
 .desktop-sidebar-resizer:focus-visible { outline: 0; }
-.desktop .toolbar > .sidebar-toggle { position: absolute; inset-inline-start: 12px; inset-block-start: 15px; -webkit-app-region: no-drag; }
-.desktop .toolbar > .sidebar-toggle[data-side="right"] { inset-inline: auto 12px; }
-/* macOSの信号ボタンは、左のサイドバーを閉じると本文側のツールバーに重なる。 */
-.desktop[data-platform="darwin"][data-sidebar-open="false"] .toolbar > .sidebar-toggle:not([data-side="right"]) { inset-inline-start: 84px; }
-.desktop[data-platform="darwin"][data-sidebar-open="false"] .toolbar { padding-inline-start: 124px; }
+/* 最上段: サイドバーの開閉とタブ。文字装飾のツールバーはその下に置く。 */
+.desktop-topbar { display: none; }
+.desktop .desktop-topbar {
+  grid-area: 1 / 2;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  height: 38px;
+  padding-inline: 8px;
+  border-bottom: var(--theme-border-width, 1px) solid var(--border);
+  background: var(--paper);
+  -webkit-app-region: drag;
+}
+.desktop .desktop-topbar > .sidebar-toggle { align-self: center; flex: none; -webkit-app-region: no-drag; }
+/* macOSの信号ボタンは、左のサイドバーを閉じると本文側の最上段に重なる。 */
+.desktop[data-platform="darwin"][data-sidebar-open="false"] .desktop-topbar { padding-inline-start: 84px; }
+.desktop-topbar > .sidebar-toggle[data-side="right"] { margin-inline-start: auto; }
 .sidebar-toggle:hover { background: var(--surface); color: var(--text); }
 
 .sidebar-toggle {
@@ -350,21 +363,21 @@
 
 /* 文書のタブ。一覧のシングルクリックは斜体の仮タブ、ダブルクリックか編集で固定する。 */
 .desktop-tabs {
-  grid-area: 2 / 2;
+  flex: 1;
   display: flex;
   min-width: 0;
+  margin-inline: 6px;
   overflow-x: auto;
   scrollbar-width: none;
-  border-bottom: var(--theme-border-width, 1px) solid var(--border);
-  background: var(--paper);
 }
 .desktop-tabs[hidden] { display: none; }
 .desktop-tab {
+  -webkit-app-region: no-drag;
   display: flex;
   align-items: center;
   flex: 0 1 180px;
   min-width: 96px;
-  height: 34px;
+  height: 100%;
   border-inline-end: var(--theme-border-width, 1px) solid var(--border);
   color: var(--muted);
   cursor: default;

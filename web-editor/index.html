@@ -31,8 +31,12 @@
     <aside class="desktop-right-sidebar" aria-label="右サイドバー" hidden>
       <div class="desktop-sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="右サイドバーの幅" tabindex="0" title="ドラッグで幅を変更（ダブルクリックで元に戻す）"></div>
     </aside>
-    <header class="toolbar">
+    <div class="desktop-topbar">
       <button type="button" class="sidebar-toggle" title="左サイドバーを開閉（⌘B）" aria-label="左サイドバーを開閉" aria-pressed="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
+      <div class="desktop-tabs" role="tablist" aria-label="開いている文書" hidden></div>
+      <button type="button" class="sidebar-toggle" data-side="right" title="右サイドバーを開閉（⌥⌘B）" aria-label="右サイドバーを開閉" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg></button>
+    </div>
+    <header class="toolbar">
       <div class="wordmark"><span class="wordmark-icon" aria-hidden="true">P</span>Poem</div>
       <div class="sample-picker">
         <label for="sample">文書</label>
@@ -86,9 +90,7 @@
           </div>
         </details>
       </div>
-      <button type="button" class="sidebar-toggle" data-side="right" title="右サイドバーを開閉（⌥⌘B）" aria-label="右サイドバーを開閉" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg></button>
     </header>
-    <div class="desktop-tabs" role="tablist" aria-label="開いている文書" hidden></div>
     <main id="editor" aria-label="エディタ"></main>
     <footer class="status">
       <span id="position"></span>
