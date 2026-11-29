@@ -129,10 +129,7 @@
       <div class="settings-layout">
         <div class="settings-fields">
           <fieldset class="theme-library"><legend>テーマ</legend>
-            <label class="theme-auto"><input type="checkbox" data-auto-detect>OSの外観に合わせる</label>
-            <label data-theme-row="single">テーマ<select data-theme-setting="colorTheme"></select></label>
-            <label data-theme-row="auto">ライト<select data-theme-setting="preferredLightColorTheme"></select></label>
-            <label data-theme-row="auto">ダーク<select data-theme-setting="preferredDarkColorTheme"></select></label>
+            <label>テーマ<select data-theme-setting></select></label>
             <div class="theme-installed">
               <h3>読み込んだテーマ</h3>
               <ul data-user-themes></ul>
@@ -147,6 +144,9 @@
           </fieldset>
           <fieldset data-settings-group="配色"><legend>配色</legend>
             <button type="button" data-reset-colors>テーマの配色に戻す</button>
+          </fieldset>
+          <fieldset data-theme-shape><legend>角丸・枠線（px）</legend>
+            <button type="button" data-reset-shape>テーマの形に戻す</button>
           </fieldset>
           <fieldset data-settings-group="本文"><legend>本文</legend></fieldset>
           <fieldset data-settings-group="見出し"><legend>見出し</legend></fieldset>

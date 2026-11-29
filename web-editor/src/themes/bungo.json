@@ -1,0 +1,44 @@
+{
+  "format": "poem-theme",
+  "version": 1,
+  "name": "文机",
+  "type": "light",
+  "colors": {
+    "background": "#f8f0df",
+    "foreground": "#332923",
+    "muted": "#66574a",
+    "markup": "#7d6150",
+    "accent": "#8e332c",
+    "error": "#a32629",
+    "border": "#d7c2a5",
+    "surface": "#efe1c9",
+    "code": "#ede0ce",
+    "mark": "#e6c3af",
+    "heading.foreground": "#472a25",
+    "quote.foreground": "#5c4337",
+    "quote.background": "#f2e5cd",
+    "quote.border": "#a85342",
+    "codeBlock.foreground": "foreground",
+    "codeBlock.background": "code",
+    "ruby.foreground": "muted"
+  },
+  "fonts": {
+    "bodyFont": ["Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", "serif"]
+  },
+  "shape": {
+    "controlRadius": 3,
+    "panelRadius": 4,
+    "codeBlockRadius": 2,
+    "inlineCodeRadius": 2
+  },
+  "decorations": {
+    "bold": { "fontWeight": 700 },
+    "italic": { "fontStyle": "italic" },
+    "underline": { "textDecorationLine": "underline", "textDecorationColor": "#a85342" },
+    "strike": { "textDecorationLine": "line-through" },
+    "inlineCode": {},
+    "emphasis": { "textEmphasisStyle": "filled sesame", "textEmphasisColor": "#a85342" },
+    "ruby": {},
+    "link": { "textDecorationLine": "underline" }
+  }
+}

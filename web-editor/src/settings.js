@@ -1,8 +1,8 @@
 import "./settings.css";
 import { builtinThemes } from "./builtin-themes.js";
 import {
-  activeThemeId, addUserTheme, colorVariables, defaultSettings, groups, migrateLegacySettings, normalizedTypography,
-  readSettings, readUserThemes, removeUserTheme, restoreUserTheme, selectTheme, themeCss, themeList, typography,
+  addUserTheme, colorVariables, fontCss, groups, migrateLegacySettings, normalizedTypography,
+  readSettings, readUserThemes, removeUserTheme, restoreUserTheme, shapeFields, themeCss, themeList, typography,
 } from "./theme.js";
 
 const settingsKey = "poem-editor-settings-v3";
@@ -19,16 +19,26 @@ function readJson(key) {
   }
 }
 
-// 設定を読む。新しい設定がなければ、旧設定（配色プリセット方式）から移行する。旧設定は消さない。
+// OS 連動を使っていた設定は、移行時のテーマを固定して保存する。
 function loadSettings(themeIds) {
-  const saved = readJson(settingsKey) ?? readJson("narrative-editor-settings-v3");
-  if (saved) return readSettings(saved, themeIds);
+  const current = readJson(settingsKey);
+  const saved = current ?? readJson("narrative-editor-settings-v3");
+  if (saved) {
+    const prefersDark = saved.autoDetectColorScheme === true && matchMedia("(prefers-color-scheme: dark)").matches;
+    const settings = readSettings(saved, themeIds, prefersDark);
+    if (!current || Object.hasOwn(saved, "autoDetectColorScheme")) {
+      localStorage.setItem(settingsKey, JSON.stringify(settings));
+    }
+    return settings;
+  }
   let legacy = readJson(legacySettingsKey);
   if (!legacy) {
     legacy = readJson(olderSettingsKey);
     if (legacy?.wrapWidth === 700) legacy.wrapWidth = typography.wrapWidth.value;
   }
-  return readSettings(migrateLegacySettings(legacy) ?? defaultSettings, themeIds);
+  const migrated = legacy && migrateLegacySettings(legacy, matchMedia("(prefers-color-scheme: dark)").matches);
+  if (migrated) localStorage.setItem(settingsKey, JSON.stringify(migrated));
+  return migrated || readSettings(null, themeIds);
 }
 
 function variable(key) {
@@ -65,12 +75,10 @@ export function installEditorSettings(view, desktop) {
 
   const dialog = document.querySelector("#editor-settings");
   const root = document.documentElement;
-  const scheme = matchMedia("(prefers-color-scheme: dark)");
   const themeStyle = document.head.appendChild(document.createElement("style"));
   themeStyle.id = "poem-theme";
   const controls = new Map();
-  const autoDetect = dialog.querySelector("[data-auto-detect]");
-  const themeSelects = dialog.querySelectorAll("[data-theme-setting]");
+  const themeSelect = dialog.querySelector("[data-theme-setting]");
   const userList = dialog.querySelector("[data-user-themes]");
   const userEmpty = dialog.querySelector("[data-user-themes-empty]");
   const importInput = dialog.querySelector("[data-theme-file]");
@@ -78,12 +86,18 @@ export function installEditorSettings(view, desktop) {
   const themeMessage = themeStatus.querySelector("[data-theme-message]");
   const undoButton = themeStatus.querySelector("[data-undo-theme]");
   const resetColors = dialog.querySelector("[data-reset-colors]");
+  const shapeGroup = dialog.querySelector("[data-theme-shape]");
+  const resetShape = shapeGroup.querySelector("[data-reset-shape]");
+  const shapeControls = new Map();
 
-  const currentTheme = () => {
-    const id = activeThemeId(settings, scheme.matches);
-    return themes.find(theme => theme.id === id) ?? themes[0];
-  };
+  const currentTheme = () => themes.find(theme => theme.id === settings.colorTheme) ?? themes[0];
   const customizations = () => settings.colorCustomizations[currentTheme().id] ?? {};
+  const shapeCustomizations = () => settings.shapeCustomizations[currentTheme().id] ?? {};
+
+  function syncResetButtons() {
+    resetColors.disabled = !Object.keys(customizations()).length;
+    resetShape.disabled = !Object.keys(shapeCustomizations()).length;
+  }
 
   function save() {
     localStorage.setItem(settingsKey, JSON.stringify(settings));
@@ -96,14 +110,14 @@ export function installEditorSettings(view, desktop) {
 
   function apply() {
     const theme = currentTheme();
-    themeStyle.textContent = themeCss(theme, customizations());
+    themeStyle.textContent = themeCss(theme, customizations(), shapeCustomizations());
     for (const [key, field] of Object.entries(typography)) {
       const value = settings[key];
       root.style.setProperty(variable(key), field.type === "number" ? value + "px"
-        : value ? JSON.stringify(value) + ", " + field.fallback : field.fallback);
+        : fontCss(theme, key, value));
     }
     const background = hex(getComputedStyle(root).getPropertyValue("--paper").trim(), "#faf9f6");
-    const source = settings.autoDetectColorScheme ? "system" : theme.type;
+    const source = theme.type;
     if (nativeAppearance?.source !== source || nativeAppearance.background !== background) {
       nativeAppearance = { source, background };
       desktop.setAppearance(source, background);
@@ -119,21 +133,15 @@ export function installEditorSettings(view, desktop) {
   }
 
   function renderThemes() {
-    autoDetect.checked = settings.autoDetectColorScheme;
-    for (const row of dialog.querySelectorAll("[data-theme-row]")) {
-      row.hidden = (row.dataset.themeRow === "auto") !== settings.autoDetectColorScheme;
+    const builtin = document.createElement("optgroup");
+    builtin.label = "組み込み";
+    const installed = document.createElement("optgroup");
+    installed.label = "読み込んだテーマ";
+    for (const theme of themes) {
+      (theme.builtin ? builtin : installed).append(new Option(theme.name, theme.id));
     }
-    for (const select of themeSelects) {
-      const builtin = document.createElement("optgroup");
-      builtin.label = "組み込み";
-      const installed = document.createElement("optgroup");
-      installed.label = "読み込んだテーマ";
-      for (const theme of themes) {
-        (theme.builtin ? builtin : installed).append(new Option(theme.name, theme.id));
-      }
-      select.replaceChildren(builtin, ...(installed.children.length ? [installed] : []));
-      select.value = settings[select.dataset.themeSetting];
-    }
+    themeSelect.replaceChildren(builtin, ...(installed.children.length ? [installed] : []));
+    themeSelect.value = settings.colorTheme;
     userList.replaceChildren(...themes.filter(theme => !theme.builtin).map(theme => {
       const item = document.createElement("li");
       const name = document.createElement("span");
@@ -154,18 +162,25 @@ export function installEditorSettings(view, desktop) {
 
   // 画面の値を設定に合わせる。色は選択中のテーマとカスタマイズから求めた値を表示する。
   function sync() {
+    const theme = currentTheme();
     const style = getComputedStyle(root);
     const paper = hex(style.getPropertyValue("--paper").trim(), "#faf9f6");
     for (const [key, input] of controls) {
       if (typography[key]) {
         input.value = settings[key];
+        if (input.type === "text") input.placeholder = theme.fonts[key]?.[0] ?? typography[key].placeholder;
         continue;
       }
       const name = input.dataset.color;
       const value = customizations()[name] ?? style.getPropertyValue(colorVariables[name]).trim();
       input.value = value === "transparent" ? paper : hex(value, paper);
     }
-    resetColors.disabled = !Object.keys(customizations()).length;
+    const shape = { ...theme.shape, ...shapeCustomizations() };
+    for (const [key, input] of shapeControls) {
+      const themeRadius = key === "inlineCodeRadius" ? theme.decorations.inlineCode?.borderRadius : undefined;
+      input.value = shape[key] ?? themeRadius ?? shapeFields[key].value;
+    }
+    syncResetButtons();
     renderThemes();
   }
 
@@ -173,7 +188,7 @@ export function installEditorSettings(view, desktop) {
     save();
     apply();
     if (refresh) sync();
-    else resetColors.disabled = !Object.keys(customizations()).length;
+    else syncResetButtons();
   }
 
   function setCustomization(name, value) {
@@ -195,7 +210,6 @@ export function installEditorSettings(view, desktop) {
         input.max = field.max;
         input.step = field.step;
       } else if (field.type === "text") {
-        input.placeholder = field.placeholder;
         input.setAttribute("list", "editor-font-suggestions");
       } else {
         input.dataset.color = field.key;
@@ -215,6 +229,28 @@ export function installEditorSettings(view, desktop) {
       section.insertBefore(label, section.querySelector("button"));
       controls.set(key, input);
     }
+  }
+
+  for (const [key, field] of Object.entries(shapeFields)) {
+    const label = document.createElement("label");
+    label.textContent = field.label;
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = field.min;
+    input.max = field.max;
+    input.addEventListener("input", () => {
+      if (!Number.isFinite(input.valueAsNumber)) return;
+      const value = Math.max(field.min, Math.min(field.max, Math.round(input.valueAsNumber)));
+      const id = currentTheme().id;
+      settings.shapeCustomizations = {
+        ...settings.shapeCustomizations, [id]: { ...shapeCustomizations(), [key]: value },
+      };
+      commit(false);
+    });
+    input.addEventListener("change", sync);
+    label.append(input);
+    shapeGroup.insertBefore(label, resetShape);
+    shapeControls.set(key, input);
   }
 
   function clearStatus() {
@@ -241,7 +277,7 @@ export function installEditorSettings(view, desktop) {
     }
     userThemes = added.userThemes;
     saveThemes();
-    settings = selectTheme(settings, added.item.id, added.type);
+    settings = { ...settings, colorTheme: added.item.id };
     commit();
     showStatus(`「${added.item.name}」を追加しました`);
   }
@@ -266,18 +302,11 @@ export function installEditorSettings(view, desktop) {
     commit();
     showStatus(`「${name}」を元に戻しました`);
   });
-  autoDetect.addEventListener("change", () => {
+  themeSelect.addEventListener("change", () => {
     clearStatus();
-    settings = { ...settings, autoDetectColorScheme: autoDetect.checked };
+    settings = { ...settings, colorTheme: themeSelect.value };
     commit();
   });
-  for (const select of themeSelects) {
-    select.addEventListener("change", () => {
-      clearStatus();
-      settings = { ...settings, [select.dataset.themeSetting]: select.value };
-      commit();
-    });
-  }
   dialog.querySelector("[data-import-theme]").addEventListener("click", () => importInput.click());
   importInput.addEventListener("change", async () => {
     const [file] = importInput.files;
@@ -289,6 +318,10 @@ export function installEditorSettings(view, desktop) {
     delete settings.colorCustomizations[currentTheme().id];
     commit();
   });
+  resetShape.addEventListener("click", () => {
+    delete settings.shapeCustomizations[currentTheme().id];
+    commit();
+  });
   dialog.querySelector("[data-reset-metrics]").addEventListener("click", () => {
     const metrics = Object.entries(typography).filter(([, field]) => field.type === "number");
     settings = { ...settings, ...Object.fromEntries(metrics.map(([key, field]) => [key, field.value])) };
@@ -298,11 +331,6 @@ export function installEditorSettings(view, desktop) {
   dialog.addEventListener("close", () => {
     lastRemoved = null;
     view.focus();
-  });
-  scheme.addEventListener("change", () => {
-    if (!settings.autoDetectColorScheme) return;
-    apply();
-    if (dialog.open) sync();
   });
   apply();
 

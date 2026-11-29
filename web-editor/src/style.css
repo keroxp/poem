@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif;
   --paper: #fafafa;
   --text: #262626;
@@ -13,21 +13,6 @@
   --mark: #e4e7ef;
   --column-width: 700px;
   --page-gutter: clamp(20px, 5vw, 32px);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #1e2430;
-    --text: #dde4ef;
-    --muted: #a2aec1;
-    --markup: #9aa7bf;
-    --accent: #91baff;
-    --error: #ff9fa7;
-    --border: #343d4d;
-    --surface: #252d3b;
-    --code: #292f3b;
-    --mark: #34425b;
-  }
 }
 
 * { box-sizing: border-box; }
@@ -55,7 +40,7 @@ body {
 .toolbar {
   min-height: 55px;
   padding-block: 9px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--theme-border-width, 1px) solid var(--border);
 }
 
 .wordmark, .sample-picker {
@@ -76,7 +61,7 @@ body {
   place-items: center;
   width: 24px;
   height: 24px;
-  border-radius: 6px;
+  border-radius: var(--theme-control-radius, 6px);
   color: var(--text);
   background: var(--mark);
   font-family: Georgia, serif;
@@ -111,8 +96,8 @@ select {
   appearance: none;
   max-width: 100%;
   padding: 0.42rem 1.7rem 0.42rem 0.65rem;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  border: var(--theme-border-width, 1px) solid var(--border);
+  border-radius: var(--theme-control-radius, 6px);
   color: var(--text);
   background: var(--surface);
   font: inherit;
@@ -127,7 +112,7 @@ select:focus-visible {
 
 .status {
   min-height: 33px;
-  border-top: 1px solid var(--border);
+  border-top: var(--theme-border-width, 1px) solid var(--border);
   color: var(--muted);
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
@@ -235,8 +220,8 @@ select:focus-visible {
 #editor .note-block-start::before { inset-block-start: 8px; }
 #editor .note-block-end::before { inset-block-end: 8px; }
 #editor .note-code::before { background: var(--code); }
-#editor .note-code.note-block-start::before { border-start-start-radius: 5px; border-start-end-radius: 5px; }
-#editor .note-code.note-block-end::before { border-end-start-radius: 5px; border-end-end-radius: 5px; }
+#editor .note-code.note-block-start::before { border-start-start-radius: var(--theme-code-block-radius, 5px); border-start-end-radius: var(--theme-code-block-radius, 5px); }
+#editor .note-code.note-block-end::before { border-end-start-radius: var(--theme-code-block-radius, 5px); border-end-end-radius: var(--theme-code-block-radius, 5px); }
 #editor .note-quote::before { inset-inline-end: auto; width: 3px; background: var(--markup); }
 
 .block-copy {
@@ -268,7 +253,7 @@ select:focus-visible {
 
 .note-inline-code {
   margin-inline: 0.15em;
-  border-radius: 4px;
+  border-radius: var(--theme-inline-code-radius, 4px);
   padding: 0.12em 0.4em;
   box-decoration-break: clone;
   background: var(--code);
@@ -277,8 +262,8 @@ select:focus-visible {
 }
 
 button, .editor-actions summary {
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  border: var(--theme-border-width, 1px) solid var(--border);
+  border-radius: var(--theme-control-radius, 6px);
   padding: 0.36rem 0.55rem;
   color: var(--text);
   background: var(--surface);
@@ -311,8 +296,8 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px 
   width: max-content;
   max-width: calc(100vw - 28px);
   padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
+  border: var(--theme-border-width, 1px) solid var(--border);
+  border-radius: var(--theme-panel-radius, 7px);
   background: var(--paper);
   box-shadow: 0 4px 14px #0002;
 }
@@ -327,8 +312,8 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px 
 
 #link-dialog, #ruby-dialog {
   width: min(440px, calc(100vw - 32px));
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  border: var(--theme-border-width, 1px) solid var(--border);
+  border-radius: var(--theme-panel-radius, 12px);
   padding: 22px;
   color: var(--text);
   background: var(--paper);
@@ -342,8 +327,8 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px 
 #link-form input, #ruby-form input {
   width: 100%;
   padding: 0.4rem;
-  border: 1px solid var(--border);
-  border-radius: 5px;
+  border: var(--theme-border-width, 1px) solid var(--border);
+  border-radius: var(--theme-control-radius, 5px);
   color: var(--text);
   background: var(--surface);
   font: inherit;
@@ -392,7 +377,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px 
   border: 0;
   font-size: 0.8125rem;
 }
-#editor .cm-panels-top { border-bottom: 1px solid var(--border); }
+#editor .cm-panels-top { border-bottom: var(--theme-border-width, 1px) solid var(--border); }
 
 .find-bar {
   display: grid;
@@ -409,8 +394,8 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px 
   flex: 1;
   min-width: 0;
   padding: 0.3rem 0.5rem;
-  border: 1px solid var(--border);
-  border-radius: 5px;
+  border: var(--theme-border-width, 1px) solid var(--border);
+  border-radius: var(--theme-control-radius, 5px);
   color: var(--text);
   background: var(--surface);
   font: inherit;
@@ -421,8 +406,8 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px 
 .find-bar button {
   min-width: 26px;
   padding: 0.25rem 0.4rem;
-  border: 1px solid transparent;
-  border-radius: 5px;
+  border: var(--theme-border-width, 1px) solid transparent;
+  border-radius: var(--theme-control-radius, 5px);
   color: var(--text);
   background: transparent;
   font: inherit;

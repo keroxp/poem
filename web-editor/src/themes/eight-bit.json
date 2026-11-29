@@ -1,0 +1,42 @@
+{
+  "format": "poem-theme",
+  "version": 1,
+  "name": "8ビット",
+  "type": "dark",
+  "colors": {
+    "background": "#191b30",
+    "foreground": "#f7ebcd",
+    "muted": "#b9b9d8",
+    "markup": "#a59ac9",
+    "accent": "#85edbf",
+    "error": "#ff9eaa",
+    "border": "#70638f",
+    "surface": "#282640",
+    "code": "#30294c",
+    "mark": "#344f53",
+    "heading.foreground": "#ffd473",
+    "quote.foreground": "#b9f1df",
+    "quote.background": "#23363e",
+    "quote.border": "accent",
+    "codeBlock.foreground": "#f7d8ff",
+    "codeBlock.background": "code",
+    "ruby.foreground": "muted"
+  },
+  "shape": {
+    "controlRadius": 0,
+    "panelRadius": 0,
+    "codeBlockRadius": 0,
+    "inlineCodeRadius": 0,
+    "borderWidth": 2
+  },
+  "decorations": {
+    "bold": { "fontWeight": 800, "color": "#ffd473" },
+    "italic": { "fontStyle": "italic" },
+    "underline": { "textDecorationLine": "underline", "textDecorationStyle": "double", "textDecorationColor": "#85edbf" },
+    "strike": { "textDecorationLine": "line-through" },
+    "inlineCode": { "backgroundColor": "#3e305b" },
+    "emphasis": { "textEmphasisStyle": "filled triangle", "textEmphasisColor": "#ffd473" },
+    "ruby": {},
+    "link": { "textDecorationLine": "underline", "textDecorationStyle": "dotted" }
+  }
+}

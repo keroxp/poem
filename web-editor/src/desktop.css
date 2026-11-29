@@ -13,14 +13,6 @@
   --sidebar-width: clamp(184px, 21vw, 244px);
 }
 
-@media (prefers-color-scheme: dark) {
-  .desktop {
-    --paper: #222622;
-    --text: #e0e3d8;
-    --accent: #a1d5b9;
-  }
-}
-
 .desktop body {
   grid-template: 61px minmax(0, 1fr) 32px / var(--sidebar-width) minmax(0, 1fr);
 }
@@ -32,7 +24,7 @@
   display: flex;
   flex-direction: column;
   padding: 20px 14px 15px;
-  border-inline-end: 1px solid var(--border);
+  border-inline-end: var(--theme-border-width, 1px) solid var(--border);
   background: var(--sidebar);
 }
 
@@ -55,7 +47,7 @@
   place-items: center;
   width: 24px;
   height: 26px;
-  border-radius: 4px 8px 4px 4px;
+  border-radius: var(--theme-control-radius, 4px 8px 4px 4px);
   background: var(--selected);
   color: var(--selected-text);
   font-size: 1rem;
@@ -83,8 +75,8 @@
   min-width: 0;
   min-height: 40px;
   padding-inline: 9px;
-  border: 1px solid transparent;
-  border-radius: 7px;
+  border: var(--theme-border-width, 1px) solid transparent;
+  border-radius: var(--theme-control-radius, 7px);
   background: transparent;
   font-size: 0.875rem;
   text-align: start;
@@ -116,7 +108,7 @@
   margin: auto 6px 0;
   overflow: hidden;
   padding: 12px 3px 0;
-  border-top: 1px solid var(--border);
+  border-top: var(--theme-border-width, 1px) solid var(--border);
   color: var(--muted);
   font: 0.75rem ui-monospace, monospace;
   text-overflow: ellipsis;
@@ -148,7 +140,7 @@
   align-items: center;
   gap: 2px;
   padding-inline-end: 7px;
-  border-inline-end: 1px solid var(--border);
+  border-inline-end: var(--theme-border-width, 1px) solid var(--border);
 }
 
 .desktop .editor-actions > button, .desktop .editor-actions summary, .desktop-format button {
@@ -280,8 +272,8 @@
 
 #rename-note {
   width: min(440px, calc(100vw - 32px));
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  border: var(--theme-border-width, 1px) solid var(--border);
+  border-radius: var(--theme-panel-radius, 12px);
   padding: 20px;
   color: var(--text);
   background: var(--paper);
@@ -289,6 +281,6 @@
 
 #rename-note h2 { margin: 0 0 14px; font-size: 1.125rem; }
 #rename-note label { display: grid; gap: 5px; font-size: 0.875rem; }
-#rename-note input { width: 100%; padding: 6px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 5px; }
+#rename-note input { width: 100%; padding: 6px; color: var(--text); background: var(--surface); border: var(--theme-border-width, 1px) solid var(--border); border-radius: var(--theme-control-radius, 5px); }
 #rename-note .dialog-actions { margin-top: 14px; }
 #rename-note::backdrop { background: #0006; }

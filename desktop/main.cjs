@@ -59,7 +59,7 @@ function fromEditor(event) {
 function registerAppearance() {
   ipcMain.on("set-appearance", (event, source, background) => {
     if (!fromEditor(event) ||
-        !["system", "light", "dark"].includes(source) ||
+        !["light", "dark"].includes(source) ||
         typeof background !== "string" || !/^#[0-9a-f]{6}$/i.test(background)) return;
     nativeTheme.themeSource = source;
     editorWindow.setBackgroundColor(background);

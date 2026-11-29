@@ -1,0 +1,61 @@
+{
+  "format": "poem-theme",
+  "version": 1,
+  "name": "夜の読書",
+  "type": "dark",
+  "colors": {
+    "background": "#1b2029",
+    "foreground": "#e4e0d8",
+    "muted": "#a2aec1",
+    "markup": "#9aa7bf",
+    "accent": "#f2b16b",
+    "error": "#ff9fa7",
+    "border": "#343d4d",
+    "surface": "#252d3b",
+    "code": "#292f3b",
+    "mark": "#34425b",
+    "heading.foreground": "#ffd9a8",
+    "quote.foreground": "#b9c4d6",
+    "quote.background": "#232a36",
+    "quote.border": "#f2b16b",
+    "codeBlock.foreground": "foreground",
+    "codeBlock.background": "#141820",
+    "ruby.foreground": "#b9c4d6"
+  },
+  "decorations": {
+    "bold": {
+      "fontWeight": 800,
+      "color": "#ffd9a8"
+    },
+    "italic": {
+      "fontStyle": "italic",
+      "color": "#b9c4d6"
+    },
+    "underline": {
+      "textDecorationColor": "#f2b16b",
+      "textDecorationStyle": "wavy"
+    },
+    "strike": {
+      "textDecorationLine": "line-through",
+      "textDecorationColor": "#f2b16b",
+      "color": "#8a94a6"
+    },
+    "inlineCode": {
+      "backgroundColor": "#141820",
+      "color": "#f2b16b",
+      "borderRadius": 4
+    },
+    "emphasis": {
+      "textEmphasisStyle": "filled circle",
+      "textEmphasisColor": "#f2b16b"
+    },
+    "ruby": {
+      "color": "#ffd9a8"
+    },
+    "link": {
+      "color": "#f2b16b",
+      "textDecorationLine": "underline",
+      "textDecorationStyle": "dotted"
+    }
+  }
+}

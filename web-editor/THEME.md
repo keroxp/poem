@@ -2,8 +2,8 @@
 
 VS Code の配色テーマと同じ考え方で、見た目を**テーマ**と**設定**に分けます。
 
-- **テーマ**: 色と文字装飾をまとめた JSON です。組み込みテーマも、読み込んだテーマも同じ形式で、1つの一覧に並びます。
-- **設定**: どのテーマを使うか、テーマごとの配色カスタマイズ、フォント・サイズなどの文字組みです。テーマには含めません。
+- **テーマ**: 色、形、既定のフォント、文字装飾をまとめた JSON です。組み込みテーマも、読み込んだテーマも同じ形式で、1つの一覧に並びます。
+- **設定**: 使うテーマ、テーマごとの配色と形の調整、優先するフォントや文字サイズなどを保存します。
 
 テーマは CSS 変数のスタイルシートに変換して適用します。実装は `src/theme.js`（形式・検証・CSS 変換・一覧と設定の操作）、`src/builtin-themes.js`（組み込みテーマの読み込み）、`src/settings.js`（設定ダイアログ・保存・適用）です。
 
@@ -11,8 +11,6 @@ VS Code の配色テーマと同じ考え方で、見た目を**テーマ**と**
 | --- | --- |
 | 配色テーマの拡張機能（`*-color-theme.json`） | テーマの JSON（`src/themes/*.json`、読み込んだ JSON） |
 | `workbench.colorTheme` | `colorTheme` |
-| `window.autoDetectColorScheme` | `autoDetectColorScheme`（OSの外観に合わせる） |
-| `workbench.preferredLightColorTheme` / `preferredDarkColorTheme` | `preferredLightColorTheme` / `preferredDarkColorTheme` |
 | `workbench.colorCustomizations` の `"[テーマ名]"` | `colorCustomizations`（テーマの id ごと） |
 | `tokenColors` | `decorations` |
 | `editor.fontSize` などのエディタ設定 | 文字組みの設定 |
@@ -36,6 +34,10 @@ VS Code の配色テーマと同じ考え方で、見た目を**テーマ**と**
     "heading.foreground": "#ffd9a8",
     "quote.border": "#f2b16b"
   },
+  "shape": {
+    "controlRadius": 4,
+    "panelRadius": 8
+  },
   "decorations": {
     "bold": { "fontWeight": 800, "color": "#ffd9a8" },
     "link": { "color": "#f2b16b", "textDecorationStyle": "dotted" }
@@ -50,7 +52,33 @@ VS Code の配色テーマと同じ考え方で、見た目を**テーマ**と**
 | `type` | はい | `"light"` または `"dark"`。書かれていない色の既定値と、ウィンドウの外観を決める |
 | `name` | いいえ | テーマ名（80文字以内）。省略するとファイル名 |
 | `colors` | いいえ | 色。書かれていない色は既定値で補う |
+| `shape` | いいえ | 角丸と枠線の太さ |
+| `fonts` | いいえ | テーマで使う既定のフォント |
 | `decorations` | いいえ | 文字装飾のスタイル |
+
+### `fonts`
+
+`bodyFont`、`headingFont`、`quoteFont`、`codeFont` に、優先順でフォント名を1〜8件指定できます。`serif` や `monospace` などの総称も指定できます。
+
+```json
+{ "bodyFont": ["Hiragino Mincho ProN", "Yu Mincho", "serif"] }
+```
+
+見出しと引用は、専用のフォント指定がなければ本文と同じフォントを使います。設定画面で入力したフォントはテーマの既定より優先します。欄を空にするとテーマで指定したフォントが使われます。
+
+### `shape`
+
+値は px 単位の整数です。角丸を `0` にすると四角になります。
+
+| キー | 範囲 | 用途 |
+| --- | --- | --- |
+| `controlRadius` | 0〜24 | ボタン、入力欄、サイドバーの文書項目の角丸 |
+| `panelRadius` | 0〜24 | ダイアログ、メニュー、設定の表示例の角丸 |
+| `codeBlockRadius` | 0〜24 | コードブロックの角丸 |
+| `inlineCodeRadius` | 0〜16 | インラインコードの角丸。`decorations.inlineCode.borderRadius` より優先 |
+| `borderWidth` | 1〜4 | パネルや操作部品の枠線の太さ |
+
+省略した項目は標準の見た目を使います。設定の「角丸・枠線（px）」で調整した値はテーマごとに保存され、「テーマの形に戻す」で解除できます。
 
 ### `colors`
 
@@ -141,9 +169,12 @@ VS Code の配色テーマと同じ考え方で、見た目を**テーマ**と**
 | ローズバス | `rose-bath` | `dark` | 深いプラム、ローズピンク、シャンパンゴールド。[Rosé Pine の配色](https://rosepinetheme.com/palette/)を参考にしたテーマ |
 | モード | `mode` | `dark` | 黒とチャコールグレーに淡いライラックのリンク色 |
 | こたつ | `kotatsu` | `light` | 温かいクリーム色に朱色やみかん色 |
-| あの夏 | `ano-natsu` | `light` | 縁側の日陰を思わせる青白い背景に夏空の青、引用に稲の緑 |
+| 青凪 | `ano-natsu` | `light` | 青白い背景、淡い水色の引用・コード欄、濃い青の見出し |
+| 8ビット | `eight-bit` | `dark` | 紺の背景にミントと黄色、角丸なしで太めの枠線 |
+| 文机 | `bungo` | `light` | 生成りの紙に墨色と朱色、本文・見出し・引用に明朝体 |
+| 夜の読書 | `night-reading` | `dark` | 青みがかった暗い背景に琥珀色の見出しや装飾。同梱サンプルと同じ配色 |
 
-- 読み込むと一覧の末尾に追加し、そのテーマを使う設定にします。OS の外観に合わせている場合は、テーマの `type` に応じてライト側かダーク側に設定します。既存のテーマと設定はほかに変わりません。
+- 読み込むと一覧の末尾に追加し、そのテーマを適用します。
 - 名前が既存のテーマと重なる場合は「名前 (2)」のように番号を付けます。読み込めるのは50件までです。
 - 読み込んだテーマは、読み込んだ JSON の原文のまま localStorage の `poem-editor-themes-v2` に `[{ "id", "name", "source" }]` の形で保存します。起動時に検証し直し、壊れたものは捨てます。
 - 「読み込んだテーマ」の一覧で削除できます。そのテーマを使っていた設定は、同じ `type` の組み込みテーマ（ライトはペーパー、ダークはミッドナイト）に戻ります。そのテーマの配色カスタマイズも消えます。
@@ -155,11 +186,9 @@ localStorage の `poem-editor-settings-v3` に保存します。
 
 | キー | 既定値 | 内容 |
 | --- | --- | --- |
-| `autoDetectColorScheme` | `true` | OS の外観に合わせてテーマを切り替える |
-| `preferredLightColorTheme` | `"paper"` | OS がライトのときのテーマ |
-| `preferredDarkColorTheme` | `"midnight"` | OS がダークのときのテーマ |
-| `colorTheme` | `"paper"` | OS の外観に合わせないときのテーマ |
+| `colorTheme` | `"paper"` | アプリで使うテーマ |
 | `colorCustomizations` | `{}` | テーマの id → 上書きする色（`colors` と同じキー） |
+| `shapeCustomizations` | `{}` | テーマの id → 上書きする形（`shape` と同じキー） |
 | `bodyFont` | システムフォント | 本文のフォント |
 | `fontSize` | 15（11〜28 px） | 本文のフォントサイズ |
 | `lineHeight` | 28（16〜56 px） | 本文の行の高さ |
@@ -180,10 +209,10 @@ localStorage の `poem-editor-settings-v3` に保存します。
 
 ### 旧設定からの移行
 
-旧版の `narrative-editor-settings-v3` と `narrative-editor-themes-v2` から設定とテーマを引き継ぎます。`format` が `"narrative-theme"` のテーマも読み込めます。v3 の設定がなければ、旧形式の `narrative-editor-settings-v2`（なければ v1）から次のように引き継ぎます。
+旧版の設定とテーマを引き継ぎます。旧設定がOS連動の場合は、初回起動時のOSの外観に対応するテーマを選んで保存します。`format` が `"narrative-theme"` のテーマも読み込めます。v3 の設定がなければ、旧形式の `narrative-editor-settings-v2`（なければ v1）から次のように引き継ぎます。
 
-- 配色プリセット「システム」は、OS の外観に合わせる設定（ライト: ペーパー、ダーク: ミッドナイト）にします。
-- 「ペーパー」「セピア」「ミッドナイト」は、OS の外観に合わせず、同じ組み込みテーマを使う設定にします。
+- 配色プリセット「システム」は、初回起動時にOSがライトならペーパー、ダークならミッドナイトに固定します。
+- 「ペーパー」「セピア」「ミッドナイト」は、同じ組み込みテーマを使います。
 - 個別に指定していた色は、そのテーマの配色カスタマイズにします。「システム」の場合はペーパーとミッドナイトの両方に入れます。
 - フォント・サイズ・行高・幅はそのまま引き継ぎます。
 
@@ -192,7 +221,7 @@ localStorage の `poem-editor-settings-v3` に保存します。
 - 使っているテーマを、配色カスタマイズと既定値と合わせて、1枚のスタイルシート `<style id="poem-theme">` に変換します。`:root:root` に `color-scheme` とすべての色の CSS 変数を書き、`style.css` の既定値より優先させます。
 - 文字装飾は、許可したプロパティだけを検証してから CSS にします。JSON の値がそのまま CSS に入ることはありません。フォント名は `JSON.stringify` で引用符に包みます。エディタ本体と設定ダイアログの表示例の両方に適用します。
 - 文字組みの設定は `<html>` の `style` に CSS 変数（`--editor-font-size` など）として設定します。
-- ウィンドウの外観は、OS の外観に合わせる場合は `system`、それ以外はテーマの `type` として `desktop.setAppearance` に渡します。
+- ウィンドウの外観にはテーマの `type`（`light` または `dark`）を `desktop.setAppearance` に渡します。
 
 ```css
 :root:root {

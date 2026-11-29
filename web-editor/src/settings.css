@@ -91,8 +91,8 @@
 #editor-settings {
   width: min(690px, calc(100% - 32px));
   max-height: min(720px, calc(100dvh - 44px));
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  border: var(--theme-border-width, 1px) solid var(--border);
+  border-radius: var(--theme-panel-radius, 14px);
   padding: 0;
   color: var(--text);
   background: var(--paper);
@@ -109,7 +109,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 14px 20px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--theme-border-width, 1px) solid var(--border);
   background: var(--paper);
 }
 
@@ -130,8 +130,8 @@
   min-width: 0;
   gap: 7px;
   margin: 0;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border: var(--theme-border-width, 1px) solid var(--border);
+  border-radius: var(--theme-panel-radius, 8px);
   padding: 8px 10px 10px;
   font-size: 0.875rem;
 }
@@ -149,8 +149,8 @@
 .settings-fields input, .settings-fields select {
   width: 100%;
   min-height: 29px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
+  border: var(--theme-border-width, 1px) solid var(--border);
+  border-radius: var(--theme-control-radius, 5px);
   padding: 3px 6px;
   color: var(--text);
   background: var(--surface);
@@ -165,8 +165,8 @@
 .settings-preview {
   position: sticky;
   top: 70px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
+  border: var(--theme-border-width, 1px) solid var(--border);
+  border-radius: var(--theme-panel-radius, 9px);
   padding: 14px;
   font-family: var(--editor-body-font);
   font-size: var(--editor-font-size);
@@ -176,19 +176,17 @@
 
 .settings-preview h3, .settings-preview p { margin: 0 0 9px; }
 .settings-preview blockquote { margin: 0 0 9px; border-inline-start: 3px solid; padding-inline-start: 8px; }
-.settings-preview pre { margin: 0 0 9px; border-radius: 4px; padding: 4px 7px; white-space: pre-wrap; }
+.settings-preview pre { margin: 0 0 9px; border-radius: var(--theme-code-block-radius, 4px); padding: 4px 7px; white-space: pre-wrap; }
 .settings-preview > span { text-decoration: underline; }
 
-.settings-fields .theme-auto { display: flex; justify-content: start; gap: 6px; }
-.settings-fields .theme-auto input { width: auto; min-height: 0; }
-.theme-installed { display: grid; gap: 6px; margin-top: 4px; border-top: 1px solid var(--border); padding-top: 8px; }
+.theme-installed { display: grid; gap: 6px; margin-top: 4px; border-top: var(--theme-border-width, 1px) solid var(--border); padding-top: 8px; }
 .theme-installed h3 { margin: 0; font-size: inherit; font-weight: 600; }
 .theme-installed ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .theme-installed li { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .theme-installed li > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .theme-installed li > small { color: var(--muted); }
 .theme-empty { margin: 0; color: var(--muted); font-size: 0.8125rem; }
-.theme-empty[hidden], .settings-fields label[hidden] { display: none; }
+.theme-empty[hidden] { display: none; }
 .theme-status { display: flex; align-items: start; gap: 8px; color: var(--muted); font-size: 0.8125rem; }
 .theme-status[hidden] { display: none; }
 .theme-status > span { flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; }

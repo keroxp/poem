@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  activeThemeId, addUserTheme, baseColorKeys, builtinThemeIds, colorVariables, decorationTargets, decorationCss, defaultColors, defaultSettings, migrateLegacySettings,
-  parseTheme, readSettings, readUserThemes, removeUserTheme, resolveColors, restoreUserTheme, selectTheme, ThemeError,
+  addUserTheme, baseColorKeys, builtinThemeIds, colorVariables, decorationTargets, decorationCss, defaultColors, defaultSettings, fontCss, migrateLegacySettings,
+  parseTheme, readSettings, readUserThemes, removeUserTheme, resolveColors, restoreUserTheme, ThemeError,
   themeCss, themeList, validateTheme,
 } from "../src/theme.js";
 
@@ -90,12 +90,14 @@ test("同梱のサンプルを読み込める", () => {
   assert.equal(sample.type, "dark");
   assert.equal(Object.keys(sample.decorations).length, 8);
   assert.deepEqual(parseTheme(source.replace('"poem-theme"', '"narrative-theme"')), sample);
+  assert.equal(themeCss(validateTheme(builtins["night-reading"])), themeCss(sample));
 });
 
 test("読み込んだテーマは組み込みテーマと同じ一覧に追加する", () => {
   const names = themeList(builtins, []).map(item => item.name);
   assert.deepEqual(names, [
-    "ペーパー", "セピア", "ミッドナイト", "ダーク", "リボン", "リネン", "ローズバス", "モード", "こたつ", "あの夏",
+    "ペーパー", "セピア", "ミッドナイト", "ダーク", "リボン", "リネン", "ローズバス", "モード", "こたつ", "青凪",
+    "8ビット", "文机", "夜の読書",
   ]);
   let { userThemes, item } = addUserTheme([], names, theme({ name: "ペーパー" }), "file", "user-a");
   assert.equal(item.name, "ペーパー (2)");
@@ -108,31 +110,70 @@ test("読み込んだテーマは組み込みテーマと同じ一覧に追加�
   assert.throws(() => addUserTheme(userThemes, names, "{", "x", "user-c"), ThemeError);
 });
 
-test("使うテーマを選ぶ", () => {
-  const settings = readSettings(null, builtinThemeIds);
-  assert.equal(activeThemeId(settings, false), "paper");
-  assert.equal(activeThemeId(settings, true), "midnight");
-  assert.equal(selectTheme(settings, "user-a", "dark").preferredDarkColorTheme, "user-a");
-  const fixed = { ...settings, autoDetectColorScheme: false, colorTheme: "sepia" };
-  assert.equal(activeThemeId(fixed, true), "sepia");
-  assert.equal(selectTheme(fixed, "user-a", "dark").colorTheme, "user-a");
+test("従来のOS連動は移行時に固定し、手動選択と新規設定はOSの外観から独立する", () => {
+  const previous = {
+    autoDetectColorScheme: true, colorTheme: "paper",
+    preferredLightColorTheme: "sepia", preferredDarkColorTheme: "eight-bit",
+  };
+  assert.equal(readSettings(previous, builtinThemeIds, false).colorTheme, "sepia");
+  const migrated = readSettings(previous, builtinThemeIds, true);
+  assert.equal(migrated.colorTheme, "eight-bit");
+  assert.deepEqual(readSettings(migrated, builtinThemeIds, false), migrated);
+  assert.equal(readSettings({ ...previous, autoDetectColorScheme: false }, builtinThemeIds, true).colorTheme, "paper");
+  assert.equal(readSettings({ autoDetectColorScheme: true }, builtinThemeIds, true).colorTheme, "midnight");
+  assert.equal(readSettings(null, builtinThemeIds, true).colorTheme, "paper");
 });
 
 test("読み込んだテーマを削除して元に戻せる", () => {
   const userThemes = [{ id: "user-a", name: "A", source: theme({ type: "dark" }) }];
   const settings = {
-    ...defaultSettings, colorTheme: "user-a", preferredDarkColorTheme: "user-a",
+    ...defaultSettings, colorTheme: "user-a",
     colorCustomizations: { "user-a": { accent: "#000000" }, paper: { accent: "#111111" } },
+    shapeCustomizations: { "user-a": { controlRadius: 0 }, paper: { borderWidth: 2 } },
   };
   const result = removeUserTheme(userThemes, settings, "user-a", "dark");
   assert.deepEqual(result.userThemes, []);
   assert.equal(result.settings.colorTheme, "midnight");
-  assert.equal(result.settings.preferredDarkColorTheme, "midnight");
   assert.deepEqual(result.settings.colorCustomizations, { paper: { accent: "#111111" } });
+  assert.deepEqual(result.settings.shapeCustomizations, { paper: { borderWidth: 2 } });
   const restored = restoreUserTheme(result.userThemes, result.settings, result.removed);
   assert.deepEqual(restored.userThemes, userThemes);
   assert.deepEqual(restored.settings, settings);
   assert.equal(removeUserTheme(userThemes, settings, "paper", "light"), null);
+});
+
+test("テーマごとの角丸と枠線を検証し、保存した値を装飾より優先する", () => {
+  const parsed = parseTheme(theme({
+    shape: { controlRadius: 0, borderWidth: 2 },
+    decorations: { inlineCode: { borderRadius: 8 } },
+  }));
+  const settings = readSettings({
+    shapeCustomizations: {
+      paper: { inlineCodeRadius: 0, borderWidth: 3, panelRadius: "24px", codeBlockRadius: -1, other: 4 },
+      missing: { controlRadius: 0 },
+    },
+  }, builtinThemeIds);
+  assert.deepEqual(settings.shapeCustomizations, { paper: { inlineCodeRadius: 0, borderWidth: 3 } });
+  assert.match(themeCss(parsed), /border-radius: 8px/);
+  const css = themeCss(parsed, {}, settings.shapeCustomizations.paper);
+  assert.match(css, /--theme-control-radius: 0px/);
+  assert.match(css, /--theme-inline-code-radius: 0px/);
+  assert.match(css, /--theme-border-width: 3px/);
+  assert.doesNotMatch(css, /border-radius: 8px/);
+  assert.ok(problems(theme({ shape: { panelRadius: 1.5 } })).some(line => line.startsWith("shape.panelRadius")));
+  assert.ok(problems(theme({ shape: [] })).some(line => line.startsWith("shape:")));
+});
+
+test("テーマの既定フォントを順に適用し、設定で指定したフォントを優先する", () => {
+  const bungo = validateTheme(builtins.bungo);
+  assert.match(fontCss(bungo, "bodyFont"), /^"Hiragino Mincho ProN", "Yu Mincho", .*serif/);
+  assert.match(fontCss(bungo, "bodyFont", "Georgia"), /^"Georgia", "Hiragino Mincho ProN"/);
+  assert.equal(fontCss(bungo, "headingFont"), "var(--editor-body-font)");
+  assert.equal(fontCss(bungo, "codeFont"), "var(--editor-system-mono)");
+  const imported = parseTheme(theme({ fonts: { quoteFont: ['Fira "Code"', "monospace"] } }));
+  assert.equal(fontCss(imported, "quoteFont"), String.raw`"Fira \"Code\"", monospace, var(--editor-body-font)`);
+  assert.ok(problems(theme({ fonts: { bodyFont: "serif", codeFont: [42], unknown: ["serif"] } }))
+    .filter(line => line.startsWith("fonts.")).length === 3);
 });
 
 test("壊れた保存内容は読み飛ばす", () => {
@@ -150,14 +191,14 @@ test("壊れた保存内容は読み飛ばす", () => {
 
 test("旧設定（配色プリセット）から移行する", () => {
   const system = migrateLegacySettings({ preset: "system", accent: "#123456", fontSize: 18, quoteBar: "#000000" });
-  assert.equal(system.autoDetectColorScheme, true);
+  assert.equal(system.colorTheme, "paper");
+  assert.equal(migrateLegacySettings({ preset: "system" }, true).colorTheme, "midnight");
   assert.equal(system.fontSize, 18);
   assert.deepEqual(system.colorCustomizations, {
     paper: { accent: "#123456", "quote.border": "#000000" },
     midnight: { accent: "#123456", "quote.border": "#000000" },
   });
   const sepia = migrateLegacySettings({ preset: "sepia" });
-  assert.equal(sepia.autoDetectColorScheme, false);
   assert.equal(sepia.colorTheme, "sepia");
   assert.deepEqual(sepia.colorCustomizations, {});
   assert.equal(migrateLegacySettings(null), null);
