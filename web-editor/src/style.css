@@ -195,6 +195,7 @@ select:focus-visible {
 }
 
 #editor .note-block {
+  --block-padding: 12px;
   position: relative;
   margin-inline-start: min(calc(var(--depth) * 1.1875rem), 50%);
   padding-inline: 12px 4.5rem;
@@ -217,11 +218,11 @@ select:focus-visible {
   line-height: 1.375rem;
 }
 
-/* ブロックの外側の余白(8px)と内側の余白(8px)は、先頭行と末尾行の上下に取る。
+/* ブロックの外側の余白(8px)と内側の余白(横の余白と同じ12px)は、先頭行と末尾行の上下に取る。
    外側は透明な border、内側は padding。背景と引用の縦線は ::before で描き、
    外側の余白にはかからないようにする。 */
-#editor .note-block-start { border-block-start: 8px solid transparent; padding-block-start: calc(8px + var(--block-leading)); }
-#editor .note-block-end { border-block-end: 8px solid transparent; padding-block-end: calc(8px + var(--block-leading)); }
+#editor .note-block-start { border-block-start: 8px solid transparent; padding-block-start: calc(var(--block-padding) + var(--block-leading)); }
+#editor .note-block-end { border-block-end: 8px solid transparent; padding-block-end: calc(var(--block-padding) + var(--block-leading)); }
 
 #editor .note-block::before {
   position: absolute;
@@ -240,7 +241,7 @@ select:focus-visible {
 
 .block-copy {
   position: absolute;
-  inset-block-start: 11px;
+  inset-block-start: calc(var(--block-padding) + 3px);
   inset-inline-end: 6px;
   border-color: transparent;
   padding: 0.1rem 0.35rem;
