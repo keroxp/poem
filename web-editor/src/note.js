@@ -119,7 +119,9 @@ const noteField = StateField.define({
     for (const mark of marks) inline[mark] = previous.inline[mark].map(tr.changes);
     const newStarts = new Set();
     const rowAdds = [];
-    tr.changes.iterChanges((from, _to, start, end, inserted) => {
+    // 検索の置換では、置換後の文字は置換前の最初の文字の装飾を引き継ぐ(リンクとルビは引き継がない)。
+    const replacing = tr.isUserEvent("input.replace");
+    tr.changes.iterChanges((from, to, start, end, inserted) => {
       if (start === end) return;
       if (inserted.lines > 1) {
         // Paste continues the current depth and kind. Enter handles outline transitions.
@@ -141,7 +143,9 @@ const noteField = StateField.define({
       if (tr.isUserEvent("input.paste") || tr.isUserEvent("input.drop")) return;
       for (const mark of marks) {
         if (!previous.inline[mark].size && !(previous.typing && mark in previous.typing)) continue;
-        const value = typingValue(tr.startState, mark, from);
+        const value = replacing && from < to
+          ? mark === "link" || mark === "ruby" ? undefined : inlineAt(previous.inline[mark], from)?.value
+          : typingValue(tr.startState, mark, from);
         if (value !== undefined || inline[mark].size) inline[mark] = writeInline(inline[mark], start, end, value);
       }
     }, true);

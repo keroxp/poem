@@ -384,3 +384,67 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px 
 .emphasis-icon { text-emphasis: filled sesame; text-emphasis-position: over right; }
 .ruby-icon { ruby-position: over; }
 .ruby-icon rt { font-size: 0.5em; font-family: inherit; }
+
+/* 検索・置換バー(⌘F)。エディタの上端に出す。 */
+#editor .cm-panels {
+  color: var(--text);
+  background: var(--paper);
+  border: 0;
+  font-size: 0.8125rem;
+}
+#editor .cm-panels-top { border-bottom: 1px solid var(--border); }
+
+.find-bar {
+  display: grid;
+  gap: 6px;
+  width: min(100%, 720px);
+  margin-inline: auto;
+  padding: 8px 12px;
+}
+.find-row { display: flex; align-items: center; gap: 4px; }
+.find-row[hidden] { display: none; }
+.find-replace-row { padding-inline-start: 28px; }
+
+.find-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--text);
+  background: var(--surface);
+  font: inherit;
+}
+.find-input:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.find-input[aria-invalid] { border-color: var(--error); }
+
+.find-bar button {
+  min-width: 26px;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.find-bar button:hover { border-color: var(--border); background: var(--surface); }
+.find-bar button:focus-visible { outline: 2px solid var(--accent); }
+.find-bar .find-option[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+.find-option[data-option="wholeWord"] { text-decoration: underline; }
+.find-toggle { color: var(--muted); }
+.find-count { min-width: 5.5em; padding-inline: 4px; color: var(--muted); text-align: end; white-space: nowrap; }
+.find-replace-row .find-action { white-space: nowrap; }
+
+#editor .cm-editor .cm-searchMatch {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+}
+#editor .cm-editor .cm-searchMatch-selected {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+}
