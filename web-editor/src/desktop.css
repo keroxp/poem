@@ -491,7 +491,7 @@
 .desktop-right-sidebar > .desktop-tool { flex: 1 1 0; min-height: 0; }
 .desktop-right-sidebar > .desktop-tool + .desktop-tool { margin-block-start: 16px; }
 .desktop-tool:not([data-panel="left"]) { margin-block-start: 0; }
-.desktop-bottom-panel { display: flex; gap: 20px; padding: 12px 14px; }
+.desktop-bottom-panel { display: flex; gap: 0; padding: 12px 14px; }
 .desktop-bottom-panel > .desktop-tool { flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; }
 .desktop-sidebar > .outline-panel { flex: 1; margin-block-start: 33px; }
 .desktop-sidebar > .desktop-notes + .outline-panel { margin-block-start: 16px; }
@@ -523,3 +523,42 @@
 .tool-menu button:hover, .tool-menu button:focus-visible { background: var(--surface); outline: 0; }
 .tool-menu button[aria-checked="true"]::before { content: "✓ "; }
 .tool-menu button[aria-checked="false"]::before { content: "\00a0\00a0 "; }
+
+/* スクロール: 道具の本体は残りの高さに収め、一覧だけをスクロールさせる。 */
+.desktop-tool { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.desktop-tool .outline-list { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.desktop-tool .desktop-library { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.desktop-bottom-panel > .desktop-tool { overflow: hidden; }
+
+/* 同じパネルに2つ置いたときの折りたたみと境目。 */
+.desktop-tool:not(.shared) .tool-collapse { display: none; }
+.desktop-tool .tool-collapse {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  min-width: 0;
+  height: 26px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--theme-control-radius, 6px);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.desktop-tool .tool-collapse:hover { background: var(--surface); color: var(--text); }
+.desktop-tool.shared .tool-collapse svg { transition: transform 0.12s; }
+.desktop-tool.collapsed .tool-collapse svg { transform: rotate(-90deg); }
+.desktop-tool.collapsed { flex: 0 0 auto !important; }
+.desktop-tool.collapsed > :not(header) { display: none; }
+
+.tool-splitter { position: relative; flex: none; -webkit-app-region: no-drag; }
+.tool-splitter::after { content: ""; position: absolute; background: var(--border); }
+.tool-splitter[aria-orientation="horizontal"] { height: 17px; cursor: row-resize; }
+.tool-splitter[aria-orientation="horizontal"]::after { inset: 8px 0 auto 0; height: 1px; }
+.tool-splitter[aria-orientation="vertical"] { width: 21px; cursor: col-resize; }
+.tool-splitter[aria-orientation="vertical"]::after { inset: 0 auto 0 10px; width: 1px; }
+.tool-splitter:hover::after, .tool-splitter:focus-visible::after, .tool-splitter.dragging::after { background: var(--accent); }
+.tool-splitter:focus-visible { outline: 0; }
+.desktop-sidebar > .tool-splitter + .desktop-tool { margin-block-start: 0; }
