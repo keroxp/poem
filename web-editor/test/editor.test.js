@@ -1,0 +1,177 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { history, redo, undo } from "@codemirror/commands";
+import { EditorSelection, EditorState } from "@codemirror/state";
+import { automaticLinks, format, linkAddress, linkContext, saveLink } from "../src/inline.js";
+import { createNote, inlineAt, note, noteHistory, plain, readRow, styleAt } from "../src/note.js";
+import { arrange, backspace, commandEnter, cycleKind, enter, indent, insertCode, selectOccurrences } from "../src/outline.js";
+
+const text = (text, depth = 0, spans) => ({ text, style: { ...plain, depth }, spans });
+
+function editor(rows) {
+  const { doc, extension } = createNote(rows);
+  const view = {
+    state: EditorState.create({
+      doc,
+      extensions: [extension, noteHistory, history(), EditorState.allowMultipleSelections.of(true)],
+    }),
+    dispatch(spec) { view.state = view.state.update(spec).state; },
+    at(number, from, to = from) {
+      const line = view.state.doc.line(number);
+      view.dispatch({ selection: EditorSelection.range(line.from + from, line.from + to) });
+    },
+    type(value, userEvent = "input.type") {
+      view.dispatch({ ...view.state.replaceSelection(value), userEvent });
+    },
+    row(number) { return readRow(view.state, number); },
+  };
+  return view;
+}
+
+function rows(view) {
+  return Array.from({ length: view.state.doc.lines }, (_, i) => {
+    const row = view.row(i + 1);
+    return [row.text, row.style.depth, row.style.kind];
+  });
+}
+
+test("Enter moves from title to body, splits root headings and exits empty list items", () => {
+  const view = editor([text("Title")]);
+  enter(view);
+  view.type("HeadingChild");
+  view.at(2, 7);
+  enter(view);
+  assert.deepEqual(rows(view), [
+    ["Title", 0, "text"], ["Heading", 0, "text"], ["Child", 1, "text"],
+  ]);
+  view.at(3, 5);
+  enter(view);
+  assert.equal(view.row(4).style.depth, 1);
+  enter(view);
+  assert.deepEqual(rows(view).slice(3), [["", 0, "text"], ["", 0, "text"]]);
+  assert.equal(view.state.selection.main.head, view.state.doc.length);
+});
+
+test("outdenting to a parent level preserves siblings, and move/duplicate carry descendants and marks", () => {
+  const bold = [{ mark: "bold", from: 0, to: 1, value: true }];
+  const view = editor([text("Title"), text("Heading"), text("A", 1), text("x", 2, bold),
+    text("child", 3), text("y", 2), text("B", 1), text("Other")]);
+  view.at(4, 1);
+  indent(view, -1, true);
+  assert.deepEqual(rows(view).map(([label, depth]) => [label, depth]), [
+    ["Title", 0], ["Heading", 0], ["A", 1], ["y", 2], ["x", 1], ["child", 2], ["B", 1], ["Other", 0],
+  ]);
+  arrange(view, true);
+  assert.equal(view.row(5).text, "B");
+  assert.deepEqual(view.row(6).spans, bold);
+  assert.equal(view.row(7).style.depth, 2);
+  arrange(view, false, true);
+  assert.deepEqual(view.row(6).spans, bold);
+  assert.deepEqual(view.row(8).spans, bold);
+  undo(view);
+  assert.equal(view.state.doc.lines, 8);
+  redo(view);
+  assert.equal(view.state.doc.lines, 10);
+});
+
+test("code and quote kinds preserve depth and commands leave the complete block", () => {
+  const view = editor([text("Title"), text("Heading"), text("Item", 1), text("Sibling", 1)]);
+  view.at(3, 4);
+  insertCode(view);
+  view.type("first");
+  enter(view);
+  view.type("\tsecond");
+  assert.deepEqual(rows(view).slice(3, 5), [["first", 1, "code"], ["\tsecond", 1, "code"]]);
+  commandEnter(view);
+  view.type("after");
+  assert.deepEqual(rows(view).slice(5), [["after", 1, "text"], ["Sibling", 1, "text"]]);
+  cycleKind(view);
+  assert.equal(view.row(6).style.kind, "quote");
+  cycleKind(view);
+  assert.equal(view.row(6).style.kind, "code");
+  indent(view, -1, true);
+  assert.equal(view.row(6).style.kind, "text");
+  assert.equal(view.row(6).style.depth, 1);
+});
+
+test("joining a list item preserves inline spans and adjacent line metadata", () => {
+  const view = editor([text("Title"), text("Header"), text("a", 1, [{ mark: "italic", from: 0, to: 1, value: true }]),
+    text("b", 1), text("c", 2)]);
+  view.at(3, 0);
+  backspace(view);
+  assert.equal(view.row(2).text, "Headera");
+  assert.deepEqual(view.row(2).spans, [{ mark: "italic", from: 6, to: 7, value: true }]);
+  assert.equal(view.row(3).style.depth, 1);
+  assert.equal(view.row(4).style.depth, 2);
+});
+
+test("typing style can turn on and off at a run boundary and survives history", () => {
+  const view = editor([text("Title"), text("Heading")]);
+  view.at(2, 7);
+  format(view, "bold");
+  view.type("ab");
+  format(view, "bold");
+  view.type("cd");
+  assert.deepEqual(view.row(2).spans, [{ mark: "bold", from: 7, to: 9, value: true }]);
+  view.at(2, 8, 9);
+  format(view, "bold");
+  assert.deepEqual(view.row(2).spans, [{ mark: "bold", from: 7, to: 8, value: true }]);
+  undo(view);
+  assert.equal(view.row(2).spans[0].to, 9);
+  redo(view);
+  assert.equal(view.row(2).spans[0].to, 8);
+});
+
+test("plain multi-line paste follows the current list depth without stale markers", () => {
+  const view = editor([text("Title"), text("List", 1), text("Nested", 2)]);
+  view.at(2, 2);
+  view.type("x\ny", "input.paste");
+  assert.deepEqual(rows(view).slice(1), [["Lix", 1, "text"], ["yst", 1, "text"], ["Nested", 2, "text"]]);
+  undo(view);
+  assert.equal(styleAt(view.state, 3).depth, 2);
+  view.dispatch({ selection: EditorSelection.range(0, view.state.doc.length) });
+  view.type("Other title\nPlain body", "input.paste");
+  assert.deepEqual(rows(view), [["Other title", 0, "text"], ["Plain body", 0, "text"]]);
+});
+
+test("automatic links trim punctuation, and removal disables detection until undone", () => {
+  const view = editor([text("Title https://example.org"), text("See https://example.org/path。")]);
+  const { state } = view;
+  const links = Array.from(automaticLinks(state, state.doc.line(2)));
+  assert.equal(links[0].value, "https://example.org/path");
+  assert.equal(linkAddress("javascript:alert(1)"), null);
+  view.at(2, 8);
+  const context = linkContext(view);
+  saveLink(view, context, context.label, null);
+  assert.equal(inlineAt(view.state.field(note).inline.link, links[0].from).value, false);
+  assert.deepEqual(Array.from(automaticLinks(view.state, view.state.doc.line(2))), []);
+  undo(view);
+  assert.equal(Array.from(automaticLinks(view.state, view.state.doc.line(2))).length, 1);
+});
+
+test("next match wraps and all matches can be edited together", () => {
+  const view = editor([text("Title"), text("cat cat"), text("cat")]);
+  view.at(3, 2);
+  selectOccurrences(view);
+  selectOccurrences(view);
+  assert.equal(view.state.selection.ranges.length, 2);
+  assert.equal(view.state.doc.lineAt(view.state.selection.main.from).number, 2);
+  selectOccurrences(view, true);
+  assert.equal(view.state.selection.ranges.length, 3);
+  view.type("dog");
+  assert.equal(view.state.doc.toString(), "Title\ndog dog\ndog");
+});
+
+test("undo and redo restore the formatting of an entire typing group", () => {
+  const view = editor([text("Title"), text("Heading")]);
+  view.at(2, 7);
+  format(view, "bold");
+  view.type("a");
+  view.type("b");
+  undo(view);
+  assert.equal(view.row(2).text, "Heading");
+  assert.deepEqual(view.row(2).spans, []);
+  redo(view);
+  assert.equal(view.row(2).text, "Headingab");
+  assert.deepEqual(view.row(2).spans, [{ mark: "bold", from: 7, to: 9, value: true }]);
+});

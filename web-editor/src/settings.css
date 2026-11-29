@@ -1,0 +1,164 @@
+.desktop {
+  --editor-system-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif;
+  --editor-system-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+
+.desktop-settings-button {
+  align-self: flex-start;
+  margin: auto 6px 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.desktop-settings-button + .desktop-branch { margin-top: 12px; }
+
+.desktop #editor, .settings-preview {
+  color: var(--text);
+  background: var(--paper);
+}
+
+.desktop #editor .cm-scroller {
+  font-family: var(--editor-body-font);
+  font-size: var(--editor-font-size);
+  line-height: max(var(--editor-line-height), 1.1em);
+}
+
+.desktop #editor .cm-content {
+  width: min(var(--editor-wrap-width), calc(100% - clamp(40px, 11vw, 130px)));
+  caret-color: var(--text);
+}
+
+.desktop #editor .cm-cursor { border-inline-start-color: var(--text); }
+
+.desktop #editor .cm-editor .cm-selectionLayer .cm-selectionBackground,
+.desktop #editor .cm-content ::selection {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.desktop #editor .note-title {
+  border-bottom-color: var(--surface);
+  color: var(--editor-heading-text);
+  font-family: var(--editor-heading-font);
+}
+
+.desktop #editor .note-heading, .settings-preview h3 {
+  color: var(--editor-heading-text);
+  font-family: var(--editor-heading-font);
+  font-size: var(--editor-heading-size);
+  line-height: max(var(--editor-heading-height), 1.1em);
+}
+
+.desktop #editor .note-list::before, .desktop #editor .note-link, .settings-preview > span {
+  color: var(--accent);
+}
+
+.desktop #editor .note-quote, .settings-preview blockquote {
+  border-inline-start-color: var(--editor-quote-bar);
+  color: var(--editor-quote-text);
+  background: var(--editor-quote-background);
+  font-family: var(--editor-quote-font);
+}
+
+.desktop #editor .note-code, .desktop #editor .note-inline-code, .settings-preview pre {
+  color: var(--editor-code-text);
+  background: var(--editor-code-background);
+  font-family: var(--editor-code-font);
+}
+
+.desktop #editor .note-code { font-size: 1em; }
+
+.desktop #editor .note-block-start { border-block-start-color: var(--paper); }
+.desktop #editor .note-block-end { border-block-end-color: var(--paper); }
+.desktop #editor .block-copy { color: var(--muted); }
+.desktop #editor .block-copy:hover { background: var(--surface); }
+
+#editor-settings {
+  width: min(690px, calc(100% - 32px));
+  max-height: min(720px, calc(100dvh - 44px));
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 0;
+  color: var(--text);
+  background: var(--paper);
+}
+
+#editor-settings::backdrop { background: color-mix(in srgb, var(--paper) 16%, #0009); }
+
+#editor-settings > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--paper);
+}
+
+#editor-settings h2 { margin: 0; font-size: 1.15rem; }
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.22fr) minmax(155px, 1fr);
+  align-items: start;
+  gap: 18px;
+  padding: 18px 20px 22px;
+}
+
+.settings-fields { display: grid; gap: 13px; }
+
+.settings-fields fieldset {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px 10px;
+  font-size: 0.875rem;
+}
+
+.settings-fields legend { padding-inline: 4px; font-weight: 650; }
+
+.settings-fields label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(84px, 44%);
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.settings-fields input, .settings-fields select {
+  width: 100%;
+  min-height: 29px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 3px 6px;
+  color: var(--text);
+  background: var(--surface);
+  font: inherit;
+}
+
+.settings-fields input[type="color"] { justify-self: end; max-width: 57px; padding: 2px; cursor: pointer; }
+.settings-fields select { appearance: auto; }
+.settings-fields button { justify-self: start; font-size: 0.8125rem; }
+.settings-fields button:disabled { opacity: 0.52; cursor: default; }
+
+.settings-preview {
+  position: sticky;
+  top: 70px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 14px;
+  font-family: var(--editor-body-font);
+  font-size: var(--editor-font-size);
+  line-height: max(var(--editor-line-height), 1.1em);
+  overflow-wrap: anywhere;
+}
+
+.settings-preview h3, .settings-preview p { margin: 0 0 9px; }
+.settings-preview blockquote { margin: 0 0 9px; border-inline-start: 3px solid; padding-inline-start: 8px; }
+.settings-preview pre { margin: 0 0 9px; border-radius: 4px; padding: 4px 7px; white-space: pre-wrap; }
+.settings-preview > span { text-decoration: underline; }

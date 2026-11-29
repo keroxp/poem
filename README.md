@@ -4,6 +4,8 @@ narrative は、Macの「メモ」のように、思いついたことをすぐ�
 
 ## 試作を起動する
 
+Electron版のビルドと起動は [Electron試作](desktop/README.md) を参照。
+
 macOS 14 以降と Swift 6 が必要。リポジトリのルートで次を実行する。
 
 ```sh

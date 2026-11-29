@@ -1,0 +1,116 @@
+import { EditorSelection } from "@codemirror/state";
+import { editInline, inlineAt, marks, note, setTyping, styleAt, typingValue, writeInline } from "./note.js";
+
+export function format(view, mark) {
+  if (view.compositionStarted) return false;
+  const { state } = view;
+  const { doc, selection } = state;
+  const { inline, typing } = state.field(note);
+  const parts = [];
+  for (const range of selection.ranges) {
+    if (range.empty) continue;
+    for (let n = Math.max(2, doc.lineAt(range.from).number); n <= doc.lineAt(range.to).number; n++) {
+      const line = doc.line(n);
+      const from = Math.max(range.from, line.from), to = Math.min(range.to, line.to);
+      if (from < to) parts.push({ from, to });
+    }
+  }
+
+  if (!parts.length) {
+    const { main } = selection;
+    if (main.empty && doc.lineAt(main.head).number > 1) {
+      const present = typingValue(state, mark, main.head);
+      view.dispatch({ effects: setTyping.of({ ...typing, [mark]: present ? undefined : true }) });
+    }
+    return true;
+  }
+
+  const set = inline[mark];
+  const remove = parts.every(({ from, to }) => {
+    let covered = 0;
+    set.between(from, to, (a, b) => covered += Math.min(to, b) - Math.max(from, a));
+    return covered === to - from;
+  });
+  const updated = parts.reduce((ranges, { from, to }) => writeInline(ranges, from, to, remove ? undefined : true), set);
+  return editInline(view, state.changes([]), { ...inline, [mark]: updated });
+}
+
+export function linkAddress(address) {
+  const text = address.trim();
+  if (/\s/u.test(text) || !/^(?:https?:\/\/|narrative:\/\/)/i.test(text)) return null;
+  try {
+    const url = new URL(text);
+    if (url.protocol === "narrative:") {
+      return url.hostname === "page" && url.searchParams.get("title") ? url : null;
+    }
+    return url.hostname ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function overlaps(set, start, end) {
+  let found = false;
+  set.between(start, end, (from, to) => { if (from < end && to > start) found = true; });
+  return found;
+}
+
+export function* automaticLinks(state, line, from = line.from, to = line.to) {
+  if (!/https?:\/\//i.test(line.text)) return;
+  const { inline } = state.field(note);
+  const pattern = /https?:\/\/[^\s<>"'、。！？「」『』【】]+/gi;
+  // Start at the preceding word boundary when CodeMirror clips a very long line.
+  let start = Math.max(0, from - line.from);
+  while (start > 0 && !/\s/.test(line.text[start - 1])) start--;
+  pattern.lastIndex = start;
+  for (let match; (match = pattern.exec(line.text)) && line.from + match.index < to;) {
+    let text = match[0].replace(/[.,;:!?]+$/, "");
+    let parens = text.split(")").length - text.split("(").length;
+    let brackets = text.split("]").length - text.split("[").length;
+    while (text.endsWith(")") && parens > 0 || text.endsWith("]") && brackets > 0) {
+      if (text.endsWith(")")) parens--;
+      else brackets--;
+      text = text.slice(0, -1);
+    }
+    const start = line.from + match.index, end = start + text.length;
+    if (end < from || overlaps(inline.code, start, end) || overlaps(inline.link, start, end)) continue;
+    const address = linkAddress(text);
+    if (address) yield { from: start, to: end, value: address.href };
+  }
+}
+
+export function linkContext(view) {
+  if (view.compositionStarted || view.state.selection.ranges.length !== 1) return null;
+  const { state } = view;
+  const { main } = state.selection;
+  const line = state.doc.lineAt(main.from);
+  if (line.number === 1 || main.to > line.to || styleAt(state, line.number).kind === "code") return null;
+  const { link } = state.field(note).inline;
+  const contains = occurrence => occurrence && occurrence.value && main.from >= occurrence.from && main.to <= occurrence.to;
+  const current = inlineAt(link, main.from);
+  const previous = main.empty && main.from > line.from ? inlineAt(link, main.from - 1) : undefined;
+  const existing = [current, previous].find(contains) ??
+    Array.from(automaticLinks(state, line, main.from, main.to + 1)).find(contains);
+  const { from, to, value } = existing ?? main;
+  return { from, to, label: state.doc.sliceString(from, to), address: value ?? "" };
+}
+
+export function saveLink(view, context, label, url) {
+  if (context.from === context.to && !url) return;
+  const { state } = view;
+  const { from, to } = context;
+  const old = state.field(note).inline;
+  const changes = state.changes(label === context.label ? [] : { from, to, insert: label });
+  const end = from + label.length;
+  const inline = Object.fromEntries(marks.map(mark => [mark, old[mark].map(changes)]));
+  if (label !== context.label && from < to) {
+    // Editing a label keeps the formatting of its first character.
+    for (const mark of marks) {
+      if (mark === "link") continue;
+      const value = inlineAt(old[mark], from)?.value;
+      inline[mark] = writeInline(inline[mark], from, end, value);
+    }
+  }
+  inline.link = writeInline(inline.link, from, end, url ? url.href : false);
+  editInline(view, changes, inline, EditorSelection.cursor(end));
+}

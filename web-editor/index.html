@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Narrative — Webエディタ</title>
+  </head>
+  <body>
+    <aside class="desktop-sidebar" aria-label="文書一覧" hidden>
+      <div class="desktop-brand"><span aria-hidden="true">N</span>Narrative</div>
+      <nav class="desktop-notes" aria-label="サンプル文書">
+        <h2>文書</h2>
+        <button type="button" data-sample="short">
+          <span class="desktop-note-icon" aria-hidden="true"></span>
+          <span class="desktop-note-title">朝の散歩</span>
+        </button>
+        <button type="button" data-sample="long">
+          <span class="desktop-note-icon" aria-hidden="true"></span>
+          <span class="desktop-note-title">川沿いの観察ノート</span>
+          <span class="desktop-note-size">10万行</span>
+        </button>
+      </nav>
+      <button type="button" class="desktop-settings-button">設定…</button>
+      <p class="desktop-branch" hidden></p>
+    </aside>
+    <header class="toolbar">
+      <div class="wordmark"><span class="wordmark-icon" aria-hidden="true">N</span>Narrative</div>
+      <div class="sample-picker">
+        <label for="sample">文書</label>
+        <div class="select-frame">
+          <select id="sample">
+            <option value="short">執筆サンプル</option>
+            <option value="long">長文サンプル（10万行）</option>
+          </select>
+        </div>
+      </div>
+      <div class="editor-actions" aria-label="編集操作">
+        <div class="desktop-format" role="group" aria-label="文字装飾" hidden>
+          <button type="button" data-action="bold" title="太字" aria-label="太字"><strong>B</strong></button>
+          <button type="button" data-action="italic" title="斜体" aria-label="斜体"><em>I</em></button>
+          <button type="button" data-action="strike" title="取り消し線" aria-label="取り消し線"><s>S</s></button>
+          <button type="button" data-action="inline-code" title="インラインコード" aria-label="インラインコード"><code>&lt;/&gt;</code></button>
+          <button type="button" data-action="link" title="リンクを追加・編集" aria-label="リンクを追加・編集"><span class="desktop-link-icon" aria-hidden="true"></span></button>
+        </div>
+        <details class="browser-format">
+          <summary>文字装飾</summary>
+          <div class="action-menu">
+            <button type="button" data-action="bold">太字</button>
+            <button type="button" data-action="italic">斜体</button>
+            <button type="button" data-action="strike">取り消し線</button>
+            <button type="button" data-action="inline-code">インラインコード</button>
+            <button type="button" data-action="link">リンクを追加・編集…</button>
+          </div>
+        </details>
+        <button type="button" data-action="quote">引用</button>
+        <button type="button" data-action="code">コードブロック</button>
+        <details>
+          <summary>アウトライン</summary>
+          <div class="action-menu">
+            <button type="button" data-action="indent">字下げ</button>
+            <button type="button" data-action="outdent">字上げ</button>
+            <button type="button" data-action="move-up">上へ移動</button>
+            <button type="button" data-action="move-down">下へ移動</button>
+            <button type="button" data-action="duplicate">子項目ごと複製</button>
+            <button type="button" data-action="kind">行の種類を切り替え</button>
+            <button type="button" data-action="line">行を選択</button>
+            <button type="button" data-action="next-match">次の一致を選択</button>
+            <button type="button" data-action="all-matches">すべての一致を選択</button>
+          </div>
+        </details>
+      </div>
+    </header>
+    <main id="editor" aria-label="エディタ"></main>
+    <footer class="status">
+      <span id="position"></span>
+      <span id="line-count"></span>
+    </footer>
+    <dialog id="link-dialog" aria-labelledby="link-title">
+      <form id="link-form">
+        <h2 id="link-title">リンクを追加</h2>
+        <label>表示する文字 <input id="link-label" type="text"></label>
+        <label>リンク先 <input id="link-address" type="text" inputmode="url" placeholder="https://example.com"></label>
+        <p id="link-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button type="button" id="link-remove">リンクを解除</button>
+          <button type="button" id="link-cancel">キャンセル</button>
+          <button type="submit" id="link-save">追加</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="editor-settings" aria-labelledby="editor-settings-title">
+      <header>
+        <h2 id="editor-settings-title">エディタ設定</h2>
+        <button type="button" data-close-settings>閉じる</button>
+      </header>
+      <div class="settings-layout">
+        <div class="settings-fields">
+          <fieldset data-settings-group="配色"><legend>配色</legend>
+            <button type="button" data-reset-colors>プリセットの配色に戻す</button>
+          </fieldset>
+          <fieldset data-settings-group="本文"><legend>本文</legend></fieldset>
+          <fieldset data-settings-group="見出し"><legend>見出し</legend></fieldset>
+          <fieldset data-settings-group="引用"><legend>引用</legend>
+            <button type="button" data-reset-quote>引用の背景を透明に戻す</button>
+          </fieldset>
+          <fieldset data-settings-group="コードブロック"><legend>コードブロック</legend></fieldset>
+          <button type="button" data-reset-metrics>文字サイズ・行高・幅を初期値に戻す</button>
+        </div>
+        <div class="settings-preview" aria-label="表示例">
+          <h3>川沿いの散歩</h3>
+          <p>橋の向こうで白い鳥が羽を休めていた。</p>
+          <blockquote>歩く時間を少し変える。</blockquote>
+          <pre>home → riverside</pre>
+          <span>リンクの表示例</span>
+        </div>
+      </div>
+      <datalist id="editor-font-suggestions">
+        <option value="Hiragino Sans"></option><option value="Yu Gothic"></option>
+        <option value="Noto Sans CJK JP"></option><option value="Georgia"></option>
+        <option value="Menlo"></option><option value="Consolas"></option>
+      </datalist>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

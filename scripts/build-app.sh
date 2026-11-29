@@ -3,6 +3,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/app-identity.sh
 
+if [[ "${1:-}" == --electron ]]; then
+    source scripts/electron-identity.sh
+    npm --prefix desktop run --silent package -- "$app_name" "$bundle_id" "$worktree_id" "$branch" "$commit" "$dirty" "$icon_label"
+    exit
+fi
+
 swift build "$@" >&2
 bin_dir="$(swift build "$@" --show-bin-path)"
 mkdir -p .build

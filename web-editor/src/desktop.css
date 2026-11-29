@@ -1,0 +1,233 @@
+.desktop {
+  --paper: #faf9f6;
+  --text: #242622;
+  --accent: #346552;
+  --muted: color-mix(in srgb, var(--text) 70%, var(--paper));
+  --markup: color-mix(in srgb, var(--text) 56%, var(--paper));
+  --border: color-mix(in srgb, var(--text) 14%, var(--paper));
+  --surface: color-mix(in srgb, var(--text) 7%, var(--paper));
+  --code: var(--surface);
+  --sidebar: color-mix(in srgb, var(--text) 5%, var(--paper));
+  --selected: color-mix(in srgb, var(--accent) 22%, var(--paper));
+  --selected-text: color-mix(in srgb, var(--text) 68%, var(--accent));
+  --sidebar-width: clamp(184px, 21vw, 244px);
+}
+
+@media (prefers-color-scheme: dark) {
+  .desktop {
+    --paper: #222622;
+    --text: #e0e3d8;
+    --accent: #a1d5b9;
+  }
+}
+
+.desktop body {
+  grid-template: 61px minmax(0, 1fr) 32px / var(--sidebar-width) minmax(0, 1fr);
+}
+
+.desktop-sidebar {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 14px 15px;
+  border-inline-end: 1px solid var(--border);
+  background: var(--sidebar);
+}
+
+.desktop-sidebar[hidden], .desktop-format[hidden] { display: none; }
+
+.desktop[data-platform="darwin"] .desktop-sidebar { padding-top: 58px; }
+
+.desktop-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-inline: 7px;
+  font: 600 1.22rem/1.2 Georgia, "Times New Roman", serif;
+  letter-spacing: -0.025em;
+  -webkit-app-region: drag;
+}
+
+.desktop-brand > span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 26px;
+  border-radius: 4px 8px 4px 4px;
+  background: var(--selected);
+  color: var(--selected-text);
+  font-size: 1rem;
+}
+
+.desktop-notes {
+  display: grid;
+  gap: 4px;
+  margin-block-start: 33px;
+}
+
+.desktop-notes h2 {
+  margin: 0 0 7px;
+  padding-inline: 9px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.desktop-notes button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding-inline: 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 0.875rem;
+  text-align: start;
+}
+
+.desktop-notes button:hover { background: var(--surface); border-color: var(--border); }
+.desktop-notes button[aria-current="true"] { background: var(--selected); color: var(--selected-text); }
+
+.desktop-note-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-note-icon {
+  flex: none;
+  width: 11px;
+  height: 14px;
+  border: 1px solid currentColor;
+  border-radius: 2px 4px 2px 2px;
+  opacity: 0.72;
+}
+
+.desktop-note-size { flex: none; font-size: 0.75rem; color: var(--muted); }
+
+.desktop-branch {
+  margin: auto 6px 0;
+  overflow: hidden;
+  padding: 12px 3px 0;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font: 0.75rem ui-monospace, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop .toolbar {
+  grid-area: 1 / 2;
+  min-height: 0;
+  justify-content: center;
+  padding: 0 12px;
+  -webkit-app-region: drag;
+}
+
+.desktop .toolbar > .wordmark, .desktop .sample-picker, .desktop .browser-format { display: none; }
+
+.desktop .editor-actions {
+  align-items: center;
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 8px;
+  -webkit-app-region: no-drag;
+}
+
+.desktop-format {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-inline-end: 7px;
+  border-inline-end: 1px solid var(--border);
+}
+
+.desktop .editor-actions > button, .desktop .editor-actions summary, .desktop-format button {
+  min-height: 32px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.desktop .editor-actions > button:hover, .desktop .editor-actions summary:hover,
+.desktop-format button:hover, .desktop .editor-actions details[open] summary {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.desktop-format button {
+  display: grid;
+  place-items: center;
+  width: 31px;
+  padding: 0;
+  font-family: Georgia, serif;
+  font-size: 1rem;
+}
+
+.desktop-format code { font-size: 0.75rem; }
+
+.desktop-link-icon {
+  position: relative;
+  width: 19px;
+  height: 11px;
+  transform: rotate(-38deg);
+}
+
+.desktop-link-icon::before, .desktop-link-icon::after {
+  position: absolute;
+  top: 2px;
+  width: 11px;
+  height: 7px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  content: "";
+}
+
+.desktop-link-icon::before { left: 0; }
+.desktop-link-icon::after { right: 0; }
+
+.desktop #editor { grid-area: 2 / 2; }
+.desktop .status { grid-area: 3 / 2; min-height: 0; padding-inline: 17px; }
+.desktop .toolbar, .desktop .status { background: var(--paper); }
+
+.desktop #editor .cm-scroller {
+  font-size: 1rem;
+  line-height: 1.85rem;
+}
+
+.desktop #editor .cm-content {
+  width: min(700px, calc(100% - clamp(40px, 11vw, 130px)));
+  padding-block-start: clamp(33px, 6vh, 57px);
+}
+
+.desktop #editor .note-title {
+  padding-bottom: 19px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-size: 2.15rem;
+  font-weight: 650;
+}
+
+.desktop #editor .note-heading {
+  color: var(--selected-text);
+  font-size: 1.17rem;
+}
+
+.desktop #editor .note-list::before { color: var(--accent); }
+.desktop #editor .note-quote { border-inline-start-color: var(--accent); }
+.desktop #editor .block-copy { background: transparent; }
+.desktop #editor .block-copy:hover { background: var(--surface); }
+
+@media (max-width: 820px) {
+  .desktop .editor-actions { gap: 2px; }
+  .desktop .editor-actions > button, .desktop .editor-actions summary { padding-inline: 5px; }
+  .desktop-format { padding-inline-end: 4px; }
+  .desktop-format button { width: 26px; }
+  .desktop-note-size { display: none; }
+}

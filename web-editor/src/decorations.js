@@ -1,0 +1,145 @@
+import { Decoration, ViewPlugin, WidgetType } from "@codemirror/view";
+import { automaticLinks, linkAddress } from "./inline.js";
+import { lineStyle, marks, note } from "./note.js";
+
+const title = Decoration.line({ class: "note-title" });
+const heading = Decoration.line({ class: "note-heading" });
+const inlineClasses = {
+  bold: "note-strong",
+  italic: "note-emphasis",
+  strike: "note-strike",
+  code: "note-inline-code",
+};
+const inlineStyles = Object.fromEntries(Object.entries(inlineClasses).map(([mark, className]) =>
+  [mark, Decoration.mark({ class: className })]));
+
+function linkStyle(address) {
+  return Decoration.mark({
+    tagName: "a",
+    class: "note-link",
+    attributes: { href: address, target: "_blank", rel: "noopener noreferrer", draggable: "false" },
+  });
+}
+
+class BlockCopy extends WidgetType {
+  toDOM(view) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "block-copy";
+    button.setAttribute("aria-label", "ブロックをコピー");
+    button.title = "ブロックをコピー";
+    button.textContent = "コピー";
+    button.addEventListener("mousedown", event => event.preventDefault());
+    button.addEventListener("click", async () => {
+      const { state } = view;
+      const first = state.doc.lineAt(view.posAtDOM(button));
+      const { rows } = state.field(note);
+      const style = lineStyle(rows, first.from);
+      let end = first.to;
+      for (let n = first.number + 1; n <= state.doc.lines; n++) {
+        const line = state.doc.line(n);
+        if (!sameBlock(style, lineStyle(rows, line.from))) break;
+        end = line.to;
+      }
+      try {
+        await navigator.clipboard.writeText(state.doc.sliceString(first.from, end));
+        button.textContent = "コピー済み";
+      } catch {
+        button.textContent = "コピー失敗";
+      }
+      setTimeout(() => { button.textContent = "コピー"; }, 1300);
+    });
+    return button;
+  }
+}
+
+const copy = Decoration.widget({ widget: new BlockCopy(), side: -1 });
+
+function sameBlock(style, other) {
+  return style.kind === other.kind && style.depth === other.depth;
+}
+
+function decorateRow(decorations, state, line, rows, style) {
+  if (line.number === 1) {
+    decorations.push(title.range(line.from));
+  } else if (style.kind !== "text") {
+    const before = line.number > 2 && sameBlock(style, lineStyle(rows, state.doc.line(line.number - 1).from));
+    const after = line.number < state.doc.lines && sameBlock(style, lineStyle(rows, state.doc.line(line.number + 1).from));
+    decorations.push(Decoration.line({
+      class: `note-block note-${style.kind}${before ? "" : " note-block-start"}${after ? "" : " note-block-end"}`,
+      attributes: { style: `--depth: ${style.depth}` },
+    }).range(line.from));
+    if (!before) decorations.push(copy.range(line.from));
+  } else if (style.depth) {
+    const marker = style.number === undefined ? ["•", "◦", "▪"][Math.min(style.depth - 1, 2)] : `${style.number}.`;
+    decorations.push(Decoration.line({
+      class: "note-list",
+      attributes: { "data-marker": marker, style: `--depth: ${style.depth}; --marker-width: ${Math.max(1.15, marker.length * 0.62)}em` },
+    }).range(line.from));
+  } else if (line.length) {
+    decorations.push(heading.range(line.from));
+  }
+}
+
+function viewportDecorations(view) {
+  const decorations = [];
+  const { state } = view;
+  const { doc } = state;
+  const { rows, inline } = state.field(note);
+  let lastLine = 0;
+  for (const range of view.visibleRanges) {
+    for (let line = doc.lineAt(range.from); line.from <= range.to; line = doc.line(line.number + 1)) {
+      const style = lineStyle(rows, line.from);
+      if (line.number > lastLine) {
+        decorateRow(decorations, state, line, rows, style);
+        lastLine = line.number;
+      }
+
+      const from = Math.max(line.from, range.from), to = Math.min(line.to, range.to);
+      if (line.number > 1 && from < to) {
+        for (const mark of marks) {
+          inline[mark].between(from, to, (start, end, span) => {
+            if (mark === "link" && (!span.value || style.kind === "code")) return;
+            const startInView = Math.max(start, from), endInView = Math.min(end, to);
+            if (startInView >= endInView) return;
+            const decoration = mark === "link" ? linkStyle(span.value) : inlineStyles[mark];
+            decorations.push(decoration.range(startInView, endInView));
+          });
+        }
+        if (style.kind !== "code") {
+          for (const link of automaticLinks(state, line, from, to)) {
+            const start = Math.max(from, link.from), end = Math.min(to, link.to);
+            if (start < end) decorations.push(linkStyle(link.value).range(start, end));
+          }
+        }
+      }
+      if (line.number === doc.lines) break;
+    }
+  }
+  return Decoration.set(decorations, true);
+}
+
+export const noteDecorations = ViewPlugin.fromClass(class {
+  constructor(view) {
+    this.decorations = viewportDecorations(view);
+  }
+
+  update(update) {
+    const before = update.startState.field(note);
+    const after = update.state.field(note);
+    if (update.docChanged || update.viewportChanged || before.rows !== after.rows || before.inline !== after.inline) {
+      this.decorations = viewportDecorations(update.view);
+    }
+  }
+}, { decorations: plugin => plugin.decorations });
+
+export function handleLinkClick(event, openInternal) {
+  const anchor = event.target.closest?.("a.note-link");
+  if (!anchor) return false;
+  const url = linkAddress(anchor.getAttribute("href"));
+  if (!url) return true;
+  if (!event.metaKey && !event.ctrlKey) return true;
+  if (url.protocol === "narrative:") openInternal(url.searchParams.get("title"));
+  else window.open(url.href, "_blank", "noopener,noreferrer");
+  return true;
+}
