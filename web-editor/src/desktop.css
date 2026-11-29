@@ -395,7 +395,8 @@ header.desktop-library-header h2 { flex: 1; min-width: 0; margin: 0; white-space
   color: var(--muted);
   cursor: default;
 }
-.desktop-tab[aria-selected="true"] { background: var(--sidebar); color: var(--text); }
+/* 開いているタブは、背景と文字色に加えて、下線(アクセント色)で示す。 */
+.desktop-tab[aria-selected="true"] { background: var(--sidebar); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 .desktop-tab-title {
   flex: 1;
   min-width: 0;
