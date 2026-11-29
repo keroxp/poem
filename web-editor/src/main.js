@@ -48,7 +48,7 @@ function installSidebarLayout() {
     right: { aside: document.querySelector(".desktop-right-sidebar"), toggle: '.sidebar-toggle[data-side="right"]', min: 160, max: 480, open: "rightOpen", openDefault: false, variable: "--right-sidebar-width", width: "rightWidth", edge: event => innerWidth - event.clientX, sign: -1, keys: ["ArrowLeft", "ArrowRight"], measure: box => box.width },
     bottom: { aside: document.querySelector(".desktop-bottom-panel"), toggle: '.sidebar-toggle[data-side="bottom"]', min: 80, max: 520, open: "bottomOpen", openDefault: false, variable: "--bottom-panel-height", width: "bottomHeight", edge: event => innerHeight - event.clientY - 32, sign: -1, keys: ["ArrowUp", "ArrowDown"], measure: box => box.height },
   };
-  const apply = () => {
+  const apply = (persist = true) => {
     for (const side of Object.values(sides)) {
       const open = layout[side.open] ?? side.openDefault;
       root.dataset[side.open] = String(open);
@@ -57,7 +57,17 @@ function installSidebarLayout() {
       else root.style.removeProperty(side.variable);
       document.querySelector(side.toggle).setAttribute("aria-pressed", String(open));
     }
-    localStorage.setItem(key, JSON.stringify(layout));
+    if (persist) localStorage.setItem(key, JSON.stringify(layout));
+  };
+  // ドラッグ中は描画フレームごとに1回だけ反映し、保存は離したときにまとめて行う。
+  let dragFrame = 0;
+  const applyDrag = () => {
+    if (!dragFrame) dragFrame = requestAnimationFrame(() => { dragFrame = 0; apply(false); });
+  };
+  const endDrag = () => {
+    cancelAnimationFrame(dragFrame);
+    dragFrame = 0;
+    apply();
   };
   const toggle = side => { layout[side.open] = !(layout[side.open] ?? side.openDefault); apply(); };
   for (const side of Object.values(sides)) document.querySelector(side.toggle).addEventListener("click", () => toggle(side));
@@ -80,9 +90,15 @@ function installSidebarLayout() {
     resizer.addEventListener("pointermove", event => {
       if (!resizer.hasPointerCapture(event.pointerId)) return;
       layout[side.width] = clamp(side, side.edge(event));
-      apply();
+      applyDrag();
     });
-    resizer.addEventListener("pointerup", () => resizer.classList.remove("dragging"));
+    const release = () => {
+      if (!resizer.classList.contains("dragging")) return;
+      resizer.classList.remove("dragging");
+      endDrag();
+    };
+    resizer.addEventListener("pointerup", release);
+    resizer.addEventListener("pointercancel", release);
     resizer.addEventListener("dblclick", () => { delete layout[side.width]; apply(); });
     resizer.addEventListener("keydown", event => {
       const step = { [side.keys[0]]: -16, [side.keys[1]]: 16 }[event.key];
@@ -148,6 +164,16 @@ function updateToolbar(view) {
     const pressed = String(active[action]);
     if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
   }
+}
+
+// カーソル移動や入力が続くあいだは、ツールバーの更新を描画フレームごとに1回にまとめる。
+let toolbarFrame = 0;
+function scheduleToolbar(view) {
+  if (toolbarFrame) return;
+  toolbarFrame = requestAnimationFrame(() => {
+    toolbarFrame = 0;
+    updateToolbar(view);
+  });
 }
 
 const rubyDialog = document.querySelector("#ruby-dialog");
@@ -315,7 +341,7 @@ const extensions = [
   EditorView.updateListener.of(update => {
     outlineView?.update(update);
     if (update.docChanged || update.selectionSet) updateStatus(update.view);
-    if (update.docChanged || update.selectionSet || update.transactions.some(tr => tr.effects.length)) updateToolbar(update.view);
+    if (update.docChanged || update.selectionSet || update.transactions.some(tr => tr.effects.length)) scheduleToolbar(update.view);
     if (library && (update.docChanged || update.transactions.length)) {
       const before = update.startState.field(note);
       const current = update.state.field(note);

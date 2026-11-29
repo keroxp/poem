@@ -48,10 +48,19 @@ export function wordStartBefore(text, offset) {
   return found;
 }
 
+// ツールバーの更新などで同じ位置を何度も引くので、文書(不変)ごとに結果を覚えておく。
+const wordRanges = new WeakMap();
+
 export function wordRangeAt(state, position) {
+  let cache = wordRanges.get(state.doc);
+  if (!cache) wordRanges.set(state.doc, cache = new Map());
+  if (cache.has(position)) return cache.get(position);
   const line = state.doc.lineAt(position);
   const word = wordAt(line.text, position - line.from);
-  return word && EditorSelection.range(line.from + word.from, line.from + word.to);
+  const range = word && EditorSelection.range(line.from + word.from, line.from + word.to);
+  if (cache.size > 64) cache.clear();
+  cache.set(position, range);
+  return range;
 }
 
 // ダブルクリックとそのドラッグを、Intl.Segmenter の単語単位で選択する。
