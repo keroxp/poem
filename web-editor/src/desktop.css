@@ -11,6 +11,7 @@
   --selected: color-mix(in srgb, var(--accent) 22%, var(--paper));
   --selected-text: color-mix(in srgb, var(--text) 68%, var(--accent));
   --sidebar-width: clamp(184px, 21vw, 244px);
+  --right-sidebar-default: clamp(184px, 21vw, 244px);
 }
 
 .desktop body {
@@ -19,7 +20,7 @@
   grid-template: auto auto minmax(0, 1fr) 32px / var(--left-size) minmax(0, 1fr) var(--right-size);
 }
 .desktop[data-sidebar-open="false"] body { --left-size: 0px; }
-.desktop[data-right-open="true"] body { --right-size: var(--right-sidebar-width, var(--sidebar-width)); }
+.desktop[data-right-open="true"] body { --right-size: var(--right-sidebar-width, var(--right-sidebar-default)); }
 .desktop[data-sidebar-open="false"] .desktop-sidebar, .desktop:not([data-right-open="true"]) .desktop-right-sidebar { display: none; }
 
 .desktop-right-sidebar {
