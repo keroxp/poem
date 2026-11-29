@@ -35,7 +35,6 @@
 }
 .desktop[data-sidebar-open="false"] .desktop-sidebar { display: none; }
 /* macOSの信号ボタンは、サイドバーが左にないとき本文側のツールバーに重なる。 */
-.desktop[data-platform="darwin"]:is([data-sidebar-open="false"], [data-sidebar-side="right"]) .toolbar { padding-inline-start: 84px; }
 
 .desktop-sidebar {
   grid-column: 1;
@@ -137,6 +136,7 @@
 }
 
 .desktop .toolbar {
+  position: relative;
   grid-area: 1 / var(--main-column);
   min-height: 0;
   justify-content: center;
@@ -306,21 +306,25 @@
 #rename-note .dialog-actions { margin-top: 14px; }
 #rename-note::backdrop { background: #0006; }
 
-.desktop-brand .desktop-sidebar-move {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  margin-inline-start: auto;
-  padding: 0;
-  border: 0;
-  border-radius: var(--theme-control-radius, 6px);
-  background: transparent;
-  color: var(--muted);
+.desktop-sidebar { position: relative; }
+.desktop-sidebar-resizer {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: -3px;
+  width: 7px;
+  cursor: col-resize;
+  z-index: 2;
   -webkit-app-region: no-drag;
-  cursor: pointer;
 }
-.desktop-sidebar-move:hover, .sidebar-toggle:hover { background: var(--surface); color: var(--text); }
+.desktop[data-sidebar-side="right"] .desktop-sidebar-resizer { inset-inline-end: auto; inset-inline-start: -3px; }
+.desktop-sidebar-resizer:hover, .desktop-sidebar-resizer:focus-visible, .desktop-sidebar-resizer.dragging {
+  outline: 0;
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.desktop .toolbar > .sidebar-toggle { position: absolute; inset-inline-start: 12px; inset-block-start: 15px; -webkit-app-region: no-drag; }
+.desktop[data-platform="darwin"]:is([data-sidebar-open="false"], [data-sidebar-side="right"]) .toolbar > .sidebar-toggle { inset-inline-start: 84px; }
+.desktop[data-platform="darwin"]:is([data-sidebar-open="false"], [data-sidebar-side="right"]) .toolbar { padding-inline-start: 124px; }
+.sidebar-toggle:hover { background: var(--surface); color: var(--text); }
 
 .sidebar-toggle {
   display: none;

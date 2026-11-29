@@ -8,9 +8,7 @@
   </head>
   <body>
     <aside class="desktop-sidebar" aria-label="文書一覧" hidden>
-      <div class="desktop-brand"><span aria-hidden="true">P</span>Poem
-        <button type="button" class="desktop-sidebar-move" title="サイドバーを反対側へ移動" aria-label="サイドバーを反対側へ移動"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 7-4 5 4 5"/><path d="m16 7 4 5-4 5"/><path d="M4 12h16"/></svg></button>
-      </div>
+      <div class="desktop-brand"><span aria-hidden="true">P</span>Poem</div>
       <nav class="desktop-notes" aria-label="文書">
         <header class="desktop-library-header">
           <h2>文書</h2>
@@ -28,8 +26,10 @@
         <button type="button" class="desktop-settings-button">設定…</button>
       </div>
       <p class="desktop-branch" hidden></p>
+      <div class="desktop-sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="サイドバーの幅" tabindex="0" title="ドラッグで幅を変更（ダブルクリックで元に戻す）"></div>
     </aside>
     <header class="toolbar">
+      <button type="button" class="sidebar-toggle" title="サイドバーを開閉（⌥⌘S）" aria-label="サイドバーを開閉" aria-pressed="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
       <div class="wordmark"><span class="wordmark-icon" aria-hidden="true">P</span>Poem</div>
       <div class="sample-picker">
         <label for="sample">文書</label>
@@ -41,7 +41,6 @@
         </div>
       </div>
       <div class="editor-actions" aria-label="編集操作">
-        <button type="button" class="sidebar-toggle" title="サイドバーを開閉（⌥⌘S）" aria-label="サイドバーを開閉" aria-pressed="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
         <div class="desktop-format" role="group" aria-label="文字装飾" hidden>
           <button type="button" data-action="bold" title="太字" aria-label="太字"><strong>B</strong></button>
           <button type="button" data-action="italic" title="斜体" aria-label="斜体"><em>I</em></button>
@@ -144,6 +143,9 @@
               <span data-theme-message></span>
               <button type="button" data-undo-theme hidden>元に戻す</button>
             </div>
+          </fieldset>
+          <fieldset class="sidebar-settings"><legend>サイドバー</legend>
+            <label>位置<select data-sidebar-side><option value="left">左</option><option value="right">右</option></select></label>
           </fieldset>
           <fieldset data-settings-group="配色"><legend>配色</legend>
             <button type="button" data-reset-colors>テーマの配色に戻す</button>
