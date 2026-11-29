@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { history, redo, undo } from "@codemirror/commands";
 import { EditorSelection, EditorState } from "@codemirror/state";
-import { automaticLinks, format, linkAddress, linkContext, saveLink } from "../src/inline.js";
+import { automaticLinks, format, markActive, linkAddress, linkContext, saveLink } from "../src/inline.js";
 import { createNote, inlineAt, note, noteHistory, plain, readRow, styleAt } from "../src/note.js";
 import { wordAt } from "../src/words.js";
-import { arrange, backspace, commandEnter, cycleKind, enter, indent, insertCode, selectAllMatches, stepLine, stepWord } from "../src/outline.js";
+import { activeBlock, arrange, toggleBlock, backspace, commandEnter, cycleKind, enter, indent, insertCode, selectAllMatches, stepLine, stepWord } from "../src/outline.js";
 
 const text = (text, depth = 0, spans) => ({ text, style: { ...plain, depth }, spans });
 
@@ -213,6 +213,45 @@ test("line stepping adds one line per repeat, shrinks, and flips past the anchor
   assert.deepEqual(selected(), ["Title\none\n", "back"]);
   stepLine(view);
   assert.deepEqual(selected(), ["one\n", "back"]);
+});
+
+test("toolbar state follows the selection and formatting toggles off again", () => {
+  const view = editor([text("Title"), text("plain bold")]);
+  view.at(2, 6, 10);
+  assert.equal(markActive(view.state, "bold"), false);
+  format(view, "bold");
+  assert.equal(markActive(view.state, "bold"), true);
+  view.at(2, 0, 10);
+  assert.equal(markActive(view.state, "bold"), false);
+  view.at(2, 7);
+  assert.equal(markActive(view.state, "bold"), true);
+  view.at(2, 6, 10);
+  format(view, "bold");
+  assert.equal(markActive(view.state, "bold"), false);
+  view.at(2, 3);
+  format(view, "italic");
+  assert.equal(markActive(view.state, "italic"), true);
+});
+
+test("block buttons toggle quote and code on the selected lines", () => {
+  const view = editor([text("Title"), text("one"), text("two")]);
+  view.dispatch({ selection: EditorSelection.range(view.state.doc.line(2).from, view.state.doc.length) });
+  assert.equal(activeBlock(view.state), undefined);
+  toggleBlock(view, "quote");
+  assert.equal(activeBlock(view.state), "quote");
+  assert.deepEqual([2, 3].map(n => styleAt(view.state, n).kind), ["quote", "quote"]);
+  toggleBlock(view, "quote");
+  assert.equal(activeBlock(view.state), undefined);
+  toggleBlock(view, "code");
+  assert.equal(activeBlock(view.state), "code");
+  toggleBlock(view, "quote");
+  assert.equal(activeBlock(view.state), "quote");
+  toggleBlock(view, "code");
+  assert.deepEqual([2, 3].map(n => styleAt(view.state, n).kind), ["code", "code"]);
+  toggleBlock(view, "quote");
+  assert.deepEqual([2, 3].map(n => styleAt(view.state, n).kind), ["quote", "quote"]);
+  toggleBlock(view, "quote");
+  assert.deepEqual([2, 3].map(n => styleAt(view.state, n).kind), ["text", "text"]);
 });
 
 test("undo and redo restore the formatting of an entire typing group", () => {

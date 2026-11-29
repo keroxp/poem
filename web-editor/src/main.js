@@ -4,11 +4,11 @@ import {
 import { EditorState, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder, scrollPastEnd } from "@codemirror/view";
 import { handleLinkClick, noteDecorations } from "./decorations.js";
-import { format, linkAddress, linkContext, saveLink } from "./inline.js";
+import { format, linkAddress, linkContext, markActive, saveLink } from "./inline.js";
 import { createNote, note, noteHistory } from "./note.js";
 import {
-  arrange, backspace, commandEnter, cycleKind, enter, indent, insertCode, quote,
-  selectAllMatches, stepLine, stepWord,
+  arrange, backspace, commandEnter, cycleKind, enter, indent, insertCode,
+  activeBlock, selectAllMatches, stepLine, stepWord, toggleBlock,
 } from "./outline.js";
 import { makeLongSample, shortSample } from "./sample.js";
 import "./style.css";
@@ -57,6 +57,27 @@ function updateStatus(view) {
   if (lineCount.textContent !== lineCountText) lineCount.textContent = lineCountText;
 }
 
+const toolbarMarks = { bold: "bold", italic: "italic", strike: "strike", "inline-code": "code", link: "link" };
+const toolbarButtons = Array.from(document.querySelectorAll(".editor-actions button[data-action]"))
+  .filter(button => button.dataset.action in toolbarMarks || ["quote", "code"].includes(button.dataset.action));
+
+// 文字装飾とブロックの適用状態をツールバーのボタンに反映する。
+function updateToolbar(view) {
+  const { state } = view;
+  const block = activeBlock(state);
+  const active = {};
+  for (const button of toolbarButtons) {
+    const action = button.dataset.action;
+    if (!(action in active)) {
+      active[action] = action in toolbarMarks
+        ? action === "link" ? Boolean(linkContext(view)?.address) : markActive(state, toolbarMarks[action])
+        : block === action;
+    }
+    const pressed = String(active[action]);
+    if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
+  }
+}
+
 function editLink(view) {
   const context = linkContext(view);
   if (!context || dialog.open) return true;
@@ -79,8 +100,8 @@ const actions = {
   strike: view => format(view, "strike"),
   "inline-code": view => format(view, "code"),
   link: editLink,
-  code: insertCode,
-  quote,
+  code: view => toggleBlock(view, "code"),
+  quote: view => toggleBlock(view, "quote"),
   indent: view => indent(view, 1),
   outdent: view => indent(view, -1),
   "move-up": view => arrange(view, false),
@@ -113,8 +134,8 @@ const shortcuts = [
   { key: "Mod-b", run: actions.bold },
   { key: "Mod-i", run: actions.italic },
   { key: "Mod-k", run: actions.link },
-  { key: "Ctrl-Meta-c", run: actions.code },
-  { key: "Ctrl-Alt-c", run: actions.code },
+  { key: "Ctrl-Meta-c", run: insertCode },
+  { key: "Ctrl-Alt-c", run: insertCode },
   { key: "Escape", run: view => simplifySelection(view) || temporarilySetTabFocusMode(view) },
 ];
 
@@ -152,6 +173,7 @@ const extensions = [
   }),
   EditorView.updateListener.of(update => {
     if (update.docChanged || update.selectionSet) updateStatus(update.view);
+    if (update.docChanged || update.selectionSet || update.transactions.some(tr => tr.effects.length)) updateToolbar(update.view);
     if (library && (update.docChanged || update.transactions.length)) {
       const before = update.startState.field(note);
       const current = update.state.field(note);

@@ -1,11 +1,8 @@
 import { EditorSelection } from "@codemirror/state";
 import { editInline, inlineAt, marks, note, setTyping, styleAt, typingValue, writeInline } from "./note.js";
 
-export function format(view, mark) {
-  if (view.compositionStarted) return false;
-  const { state } = view;
+function selectedParts(state) {
   const { doc, selection } = state;
-  const { inline, typing } = state.field(note);
   const parts = [];
   for (const range of selection.ranges) {
     if (range.empty) continue;
@@ -15,6 +12,29 @@ export function format(view, mark) {
       if (from < to) parts.push({ from, to });
     }
   }
+  return parts;
+}
+
+function covered(set, { from, to }) {
+  let length = 0;
+  set.between(from, to, (a, b) => length += Math.min(to, b) - Math.max(from, a));
+  return length === to - from;
+}
+
+// ツールバーに表示する状態。選択範囲がすべてその装飾なら true、カーソルだけなら次に入力する文字の装飾。
+export function markActive(state, mark) {
+  const parts = selectedParts(state);
+  if (parts.length) return parts.every(part => covered(state.field(note).inline[mark], part));
+  const { main } = state.selection;
+  return main.empty && Boolean(typingValue(state, mark, main.head));
+}
+
+export function format(view, mark) {
+  if (view.compositionStarted) return false;
+  const { state } = view;
+  const { doc, selection } = state;
+  const { inline, typing } = state.field(note);
+  const parts = selectedParts(state);
 
   if (!parts.length) {
     const { main } = selection;
@@ -26,11 +46,7 @@ export function format(view, mark) {
   }
 
   const set = inline[mark];
-  const remove = parts.every(({ from, to }) => {
-    let covered = 0;
-    set.between(from, to, (a, b) => covered += Math.min(to, b) - Math.max(from, a));
-    return covered === to - from;
-  });
+  const remove = parts.every(part => covered(set, part));
   const updated = parts.reduce((ranges, { from, to }) => writeInline(ranges, from, to, remove ? undefined : true), set);
   return editInline(view, state.changes([]), { ...inline, [mark]: updated });
 }

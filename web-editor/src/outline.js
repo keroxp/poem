@@ -250,6 +250,24 @@ export function quote(view) {
   return changeKind(view, quoteAll ? "text" : "quote", { skipCode: true });
 }
 
+// 選択している行がすべて同じ種類(引用・コード)ならその種類を返す。
+export function activeBlock(state) {
+  const [start, last] = lineSelection(state);
+  const first = Math.max(start, 2);
+  if (first > last) return undefined;
+  const kind = styleAt(state, first).kind;
+  if (kind === "text") return undefined;
+  for (let n = first + 1; n <= last; n++) if (styleAt(state, n).kind !== kind) return undefined;
+  return kind;
+}
+
+// ツールバー用。選択行がすでにその種類なら通常行に戻し、そうでなければ(別の種類でも)その種類に上書きする。
+export function toggleBlock(view, kind) {
+  if (view.compositionStarted) return false;
+  if (!single(view)) return true;
+  return changeKind(view, activeBlock(view.state) === kind ? "text" : kind);
+}
+
 function* occurrences(doc, phrase, from, to) {
   const iter = doc.iterLines(doc.lineAt(from).number);
   let at = doc.lineAt(from).from;
