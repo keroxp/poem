@@ -23,7 +23,9 @@ export function installOutlineView(view) {
   const empty = document.querySelector(".outline-empty");
   let headings = [];
   let frame = 0;
+  let timer = 0;
   let dirty = true;
+  let shownKey = "";
 
   const open = () => root.dataset.rightOpen === "true";
 
@@ -42,34 +44,48 @@ export function installOutlineView(view) {
       dirty = false;
       headings = collectHeadings(view.state);
       const shown = headings.slice(0, itemLimit);
-      list.replaceChildren(...shown.map(heading => {
+      // 見出しの文字が変わらない編集では、ボタンを作り直さない。
+      const key = shown.map(heading => heading.text).join("\n");
+      if (key !== shownKey) list.replaceChildren(...shown.map((heading, index) => {
         const item = document.createElement("li");
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = heading.text;
         button.title = heading.text;
         button.addEventListener("click", () => {
-          const at = Math.min(heading.from, view.state.doc.length);
+          const at = Math.min(headings[index]?.from ?? heading.from, view.state.doc.length);
           view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "start", yMargin: 24 }) });
           view.focus();
         });
         item.append(button);
         return item;
       }));
+      shownKey = key;
       empty.hidden = headings.length > 0;
     }
     mark();
   }
 
   const schedule = () => { if (!frame) frame = requestAnimationFrame(render); };
+  // 編集のたびに全体を走査しないよう、本文の変更は少し待ってまとめる。
+  const later = () => {
+    clearTimeout(timer);
+    timer = setTimeout(schedule, 200);
+  };
   new MutationObserver(schedule).observe(root, { attributes: true, attributeFilter: ["data-right-open"] });
 
   return {
     // 文書が変わった・書き換わったとき。
-    refresh() { dirty = true; schedule(); },
+    refresh() { dirty = true; shownKey = ""; schedule(); },
     update(update) {
-      if (update.docChanged || update.transactions.some(tr => tr.effects.length)) dirty = true;
-      if (dirty || update.selectionSet) schedule();
+      if (!open()) {
+        if (update.docChanged) dirty = true;
+        return;
+      }
+      if (update.docChanged || update.transactions.some(tr => tr.effects.length)) {
+        dirty = true;
+        later();
+      } else if (update.selectionSet) schedule();
     },
   };
 }
