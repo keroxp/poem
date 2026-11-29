@@ -20,13 +20,27 @@ import { installEditorSettings } from "./settings.js";
 import { installLibrary } from "./library.js";
 import { wordMouseSelection } from "./words.js";
 import { installOutlineView } from "./outline-view.js";
-import { createBindings } from "./keybindings.js";
+import { acceleratorFor, createBindings } from "./keybindings.js";
 import { installTools } from "./tools.js";
 
 if (import.meta.env.DEV) (await import("./dev-desktop.js")).installDevDesktop();
 
 const desktop = window.poemDesktop;
 const bindings = createBindings();
+// OSのアウトラインメニューに、現在のショートカットを表示させる。
+const outlineIds = ["indent", "outdent", "move-up", "move-down", "duplicate", "kind", "line", "grow"];
+function sendOutlineShortcuts() {
+  const shortcuts = {};
+  for (const id of outlineIds) {
+    const key = bindings.keys(id)[0];
+    if (key) shortcuts[id] = acceleratorFor(key);
+  }
+  desktop?.setOutlineShortcuts?.(shortcuts);
+}
+if (desktop) {
+  sendOutlineShortcuts();
+  bindings.subscribe(sendOutlineShortcuts);
+}
 const sidebar = document.querySelector(".desktop-sidebar");
 if (desktop) {
   document.documentElement.classList.add("desktop");
@@ -405,6 +419,14 @@ desktop?.onEditCommand((command, id) => {
   if (library?.command(command, id)) return;
   if (command === "settings") {
     if (!dialog.open) settings.open();
+    return;
+  }
+  if (command.startsWith("outline:")) {
+    const action = actions[command.slice("outline:".length)];
+    if (action && !document.querySelector("dialog[open]")) {
+      view.focus();
+      action(view);
+    }
     return;
   }
   if (command !== "undo" && command !== "redo") return;

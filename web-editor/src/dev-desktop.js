@@ -123,6 +123,7 @@ export function installDevDesktop() {
 
   window.poemDesktop = {
     platform: /Mac/.test(navigator.platform) ? "darwin" : /Win/.test(navigator.platform) ? "win32" : "linux",
+    setOutlineShortcuts() {},
     setAppearance(source, background) { console.debug("[dev-desktop] setAppearance", source, background); },
     notes: async (command, ...args) => notes[command](...args),
     showNoteMenu,
