@@ -19,10 +19,12 @@ import { installEditorSettings } from "./settings.js";
 import { installLibrary } from "./library.js";
 import { wordMouseSelection } from "./words.js";
 import { installOutlineView } from "./outline-view.js";
+import { createBindings } from "./keybindings.js";
 
 if (import.meta.env.DEV) (await import("./dev-desktop.js")).installDevDesktop();
 
 const desktop = window.poemDesktop;
+const bindings = createBindings();
 const sidebar = document.querySelector(".desktop-sidebar");
 if (desktop) {
   document.documentElement.classList.add("desktop");
@@ -63,16 +65,14 @@ function installSidebarLayout() {
   };
   const toggle = side => { layout[side.open] = !(layout[side.open] ?? side.openDefault); apply(); };
   for (const side of Object.values(sides)) document.querySelector(side.toggle).addEventListener("click", () => toggle(side));
+  const toggles = { "sidebar-left": sides.left, "sidebar-right": sides.right, "bottom-panel": sides.bottom };
   window.addEventListener("keydown", event => {
-    if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.code === "KeyB") {
-      event.preventDefault();
-      event.stopPropagation();
-      toggle(event.altKey ? sides.right : sides.left);
-    } else if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.code === "KeyJ") {
-      event.preventDefault();
-      event.stopPropagation();
-      toggle(sides.bottom);
-    }
+    if (event.isComposing || document.querySelector("dialog[open]")) return;
+    const side = toggles[bindings.match(event)];
+    if (!side) return;
+    event.preventDefault();
+    event.stopPropagation();
+    toggle(side);
   }, true);
   for (const side of Object.values(sides)) {
     const resizer = side.aside.querySelector(".desktop-sidebar-resizer");
@@ -220,31 +220,47 @@ const actions = {
   "all-matches": selectAllMatches,
 };
 
-const shortcuts = [
+// 固定のキー。設定画面では変更できない。
+const fixedKeys = [
   { key: "Enter", run: enter },
-  { key: "Mod-Enter", run: commandEnter },
   { key: "Backspace", run: backspace },
   { key: "Tab", run: view => indent(view, 1, true), shift: view => indent(view, -1, true) },
-  { key: "Alt-Tab", run: cycleKind, shift: view => cycleKind(view, true) },
-  { key: "Mod-[", run: actions.outdent },
-  { key: "Mod-]", run: actions.indent },
-  { key: "Ctrl-ArrowLeft", run: actions.outdent },
-  { key: "Ctrl-ArrowRight", run: actions.indent },
-  { key: "Ctrl-ArrowUp", run: actions["move-up"] },
-  { key: "Ctrl-ArrowDown", run: actions["move-down"] },
-  { key: "Alt-ArrowUp", run: actions["move-up"], shift: view => arrange(view, false, true) },
-  { key: "Alt-ArrowDown", run: actions["move-down"], shift: actions.duplicate },
-  { key: "Mod-d", run: actions.grow, shift: actions["grow-back"] },
-  { key: "Mod-l", run: actions.line, shift: actions["line-back"] },
-  { key: "Mod-i", run: actions.italic },
-  { key: "Mod-u", run: actions.underline },
-  { key: "Mod-Shift-e", run: actions.emphasis },
-  { key: "Mod-Shift-r", run: actions.ruby },
-  { key: "Mod-k", run: actions.link },
-  { key: "Ctrl-Meta-c", run: insertCode },
-  { key: "Ctrl-Alt-c", run: insertCode },
   { key: "Escape", run: view => simplifySelection(view) || temporarilySetTabFocusMode(view) },
 ];
+
+// 設定画面で割り当てを変えられるコマンド。
+const commandRuns = {
+  indent: actions.indent,
+  outdent: actions.outdent,
+  "move-up": actions["move-up"],
+  "move-down": actions["move-down"],
+  "duplicate-up": view => arrange(view, false, true),
+  duplicate: actions.duplicate,
+  kind: cycleKind,
+  "kind-back": view => cycleKind(view, true),
+  "command-enter": commandEnter,
+  "insert-code": insertCode,
+  italic: actions.italic,
+  underline: actions.underline,
+  emphasis: actions.emphasis,
+  ruby: actions.ruby,
+  link: actions.link,
+  grow: actions.grow,
+  "grow-back": actions["grow-back"],
+  line: actions.line,
+  "line-back": actions["line-back"],
+};
+
+// 割り当ては保存のたびに変わるので、文書ごとの状態を作り直さずキー入力時に引く。
+const customKeys = EditorView.domEventHandlers({
+  keydown(event, view) {
+    if (event.isComposing || event.keyCode === 229) return false;
+    const run = commandRuns[bindings.match(event)];
+    if (!run || !run(view)) return false;
+    event.preventDefault();
+    return true;
+  },
+});
 
 const extensions = [
   EditorState.allowMultipleSelections.of(true),
@@ -258,7 +274,8 @@ const extensions = [
   noteHistory,
   history(),
   searchExtension,
-  Prec.high(keymap.of([...searchKeymap, ...shortcuts])),
+  Prec.high(customKeys),
+  Prec.high(keymap.of([...searchKeymap, ...fixedKeys])),
   keymap.of([...defaultKeymap, ...historyKeymap]),
   placeholder("タイトルを入力"),
   noteDecorations,
@@ -345,7 +362,7 @@ for (const button of noteButtons) {
   });
 }
 
-const settings = desktop ? installEditorSettings(view, desktop) : null;
+const settings = desktop ? installEditorSettings(view, desktop, bindings) : null;
 if (desktop?.notes) {
   library = installLibrary({
     desktop, view, selectDocument: selectSample,

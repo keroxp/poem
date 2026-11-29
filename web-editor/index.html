@@ -146,7 +146,11 @@
         <h2 id="editor-settings-title">エディタ設定</h2>
         <button type="button" data-close-settings>閉じる</button>
       </header>
-      <div class="settings-layout">
+      <div class="settings-tabs" role="tablist" aria-label="設定の種類">
+        <button type="button" role="tab" id="settings-tab-design" aria-controls="settings-panel-design" aria-selected="true" data-settings-tab="design">デザイン</button>
+        <button type="button" role="tab" id="settings-tab-shortcuts" aria-controls="settings-panel-shortcuts" aria-selected="false" tabindex="-1" data-settings-tab="shortcuts">キーボードショートカット</button>
+      </div>
+      <div class="settings-layout" role="tabpanel" id="settings-panel-design" aria-labelledby="settings-tab-design" data-settings-panel="design">
         <div class="settings-fields">
           <fieldset class="theme-library"><legend>テーマ</legend>
             <label>テーマ<select data-theme-setting></select></label>
@@ -182,6 +186,12 @@
           <p><span class="note-strong">太字</span> <span class="note-emphasis">斜体</span> <span class="note-underline">下線</span> <span class="note-strike">取り消し線</span> <span class="note-inline-code">code</span> <span class="note-dots">傍点</span> <ruby class="note-ruby">川面<rt>かわも</rt></ruby></p>
           <span class="note-link">リンクの表示例</span>
         </div>
+      </div>
+      <div class="settings-shortcuts" role="tabpanel" id="settings-panel-shortcuts" aria-labelledby="settings-tab-shortcuts" data-settings-panel="shortcuts" hidden>
+        <p class="shortcut-help">キーをクリックして、割り当てたいキーの組み合わせを押します。Esc で取り消します。</p>
+        <div class="shortcut-groups" data-shortcut-list></div>
+        <p class="shortcut-status" data-shortcut-status role="status" hidden></p>
+        <button type="button" data-reset-shortcuts>すべて初期値に戻す</button>
       </div>
       <datalist id="editor-font-suggestions">
         <option value="Hiragino Sans"></option><option value="Yu Gothic"></option>

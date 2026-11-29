@@ -1,4 +1,5 @@
 import "./settings.css";
+import { assignable, commands, formatKey, groupNames, recordedKey } from "./keybindings.js";
 import { builtinThemes } from "./builtin-themes.js";
 import {
   addUserTheme, colorVariables, fontCss, groups, migrateLegacySettings, normalizedTypography,
@@ -66,7 +67,7 @@ function newThemeId() {
   return "user-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
 }
 
-export function installEditorSettings(view, desktop) {
+export function installEditorSettings(view, desktop, bindings) {
   let userThemes = readUserThemes(readJson(userThemesKey) ?? readJson("narrative-editor-themes-v2"));
   let themes = themeList(builtinThemes, userThemes);
   let settings = loadSettings(themes.map(theme => theme.id));
@@ -327,8 +328,134 @@ export function installEditorSettings(view, desktop) {
     settings = { ...settings, ...Object.fromEntries(metrics.map(([key, field]) => [key, field.value])) };
     commit();
   });
+  const tabs = Array.from(dialog.querySelectorAll("[data-settings-tab]"));
+  function selectTab(name, focus = false) {
+    stopRecording();
+    for (const tab of tabs) {
+      const selected = tab.dataset.settingsTab === name;
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      dialog.querySelector(`[data-settings-panel="${tab.dataset.settingsTab}"]`).hidden = !selected;
+      if (selected && focus) tab.focus();
+    }
+    if (name === "shortcuts") renderShortcuts();
+  }
+  for (const [index, tab] of tabs.entries()) {
+    tab.addEventListener("click", () => selectTab(tab.dataset.settingsTab));
+    tab.addEventListener("keydown", event => {
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      selectTab(tabs[(index + step + tabs.length) % tabs.length].dataset.settingsTab, true);
+    });
+  }
+
+  const shortcutList = dialog.querySelector("[data-shortcut-list]");
+  const shortcutStatus = dialog.querySelector("[data-shortcut-status]");
+  const resetShortcuts = dialog.querySelector("[data-reset-shortcuts]");
+  let recording = null;
+
+  function showShortcutStatus(message, failed = false) {
+    shortcutStatus.textContent = message;
+    shortcutStatus.dataset.failed = failed;
+    shortcutStatus.hidden = !message;
+  }
+
+  function stopRecording() {
+    if (!recording) return;
+    recording = null;
+    window.removeEventListener("keydown", onRecordKey, true);
+    if (dialog.querySelector("[data-shortcut-list]:not([hidden])")) renderShortcuts();
+  }
+
+  function onRecordKey(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) return;
+    const { id } = recording;
+    const key = recordedKey(event);
+    if (!key) return;
+    if (event.key === "Escape" && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
+      stopRecording();
+      return;
+    }
+    if (!assignable(key)) {
+      showShortcutStatus("Cmd・Ctrl・Alt のいずれかを含むキーの組み合わせを押してください", true);
+      return;
+    }
+    const other = bindings.conflict(id, key);
+    if (other) {
+      showShortcutStatus(`「${other.label}」ですでに使われています。先にそちらの割り当てを解除してください`, true);
+      return;
+    }
+    bindings.set(id, [key]);
+    recording = null;
+    window.removeEventListener("keydown", onRecordKey, true);
+    showShortcutStatus("");
+    renderShortcuts();
+  }
+
+  function renderShortcuts() {
+    resetShortcuts.disabled = !bindings.anyCustomized();
+    shortcutList.replaceChildren(...groupNames.map(group => {
+      const set = document.createElement("fieldset");
+      set.className = "shortcut-group";
+      const legend = document.createElement("legend");
+      legend.textContent = group;
+      set.append(legend, ...commands.filter(command => command.group === group).map(command => {
+        const row = document.createElement("div");
+        row.className = "shortcut-row";
+        row.dataset.customized = String(bindings.customized(command.id));
+        const name = document.createElement("span");
+        name.textContent = command.label;
+        const keys = bindings.keys(command.id);
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "shortcut-keys";
+        const isRecording = recording?.id === command.id;
+        button.dataset.recording = String(isRecording);
+        button.dataset.empty = String(!keys.length && !isRecording);
+        button.textContent = isRecording ? "キーを押す…" : keys.length ? keys.map(key => formatKey(key)).join("  /  ") : "未設定";
+        button.setAttribute("aria-label", `${command.label}のショートカットを変更`);
+        button.addEventListener("click", () => {
+          if (recording?.id === command.id) { stopRecording(); return; }
+          if (recording) { recording = null; window.removeEventListener("keydown", onRecordKey, true); }
+          showShortcutStatus("");
+          recording = { id: command.id };
+          window.addEventListener("keydown", onRecordKey, true);
+          renderShortcuts();
+          shortcutList.querySelector('[data-recording="true"]')?.focus();
+        });
+        const clear = document.createElement("button");
+        clear.type = "button";
+        clear.textContent = "解除";
+        clear.disabled = !keys.length;
+        clear.addEventListener("click", () => { stopRecording(); bindings.set(command.id, []); renderShortcuts(); });
+        const restore = document.createElement("button");
+        restore.type = "button";
+        restore.textContent = "初期値";
+        restore.disabled = !bindings.customized(command.id);
+        restore.addEventListener("click", () => { stopRecording(); bindings.reset(command.id); showShortcutStatus(""); renderShortcuts(); });
+        row.append(name, button, clear, restore);
+        return row;
+      }));
+      return set;
+    }));
+  }
+
+  resetShortcuts.addEventListener("click", () => {
+    stopRecording();
+    bindings.resetAll();
+    showShortcutStatus("");
+    renderShortcuts();
+  });
+
   dialog.querySelector("[data-close-settings]").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("cancel", event => {
+    if (recording) { event.preventDefault(); stopRecording(); }
+  });
   dialog.addEventListener("close", () => {
+    stopRecording();
     lastRemoved = null;
     view.focus();
   });
@@ -340,6 +467,7 @@ export function installEditorSettings(view, desktop) {
       if (dialog.open) return;
       showStatus("");
       sync();
+      selectTab("design");
       dialog.showModal();
     },
   };

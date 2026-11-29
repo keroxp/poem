@@ -89,8 +89,8 @@
 .desktop #editor .block-copy:hover { background: var(--surface); }
 
 #editor-settings {
-  width: min(690px, calc(100% - 32px));
-  max-height: min(720px, calc(100dvh - 44px));
+  width: min(900px, calc(100% - 32px));
+  max-height: min(820px, calc(100dvh - 44px));
   border: var(--theme-border-width, 1px) solid var(--border);
   border-radius: var(--theme-panel-radius, 14px);
   padding: 0;
@@ -193,3 +193,57 @@
 .theme-status[data-failed="true"] { color: var(--error); }
 
 .settings-preview .note-inline-code { color: var(--editor-code-text); background: var(--editor-code-background); font-family: var(--editor-code-font); }
+
+.settings-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 20px 0;
+  border-bottom: var(--theme-border-width, 1px) solid var(--border);
+}
+
+.settings-tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 6px 10px;
+  color: var(--muted);
+  background: none;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.settings-tabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); font-weight: 650; }
+[data-settings-panel][hidden] { display: none; }
+
+.settings-shortcuts { display: grid; gap: 12px; padding: 14px 20px 22px; font-size: 0.875rem; }
+.settings-shortcuts > button { justify-self: start; font-size: 0.8125rem; }
+.shortcut-help, .shortcut-status { margin: 0; color: var(--muted); font-size: 0.8125rem; }
+.shortcut-status[data-failed="true"] { color: var(--error); }
+.shortcut-groups { display: grid; gap: 12px; }
+
+.shortcut-group {
+  margin: 0;
+  border: var(--theme-border-width, 1px) solid var(--border);
+  border-radius: var(--theme-panel-radius, 8px);
+  padding: 6px 10px 8px;
+}
+
+.shortcut-group legend { padding-inline: 4px; font-weight: 650; }
+.shortcut-row { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.shortcut-row > span { flex: 1; min-width: 0; }
+.shortcut-row button { font-size: 0.8125rem; }
+
+.shortcut-keys {
+  min-width: 92px;
+  border: var(--theme-border-width, 1px) solid var(--border);
+  border-radius: var(--theme-control-radius, 5px);
+  padding: 3px 8px;
+  color: var(--text);
+  background: var(--surface);
+  font-family: var(--editor-system-mono);
+  cursor: pointer;
+}
+
+.shortcut-keys[data-recording="true"] { border-color: var(--accent); outline: 2px solid var(--accent); }
+.shortcut-keys[data-empty="true"] { color: var(--muted); font-family: inherit; }
+.shortcut-row[data-customized="true"] .shortcut-keys { font-weight: 650; }
