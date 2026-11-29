@@ -1,9 +1,10 @@
-import { plain } from "./note.js";
+import type { Mark, MarkValue, Row, RowKind } from "./note.ts";
+import { plain } from "./note.ts";
 
-const text = (text, depth = 0) => ({ text, style: depth ? { ...plain, depth } : plain });
-const block = (text, kind, depth = 0) => ({ text, style: { kind, depth } });
+const text = (text: string, depth = 0): Row => ({ text, style: depth ? { ...plain, depth } : plain });
+const block = (text: string, kind: RowKind, depth = 0): Row => ({ text, style: { kind, depth } });
 // marks は [装飾, 対象の文字列, 値] の並び。値はルビの読みとリンクの URL で、ほかは省略する。
-const formatted = (value, ...marks) => ({
+const formatted = (value: string, ...marks: [Mark, string, MarkValue?][]): Row => ({
   ...text(value, 1),
   spans: marks.map(([mark, excerpt, data = true]) => ({ mark, from: value.indexOf(excerpt),
     to: value.indexOf(excerpt) + excerpt.length, value: data })),

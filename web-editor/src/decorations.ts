@@ -1,10 +1,14 @@
+import type { EditorState, Range } from "@codemirror/state";
+import type { DecorationSet, ViewUpdate } from "@codemirror/view";
 import { Decoration, ViewPlugin, WidgetType } from "@codemirror/view";
-import { automaticLinks, linkAddress } from "./inline.js";
-import { lineStyle, marks, note } from "./note.js";
+import type { EditorView } from "@codemirror/view";
+import { automaticLinks, linkAddress } from "./inline.ts";
+import type { Mark, RowStyle } from "./note.ts";
+import { lineStyle, marks, note } from "./note.ts";
 
 const title = Decoration.line({ class: "note-title" });
 const heading = Decoration.line({ class: "note-heading" });
-const inlineClasses = {
+const inlineClasses: Partial<Record<Mark, string>> = {
   bold: "note-strong",
   italic: "note-emphasis",
   underline: "note-underline",
@@ -12,18 +16,20 @@ const inlineClasses = {
   code: "note-inline-code",
   emphasis: "note-dots",
 };
-const inlineStyles = Object.fromEntries(Object.entries(inlineClasses).map(([mark, className]) =>
+const inlineStyles: Partial<Record<Mark, Decoration>> = Object.fromEntries(Object.entries(inlineClasses).map(([mark, className]) =>
   [mark, Decoration.mark({ class: className })]));
 
 // 親文字を <ruby> で囲み、その末尾に <rt> のウィジェットを置く。
 class RubyText extends WidgetType {
-  constructor(reading) {
+  reading: string;
+
+  constructor(reading: string) {
     super();
     this.reading = reading;
   }
 
-  eq(other) {
-    return this.reading === other.reading;
+  eq(other: WidgetType) {
+    return other instanceof RubyText && this.reading === other.reading;
   }
 
   toDOM() {
@@ -39,7 +45,7 @@ class RubyText extends WidgetType {
 
 const rubyBase = Decoration.mark({ tagName: "ruby", class: "note-ruby", inclusiveEnd: true });
 
-function linkStyle(address) {
+function linkStyle(address: string) {
   return Decoration.mark({
     tagName: "a",
     class: "note-link",
@@ -47,7 +53,7 @@ function linkStyle(address) {
   });
 }
 
-const icon = paths => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const icon = (paths: string) => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const copyIcons = {
   copy: icon('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>'),
   done: icon('<path d="M20 6 9 17l-5-5"/>'),
@@ -55,7 +61,7 @@ const copyIcons = {
 };
 
 class BlockCopy extends WidgetType {
-  toDOM(view) {
+  toDOM(view: EditorView) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "block-copy";
@@ -95,11 +101,11 @@ class BlockCopy extends WidgetType {
 
 const copy = Decoration.widget({ widget: new BlockCopy(), side: -1 });
 
-function sameBlock(style, other) {
+function sameBlock(style: RowStyle, other: RowStyle) {
   return style.kind === other.kind && style.depth === other.depth;
 }
 
-function decorateRow(decorations, state, line, rows, style) {
+function decorateRow(decorations: Range<Decoration>[], state: EditorState, line: { number: number; from: number; length: number }, rows: Parameters<typeof lineStyle>[0], style: RowStyle) {
   if (line.number === 1) {
     decorations.push(title.range(line.from));
   } else if (style.kind !== "text") {
@@ -121,8 +127,8 @@ function decorateRow(decorations, state, line, rows, style) {
   }
 }
 
-function viewportDecorations(view) {
-  const decorations = [];
+function viewportDecorations(view: EditorView) {
+  const decorations: Range<Decoration>[] = [];
   const { state } = view;
   const { doc } = state;
   const { rows, inline } = state.field(note);
@@ -145,10 +151,11 @@ function viewportDecorations(view) {
             if (mark === "ruby") {
               decorations.push(rubyBase.range(startInView, endInView));
               // 範囲の末尾が表示範囲に入っているときだけ読みを置く。
-              if (end === endInView) decorations.push(Decoration.widget({ widget: new RubyText(span.value), side: -1 }).range(end));
+              if (end === endInView) decorations.push(Decoration.widget({ widget: new RubyText(String(span.value)), side: -1 }).range(end));
               return;
             }
-            const decoration = mark === "link" ? linkStyle(span.value) : inlineStyles[mark];
+            const decoration = mark === "link" ? linkStyle(String(span.value)) : inlineStyles[mark];
+            if (!decoration) return;
             decorations.push(decoration.range(startInView, endInView));
           });
         }
@@ -166,11 +173,13 @@ function viewportDecorations(view) {
 }
 
 export const noteDecorations = ViewPlugin.fromClass(class {
-  constructor(view) {
+  decorations: DecorationSet;
+
+  constructor(view: EditorView) {
     this.decorations = viewportDecorations(view);
   }
 
-  update(update) {
+  update(update: ViewUpdate) {
     const before = update.startState.field(note);
     const after = update.state.field(note);
     if (update.docChanged || update.viewportChanged || before.rows !== after.rows || before.inline !== after.inline) {
@@ -179,10 +188,10 @@ export const noteDecorations = ViewPlugin.fromClass(class {
   }
 }, { decorations: plugin => plugin.decorations });
 
-export function handleLinkClick(event, openInternal) {
-  const anchor = event.target.closest?.("a.note-link");
+export function handleLinkClick(event: MouseEvent, openInternal: (title: string | null) => void) {
+  const anchor = (event.target as Element | null)?.closest?.("a.note-link");
   if (!anchor) return false;
-  const url = linkAddress(anchor.getAttribute("href"));
+  const url = linkAddress(anchor.getAttribute("href") ?? "");
   if (!url) return true;
   if (!event.metaKey && !event.ctrlKey) return true;
   if (url.protocol === "poem:" || url.protocol === "narrative:") openInternal(url.searchParams.get("title"));

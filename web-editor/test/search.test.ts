@@ -2,21 +2,24 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SearchQuery, replaceAll, replaceNext, search, setSearchQuery } from "@codemirror/search";
 import { EditorSelection, EditorState } from "@codemirror/state";
-import { createNote, plain, readRow } from "../src/note.js";
-import { countMatches } from "../src/search.js";
+import type { TransactionSpec } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
+import type { Row, Span } from "../src/note.ts";
+import { createNote, plain, readRow } from "../src/note.ts";
+import { countMatches } from "../src/search.ts";
 
-const row = (text, spans) => ({ text, style: plain, spans });
+const row = (text: string, spans?: Span[]): Row => ({ text, style: plain, spans });
 
-function editor(rows) {
+function editor(rows: Row[]) {
   const { doc, extension } = createNote(rows);
   const view = {
     state: EditorState.create({ doc, extensions: [extension, search()] }),
-    dispatch(...specs) { view.state = view.state.update(...specs).state; },
+    dispatch(...specs: TransactionSpec[]) { view.state = view.state.update(...specs).state; },
   };
-  return view;
+  return view as unknown as EditorView;
 }
 
-const query = (view, options) => view.dispatch({ effects: setSearchQuery.of(new SearchQuery(options)) });
+const query = (view: EditorView, options: ConstructorParameters<typeof SearchQuery>[0]) => view.dispatch({ effects: setSearchQuery.of(new SearchQuery(options)) });
 
 test("matches are counted with the selected one numbered, and invalid regexes find nothing", () => {
   const view = editor([row("Title"), row("cat Cat cat")]);

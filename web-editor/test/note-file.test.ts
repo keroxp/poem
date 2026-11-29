@@ -5,11 +5,12 @@ import path from "node:path";
 import test from "node:test";
 import { EditorState } from "@codemirror/state";
 import storage from "../../desktop/notes.cjs";
-import { createNote } from "../src/note.js";
-import { bodyIsEmpty, bodyPreview, decodeRows, encodeNote, fileBodyIsEmpty } from "../src/note-file.js";
+import type { Row } from "../src/note.ts";
+import { createNote } from "../src/note.ts";
+import { bodyIsEmpty, bodyPreview, decodeRows, encodeNote, fileBodyIsEmpty } from "../src/note-file.ts";
 
 const id = "dd8882b1-59f8-4c06-ae94-22912071c03e";
-const makeState = rows => {
+const makeState = (rows: Row[]) => {
   const { doc, extension } = createNote(rows);
   return EditorState.create({ doc, extensions: [extension] });
 };
@@ -24,7 +25,7 @@ test("Poem v1 keeps underline, emphasis dots and ruby readings", () => {
     ] },
   ]);
   const file = encodeNote(state, id, Date.UTC(2001, 0, 1));
-  const runs = file.note.content.roots[0].runs;
+  const runs = file.note.content.roots[0]!.runs!;
   assert.deepEqual(runs.map(run => [run.text, run.decorations, run.ruby]), [
     ["漢字", [], "かんじ"], ["と", [], undefined], ["強調", ["emphasis"], undefined],
     ["と", [], undefined], ["下線", ["underline"], undefined],
@@ -150,16 +151,16 @@ test("the file library lists an untitled note with a preview, and drops it once 
   await notes.list(encodeNote(makeState([{ text: "最初のメモ" }, { text: "本文" }]), id));
   const created = await notes.create();
   await notes.save(encodeNote(makeState([{ text: "" }, { text: "" }, { text: "  書き出し  " }]), created.id));
-  const untitled = (await notes.list()).notes.find(item => item.id === created.id);
+  const untitled = (await notes.list()).notes.find((item: { id: string }) => item.id === created.id);
   assert.deepEqual([untitled.title, untitled.preview], ["", "書き出し"]);
   await notes.save(encodeNote(makeState([{ text: "題" }, { text: "書き出し" }]), created.id));
-  assert.equal((await notes.list()).notes.find(item => item.id === created.id).preview, "");
+  assert.equal((await notes.list()).notes.find((item: { id: string }) => item.id === created.id).preview, "");
 });
 
 test("a note whose body has only blank lines counts as empty", () => {
   assert.equal(bodyIsEmpty(makeState([{ text: "題" }, { text: "" }, { text: "  " }]).doc), true);
   assert.equal(bodyIsEmpty(makeState([{ text: "" }, { text: "" }, { text: "本文" }]).doc), false);
-  const file = text => ({ content: { roots: [{ runs: [], children: [{ runs: [{ text }], children: [] }] }] } });
+  const file = (text: string) => ({ id, title: "", modified: 0, content: { roots: [{ runs: [], children: [{ runs: [{ text }], children: [] }] }] } });
   assert.equal(fileBodyIsEmpty(file(" ")), true);
   assert.equal(fileBodyIsEmpty(file("子")), false);
 });

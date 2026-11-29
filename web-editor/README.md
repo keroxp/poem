@@ -1,13 +1,13 @@
 # Poem Web エディタ試作
 
-リポジトリのルートから起動します。Node.js 22.12 以降を使用します。
+リポジトリのルートから起動します。Node.js 22.18 以降を使用します。
 
 ```sh
 npm --prefix web-editor ci
 npm --prefix web-editor run dev -- --port 4173
 ```
 
-ターミナルに表示されたローカル URL をブラウザで開きます。開発サーバーでは Electron の OS 連携（`window.poemDesktop`）を `src/dev-desktop.js` がモックし、文書一覧・設定・右クリックメニューもブラウザ上で確認できます。メモはブラウザの localStorage に保存し、ファイルを表示などの OS 操作はコンソール出力だけです。モックを使わない Web 単体の表示には URL に `?desktop=off` を付けます。本番ビルドにモックは含まれません。「文書」から、執筆サンプルと10万行の長文サンプルを切り替えられます。編集内容と履歴はタブを開いている間、文書ごとに保持します。
+ターミナルに表示されたローカル URL をブラウザで開きます。開発サーバーでは Electron の OS 連携（`window.poemDesktop`）を `src/dev-desktop.ts` がモックし、文書一覧・設定・右クリックメニューもブラウザ上で確認できます。メモはブラウザの localStorage に保存し、ファイルを表示などの OS 操作はコンソール出力だけです。モックを使わない Web 単体の表示には URL に `?desktop=off` を付けます。本番ビルドにモックは含まれません。「文書」から、執筆サンプルと10万行の長文サンプルを切り替えられます。編集内容と履歴はタブを開いている間、文書ごとに保持します。
 
 本文は中央寄せの最大700px幅、行高28pxです。先頭行がタイトルで、本文のルート行は見出しになります。文字装飾と階層は本文と別に管理するため、ブラウザ上でも本文を直接編集できます。
 
@@ -50,7 +50,7 @@ npm --prefix web-editor run dev -- --port 4173
 
 テーマと文字装飾の仕様、設定ダイアログから読み込める JSON テーマの形式は [THEME.md](THEME.md) を参照してください。
 
-モデルのテストは `npm --prefix web-editor test` で実行できます。
+モデルのテストは `npm --prefix web-editor test`、型チェックは `npm --prefix web-editor run typecheck` で実行できます。
 
 ## 長文での確認
 

@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   assignable, canonical, commands, conflict, createBindings, eventKey, formatKey, lookupTable, readOverrides, recordedKey,
-} from "../src/keybindings.js";
+} from "../src/keybindings.ts";
 
-const event = (code, key, mods = {}) => ({ code, key, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods });
+const event = (code: string, key: string, mods: Partial<KeyboardEvent> = {}) => ({ code, key, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods });
 const memory = () => {
-  const data = new Map();
-  return { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key) };
+  const data = new Map<string, string>();
+  return {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => { data.set(key, value); },
+    removeItem: (key: string) => { data.delete(key); },
+  };
 };
 
 test("既定のキーは重複しない", () => {
@@ -26,7 +30,7 @@ test("キーの表記を修飾キーの順序と大文字小文字によらず�
 test("キーイベントを canonical 形式にして、レイアウトに依らずコードで比べる", () => {
   assert.equal(eventKey(event("KeyB", "∫", { metaKey: true, altKey: true })), "alt-meta-b");
   assert.equal(eventKey(event("Shift", "Shift", { shiftKey: true })), null);
-  assert.equal(lookupTable({}, true).get(eventKey(event("BracketRight", "]", { metaKey: true }))), "indent");
+  assert.equal(lookupTable({}, true).get(eventKey(event("BracketRight", "]", { metaKey: true }))!), "indent");
 });
 
 test("記録したキーは Mod を使う保存形式になる", () => {
@@ -55,7 +59,7 @@ test("上書きは不正な項目を捨て、重複と数を整える", () => {
 });
 
 test("別のコマンドが使っているキーを見つける", () => {
-  assert.equal(conflict("italic", "Mod-u", {}, true).id, "underline");
+  assert.equal(conflict("italic", "Mod-u", {}, true)!.id, "underline");
   assert.equal(conflict("italic", "Mod-i", {}, true), undefined);
   assert.equal(conflict("italic", "Mod-u", { underline: [] }, true), undefined);
 });

@@ -4,7 +4,7 @@ Poem は、思いついたことを書き留め、あとから階層や書式を
 
 ## macOSで起動する
 
-Node.js 22.12 以降と Xcode Command Line Tools が必要です。リポジトリのルートで実行します。
+Node.js 22.18 以降と Xcode Command Line Tools が必要です。リポジトリのルートで実行します。
 
 ```sh
 ./scripts/run-app.sh

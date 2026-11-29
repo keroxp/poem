@@ -1,40 +1,57 @@
 import { invertedEffects, isolateHistory } from "@codemirror/commands";
+import type { ChangeSpec, EditorState, SelectionRange } from "@codemirror/state";
 import { EditorSelection, MapMode, RangeSet, RangeValue, StateEffect, StateField, Text } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
 
-export const marks = ["bold", "italic", "underline", "strike", "code", "emphasis", "ruby", "link"];
-export const plain = { kind: "text", depth: 0 };
+export const marks = ["bold", "italic", "underline", "strike", "code", "emphasis", "ruby", "link"] as const;
+export type Mark = typeof marks[number];
+export type MarkValue = boolean | string;
+export type RowKind = "text" | "quote" | "code" | (string & {});
+export interface RowStyle { kind: RowKind; depth: number; number?: number | undefined }
+export interface Span { mark: Mark; from: number; to: number; value: MarkValue }
+export interface Row { text: string; style?: RowStyle; spans?: Span[] }
+export type InlineSets = Record<Mark, RangeSet<InlineStyle>>;
+export type Typing = Partial<Record<Mark, MarkValue | undefined>>;
+export interface NoteData { rows: RangeSet<LineStyle>; inline: InlineSets; typing?: Typing | undefined }
+
+const fromMarks = <T>(make: (mark: Mark) => T) =>
+  Object.fromEntries(marks.map(mark => [mark, make(mark)])) as Record<Mark, T>;
+
+export const plain: RowStyle = { kind: "text", depth: 0 };
 
 class LineStyle extends RangeValue {
   point = true;
   startSide = -1;
   endSide = -1;
   mapMode = MapMode.TrackBefore;
+  style: RowStyle;
 
-  constructor(style) {
+  constructor(style: RowStyle) {
     super();
     this.style = style;
   }
 }
 
-class InlineStyle extends RangeValue {
+export class InlineStyle extends RangeValue {
   startSide = 1;
   endSide = -1;
+  value: MarkValue;
 
-  constructor(value) {
+  constructor(value: MarkValue) {
     super();
     this.value = value;
   }
 
-  eq(other) {
-    return this.value === other.value;
+  eq(other: RangeValue) {
+    return other instanceof InlineStyle && this.value === other.value;
   }
 }
 
-const empty = { rows: RangeSet.empty, inline: Object.fromEntries(marks.map(mark => [mark, RangeSet.empty])) };
-export const setNote = StateEffect.define();
-export const setTyping = StateEffect.define();
+const empty: NoteData = { rows: RangeSet.empty, inline: fromMarks(() => RangeSet.empty) };
+export const setNote = StateEffect.define<NoteData>();
+export const setTyping = StateEffect.define<Typing | undefined>();
 
-export function lineStyle(rows, from) {
+export function lineStyle(rows: RangeSet<LineStyle>, from: number): RowStyle {
   if (from === 0) return plain;
   let style = plain;
   rows.between(from, from, (start, _end, value) => {
@@ -43,28 +60,28 @@ export function lineStyle(rows, from) {
   return style;
 }
 
-export function styleAt(state, number) {
+export function styleAt(state: EditorState, number: number) {
   return lineStyle(state.field(note).rows, state.doc.line(number).from);
 }
 
-export function lineSelection(state) {
+export function lineSelection(state: EditorState): [number, number] {
   const { doc, selection: { main } } = state;
   return [doc.lineAt(main.from).number, doc.lineAt(Math.max(main.from, main.to - 1)).number];
 }
 
-function rowMarker(style, at) {
+function rowMarker(style: RowStyle, at: number) {
   return style.depth || style.kind !== "text" ? [new LineStyle(style).range(at)] : [];
 }
 
-export function inlineAt(set, position) {
-  let found;
+export function inlineAt(set: RangeSet<InlineStyle>, position: number) {
+  let found: { from: number; to: number; value: MarkValue } | undefined;
   set.between(position, position, (from, to, value) => {
     if (from <= position && to > position) found = { from, to, value: value.value };
   });
   return found;
 }
 
-export function writeInline(set, from, to, value) {
+export function writeInline(set: RangeSet<InlineStyle>, from: number, to: number, value: MarkValue | undefined) {
   if (from >= to) return set;
   // Join adjacent equal runs so repeated typing keeps one range.
   set.between(from, to, (start, end, current) => {
@@ -73,7 +90,7 @@ export function writeInline(set, from, to, value) {
       to = Math.max(to, end);
     }
   });
-  const add = [];
+  const add: ReturnType<InlineStyle["range"]>[] = [];
   set.between(from, to, (start, end, current) => {
     if (start < from && end > from) add.push(current.range(start, from));
     if (end > to && start < to) add.push(current.range(to, end));
@@ -88,7 +105,7 @@ export function writeInline(set, from, to, value) {
   });
 }
 
-export function typingValue(state, mark, position) {
+export function typingValue(state: EditorState, mark: Mark, position: number): MarkValue | undefined {
   const { inline, typing } = state.field(note);
   const line = state.doc.lineAt(position);
   if (line.number === 1 || (mark === "link" && styleAt(state, line.number).kind === "code")) return undefined;
@@ -99,7 +116,7 @@ export function typingValue(state, mark, position) {
   return (mark === "link" || mark === "ruby") && run?.value && run.to === position ? undefined : run?.value;
 }
 
-const noteField = StateField.define({
+const noteField = StateField.define<NoteData>({
   create: () => empty,
   update(previous, tr) {
     // A command supplies the finished metadata. History replays snapshots in reverse order.
@@ -115,10 +132,9 @@ const noteField = StateField.define({
     }
 
     let rows = previous.rows.map(tr.changes);
-    const inline = {};
-    for (const mark of marks) inline[mark] = previous.inline[mark].map(tr.changes);
-    const newStarts = new Set();
-    const rowAdds = [];
+    const inline = fromMarks(mark => previous.inline[mark].map(tr.changes));
+    const newStarts = new Set<number>();
+    const rowAdds: ReturnType<LineStyle["range"]>[] = [];
     // 検索の置換では、置換後の文字は置換前の最初の文字の装飾を引き継ぐ(リンクとルビは引き継がない)。
     const replacing = tr.isUserEvent("input.replace");
     tr.changes.iterChanges((from, to, start, end, inserted) => {
@@ -170,9 +186,9 @@ export const noteHistory = invertedEffects.of(tr => {
     ? [setNote.of(before)] : [];
 });
 
-export function createNote(rows) {
-  const lineRanges = [];
-  const inline = Object.fromEntries(marks.map(mark => [mark, []]));
+export function createNote(rows: Row[]) {
+  const lineRanges: ReturnType<LineStyle["range"]>[] = [];
+  const inline = fromMarks(() => [] as ReturnType<InlineStyle["range"]>[]);
   let at = 0;
   for (const row of rows) {
     lineRanges.push(...rowMarker(row.style ?? plain, at));
@@ -185,15 +201,15 @@ export function createNote(rows) {
     doc: Text.of(rows.map(row => row.text)),
     extension: note.init(() => ({
       rows: RangeSet.of(lineRanges),
-      inline: Object.fromEntries(marks.map(mark => [mark, RangeSet.of(inline[mark], true)])),
+      inline: fromMarks(mark => RangeSet.of(inline[mark], true)),
     })),
   };
 }
 
-export function readRow(state, number) {
+export function readRow(state: EditorState, number: number): Required<Row> {
   const { from, to, text } = state.doc.line(number);
   const { rows, inline } = state.field(note);
-  const spans = [];
+  const spans: Span[] = [];
   for (const mark of marks) {
     inline[mark].between(from, to, (start, end, value) => {
       const a = Math.max(start, from), b = Math.min(end, to);
@@ -203,11 +219,11 @@ export function readRow(state, number) {
   return { text, style: lineStyle(rows, from), spans };
 }
 
-export function readRows(state, from, to) {
+export function readRows(state: EditorState, from: number, to: number) {
   return Array.from({ length: to - from }, (_, index) => readRow(state, from + index));
 }
 
-export function sliceRow(row, from, to = row.text.length) {
+export function sliceRow<T extends Row>(row: T, from: number, to = row.text.length): T {
   return {
     ...row,
     text: row.text.slice(from, to),
@@ -218,12 +234,12 @@ export function sliceRow(row, from, to = row.text.length) {
   };
 }
 
-export function selectionOffsets(state, first) {
+export function selectionOffsets(state: EditorState, first: number): [number, number] {
   const start = state.doc.line(first).from;
   return [state.selection.main.anchor - start, state.selection.main.head - start];
 }
 
-export function replaceRows(view, first, after, replacement, offsets = [0, 0]) {
+export function replaceRows(view: EditorView, first: number, after: number, replacement: Row[], offsets: [number, number] = [0, 0]) {
   const { state } = view;
   const { doc } = state;
   const metadata = state.field(note);
@@ -240,12 +256,10 @@ export function replaceRows(view, first, after, replacement, offsets = [0, 0]) {
     filterTo: end,
     filter: at => at < start || at > end || (at === end && prependBreak),
   }).map(changes);
-  const inline = Object.fromEntries(marks.map(mark => [
-    mark, writeInline(metadata.inline[mark], start, end, undefined).map(changes),
-  ]));
+  const inline = fromMarks(mark => writeInline(metadata.inline[mark], start, end, undefined).map(changes));
 
-  const rowAdds = [];
-  const inlineAdds = Object.fromEntries(marks.map(mark => [mark, []]));
+  const rowAdds: ReturnType<LineStyle["range"]>[] = [];
+  const inlineAdds = fromMarks(() => [] as ReturnType<InlineStyle["range"]>[]);
   const anchor = start + Number(prependBreak);
   let at = anchor;
   for (const row of replacement) {
@@ -259,7 +273,7 @@ export function replaceRows(view, first, after, replacement, offsets = [0, 0]) {
   rows = rows.update({ add: rowAdds });
   for (const mark of marks) inline[mark] = inline[mark].update({ add: inlineAdds[mark], sort: true });
   const limit = changes.newLength;
-  const position = delta => Math.min(limit, Math.max(0, anchor + delta));
+  const position = (delta: number) => Math.min(limit, Math.max(0, anchor + delta));
   view.dispatch({
     changes,
     selection: EditorSelection.range(position(offsets[0]), position(offsets[1])),
@@ -271,12 +285,13 @@ export function replaceRows(view, first, after, replacement, offsets = [0, 0]) {
   return true;
 }
 
-export function editInline(view, changes, inline, selection) {
+export function editInline(view: EditorView, changes: ChangeSpec, inline: InlineSets, selection?: { anchor: number; head?: number } | SelectionRange) {
   const { rows } = view.state.field(note);
+  const changeSet = view.state.changes(changes);
   view.dispatch({
-    changes,
+    changes: changeSet,
     selection,
-    effects: setNote.of({ rows: rows.map(changes), inline }),
+    effects: setNote.of({ rows: rows.map(changeSet), inline }),
     annotations: isolateHistory.of("full"),
     scrollIntoView: true,
     userEvent: "input",

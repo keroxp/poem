@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { EditorState } from "@codemirror/state";
-import { createNote, plain } from "../src/note.js";
-import { collectHeadings, patchHeadings } from "../src/outline-view.js";
+import type { TransactionSpec } from "@codemirror/state";
+import type { Row, RowStyle } from "../src/note.ts";
+import { createNote, plain } from "../src/note.ts";
+import { collectHeadings, patchHeadings } from "../src/outline-view.ts";
 
-const row = (text, style = plain) => ({ text, style });
+const row = (text: string, style: RowStyle = plain): Row => ({ text, style });
 
-function stateOf(rows) {
+function stateOf(rows: Row[]) {
   const { doc, extension } = createNote(rows);
   return EditorState.create({ doc, extensions: [extension] });
 }
@@ -21,7 +23,7 @@ test("headings are the plain root lines after the title, skipping empty, nested,
     row("Second "),
     row("code", { kind: "code", depth: 0 }),
   ]);
-  const line = from => state.doc.lineAt(from).number;
+  const line = (from: number) => state.doc.lineAt(from).number;
   assert.deepEqual(collectHeadings(state).map(({ from, text }) => [line(from), text]), [[2, "First"], [6, "Second"]]);
 });
 
@@ -35,14 +37,14 @@ test("patching after edits matches a full scan", () => {
     row("Third"),
   ]);
   let headings = collectHeadings(state);
-  const edits = [
+  const edits: ((current: EditorState) => TransactionSpec)[] = [
     () => ({ changes: { from: 0, insert: "x" } }),
-    current => ({ changes: { from: current.doc.line(2).to, insert: "!" } }),
-    current => ({ changes: { from: current.doc.line(2).to, insert: "\nInserted" } }),
-    current => ({ changes: { from: current.doc.line(4).from, to: current.doc.line(5).to } }),
-    current => ({ changes: { from: current.doc.line(3).from, insert: "\n\n" } }),
-    current => ({ changes: { from: current.doc.line(2).from, to: current.doc.length } }),
-    current => ({ changes: { from: current.doc.length, insert: "\nTail\nMore" } }),
+    (current) => ({ changes: { from: current.doc.line(2).to, insert: "!" } }),
+    (current) => ({ changes: { from: current.doc.line(2).to, insert: "\nInserted" } }),
+    (current) => ({ changes: { from: current.doc.line(4).from, to: current.doc.line(5).to } }),
+    (current) => ({ changes: { from: current.doc.line(3).from, insert: "\n\n" } }),
+    (current) => ({ changes: { from: current.doc.line(2).from, to: current.doc.length } }),
+    (current) => ({ changes: { from: current.doc.length, insert: "\nTail\nMore" } }),
   ];
   for (const edit of edits) {
     const transaction = state.update(edit(state));

@@ -1,4 +1,20 @@
-import { bodyIsEmpty, bodyPreview, decodeRows, encodeNote, fileBodyIsEmpty } from "./note-file.js";
+import type { EditorState } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
+import { $ } from "./dom.ts";
+import { bodyIsEmpty, bodyPreview, decodeRows, encodeNote, fileBodyIsEmpty } from "./note-file.ts";
+import type { Row } from "./note.ts";
+import type { NoteBody, NoteListResult, NoteSummary, PoemDesktop } from "./types.ts";
+
+interface LibraryOptions {
+  desktop: PoemDesktop & Required<Pick<PoemDesktop, "notes">>;
+  view: EditorView;
+  selectDocument(id: string, rows?: Row[]): void;
+  hasDocument(id: string): boolean;
+  currentDocument(): string;
+}
+interface TrashEntry { id: string; token: string }
+type NoteRecord = { title: string; preview?: string };
+type NoteItem = NoteSummary & Partial<Pick<NoteBody, "content">>;
 
 const seedId = "f3bf0ad0-360e-42a0-818a-1285687fc62e";
 const lastNote = "poem-selected-note";
@@ -6,26 +22,26 @@ const tabsKey = "poem-open-tabs";
 // 一覧に固定で並ぶ長文サンプルも、メモと同じようにタブで開く。
 const sampleId = "long";
 
-export function installLibrary({ desktop, view, selectDocument, hasDocument, currentDocument }) {
-  const list = document.querySelector(".desktop-library");
-  const status = document.querySelector("#save-status");
-  const renameDialog = document.querySelector("#rename-note");
-  const renameInput = renameDialog.querySelector("input");
-  const tabBar = document.querySelector(".desktop-tabs");
-  const notes = new Map();
-  const buttons = new Map();
-  const pending = new Map();
-  const undoTrash = [], redoTrash = [];
-  let requested;
-  let timer;
+export function installLibrary({ desktop, view, selectDocument, hasDocument, currentDocument }: LibraryOptions) {
+  const list = $(".desktop-library");
+  const status = $("#save-status");
+  const renameDialog = $<HTMLDialogElement>("#rename-note");
+  const renameInput = $<HTMLInputElement>("input", renameDialog);
+  const tabBar = $(".desktop-tabs");
+  const notes = new Map<string, NoteItem>();
+  const buttons = new Map<string, HTMLButtonElement>();
+  const pending = new Map<string, EditorState>();
+  const undoTrash: TrashEntry[] = [], redoTrash: TrashEntry[] = [];
+  let requested: symbol | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   let saving = Promise.resolve(true);
   let skipped = 0;
-  let tabIds = [];
+  let tabIds: string[] = [];
 
-  const message = text => { if (status.textContent !== text) status.textContent = text; };
-  const displayTitle = note => note.title.trim() || note.preview || "無題のメモ";
+  const message = (text: string) => { if (status.textContent !== text) status.textContent = text; };
+  const displayTitle = (note: NoteRecord) => note.title.trim() || note.preview || "無題のメモ";
 
-  function report(error) {
+  function report(error: unknown) {
     console.error(error);
     message("ファイルを操作できませんでした");
   }
@@ -34,10 +50,10 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     localStorage.setItem(tabsKey, JSON.stringify({ tabs: tabIds }));
   }
 
-  const exists = id => notes.has(id) || id === sampleId;
-  const tabTitle = id => id === sampleId
+  const exists = (id: string) => notes.has(id) || id === sampleId;
+  const tabTitle = (id: string) => id === sampleId
     ? document.querySelector(`[data-sample="${sampleId}"] .desktop-note-title`)?.textContent ?? "長文サンプル"
-    : displayTitle(notes.get(id));
+    : displayTitle(notes.get(id)!);
 
   function renderTabs() {
     tabBar.hidden = !tabIds.length;
@@ -66,32 +82,32 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
   }
 
   // 文書を開いたときにタブへ登録する。
-  function track(id) {
+  function track(id: string) {
     if (!tabIds.includes(id)) tabIds.push(id);
     saveTabs();
     renderTabs();
   }
 
-  function neighbour(id) {
+  function neighbour(id: string) {
     const at = tabIds.indexOf(id);
     const rest = tabIds.filter(tab => tab !== id && exists(tab));
     return rest[Math.min(Math.max(at, 0), rest.length - 1)];
   }
 
-  function dropTab(id) {
+  function dropTab(id: string) {
     tabIds = tabIds.filter(tab => tab !== id);
     saveTabs();
   }
 
   // タブを閉じたとき、本文が空のメモは、ゴミ箱へ移す(取り消しで戻せる)。
   // 開いている文書と未保存の内容は、いまの内容で調べ、それ以外は保存ファイルを読んで調べる。
-  async function discardIfEmpty(id, state) {
+  async function discardIfEmpty(id: string, state: EditorState | undefined) {
     if (!notes.has(id)) return;
     const empty = state ? bodyIsEmpty(state.doc) : fileBodyIsEmpty(await desktop.notes("open", id));
     if (empty) await trash(id);
   }
 
-  function closeTab(id) {
+  function closeTab(id: string) {
     if (!tabIds.includes(id)) return;
     const state = currentDocument() === id ? view.state : pending.get(id);
     const next = currentDocument() === id ? neighbour(id) : undefined;
@@ -147,7 +163,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     view.contentDOM.inert = true;
   }
 
-  async function open(id, file, focus = true) {
+  async function open(id: string, file?: NoteBody, focus = true): Promise<boolean> {
     if (id === sampleId) {
       requested = undefined;
       selectDocument(id);
@@ -198,7 +214,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     }, 700);
   }
 
-  function changed(id, state) {
+  function changed(id: string, state: EditorState) {
     const item = notes.get(id);
     if (!item) return;
     const title = state.doc.line(1).text;
@@ -206,7 +222,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     if (item.title !== title || item.preview !== preview) {
       item.title = title;
       item.preview = preview;
-      buttons.get(id).querySelector(".desktop-note-title").textContent = displayTitle(item);
+      buttons.get(id)!.querySelector(".desktop-note-title")!.textContent = displayTitle(item);
       renderTabs();
     }
     pending.set(id, state);
@@ -228,14 +244,14 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     }
   }
 
-  async function rename(id) {
+  async function rename(id: string) {
     if (!await open(id, undefined, false)) return;
-    renameInput.value = notes.get(id).title;
+    renameInput.value = notes.get(id)!.title;
     renameDialog.showModal();
     renameInput.select();
   }
 
-  renameDialog.querySelector("[data-rename-confirm]").addEventListener("click", () => {
+  $("[data-rename-confirm]", renameDialog).addEventListener("click", () => {
     if (!notes.has(currentDocument())) return;
     const first = view.state.doc.line(1);
     view.dispatch({ changes: { from: first.from, to: first.to, insert: renameInput.value } });
@@ -246,14 +262,14 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
   renameDialog.addEventListener("keydown", event => {
     if (event.key === "Enter" && event.target === renameInput && !event.isComposing) {
       event.preventDefault();
-      renameDialog.querySelector("[data-rename-confirm]").click();
+      $("[data-rename-confirm]", renameDialog).click();
     }
   });
-  renameDialog.querySelector("[data-rename-cancel]").addEventListener("click", () => renameDialog.close());
+  $("[data-rename-cancel]", renameDialog).addEventListener("click", () => renameDialog.close());
   renameDialog.addEventListener("close", () => view.focus());
 
   let acting = false;
-  async function archive(id) {
+  async function archive(id: string) {
     if (view.compositionStarted) return;
     const active = currentDocument() === id;
     if (active) view.contentDOM.inert = true;
@@ -269,7 +285,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
         const next = near ?? notes.keys().next().value;
         if (next) await open(next, undefined, false);
         else blank();
-        (buttons.get(next) ?? document.querySelector("[data-new-note]")).focus();
+        (buttons.get(next) ?? $("[data-new-note]")).focus();
       }
       return token;
     } finally {
@@ -277,7 +293,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     }
   }
 
-  async function trash(id) {
+  async function trash(id: string) {
     if (!notes.has(id) || acting) return;
     acting = true;
     try {
@@ -290,16 +306,16 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     }
   }
 
-  async function moveHistory(source, destination, restoring) {
+  async function moveHistory(source: TrashEntry[], destination: TrashEntry[], restoring: boolean) {
     acting = true;
     try {
-      const entry = source.at(-1);
+      const entry = source.at(-1)!;
       if (restoring) {
         const item = await desktop.notes("restore", entry.id, entry.token);
         notes.set(entry.id, item);
         render();
         await open(entry.id, item, false);
-        buttons.get(entry.id).focus();
+        buttons.get(entry.id)!.focus();
       } else {
         const token = await archive(entry.id);
         if (!token) return;
@@ -312,25 +328,25 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     }
   }
 
-  const actions = {
+  const actions: Record<string, (id: string) => unknown> = {
     "new-note": create,
     "save-notes": flush,
     "reveal-library": () => desktop.notes("reveal"),
-    "reveal-note": id => desktop.notes("reveal", notes.has(id) ? id : undefined),
+    "reveal-note": (id: string) => desktop.notes("reveal", notes.has(id) ? id : undefined),
     "close-tab": async () => closeTab(currentDocument()),
     "rename-note": rename,
     "trash-note": trash,
   };
-  function command(action, id = currentDocument()) {
+  function command(action: string, id = currentDocument()) {
     if (!Object.hasOwn(actions, action)) return false;
-    if (!document.querySelector("dialog[open]")) actions[action](id).catch(report);
+    if (!document.querySelector("dialog[open]")) Promise.resolve(actions[action]!(id)).catch(report);
     return true;
   }
 
-  document.querySelector("[data-new-note]").addEventListener("click", () => command("new-note"));
+  $("[data-new-note]").addEventListener("click", () => command("new-note"));
   // 一覧の余白を右クリックしたときは、保存先(文書フォルダ)のメニューを出す。
-document.querySelector(".desktop-sidebar").addEventListener("contextmenu", event => {
-    if (event.target.closest("button, input, dialog")) return;
+$(".desktop-sidebar").addEventListener("contextmenu", event => {
+    if ((event.target as Element).closest("button, input, dialog")) return;
     event.preventDefault();
     desktop.showNoteMenu();
   });
@@ -340,20 +356,20 @@ document.querySelector(".desktop-sidebar").addEventListener("contextmenu", event
   });
 
   view.contentDOM.inert = true;
-  desktop.notes("list", encodeNote(view.state, seedId)).then(async result => {
+  desktop.notes("list", encodeNote(view.state, seedId)).then(async (result: NoteListResult) => {
     skipped = result.skipped;
     for (const item of result.notes) notes.set(item.id, item);
     try {
-      const saved = JSON.parse(localStorage.getItem(tabsKey));
+      const saved = JSON.parse(localStorage.getItem(tabsKey) ?? "null");
       tabIds = (saved?.tabs ?? []).filter(exists);
     } catch {}
     render();
     const saved = localStorage.getItem(lastNote) ?? localStorage.getItem("narrative-selected-note");
-    const first = notes.has(saved) ? saved : notes.keys().next().value;
+    const first = saved && notes.has(saved) ? saved : notes.keys().next().value;
     if (first) await open(first, undefined, false);
     else blank();
     if (skipped) message(`${skipped}件のファイルを開けませんでした`);
-  }).catch(error => {
+  }).catch((error: unknown) => {
     view.contentDOM.inert = false;
     report(error);
   });
@@ -362,13 +378,13 @@ document.querySelector(".desktop-sidebar").addEventListener("contextmenu", event
     command, changed, updateSelection,
     openSample: () => open(sampleId).catch(report),
     invalidateSelection() { requested = undefined; },
-    openTitle(title) {
+    openTitle(title: string) {
       const candidate = [...notes.values()].find(item => displayTitle(item) === title);
       if (!candidate) return false;
       open(candidate.id).catch(report);
       return true;
     },
-    history(action) {
+    history(action: string) {
       const restoring = action === "undo";
       const source = restoring ? undoTrash : redoTrash;
       if (view.hasFocus || !source.length || acting) return false;

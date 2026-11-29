@@ -1,20 +1,27 @@
 import { isolateHistory } from "@codemirror/commands";
+import type { ChangeSet, EditorState, Range, Text } from "@codemirror/state";
 import { StateEffect, Transaction } from "@codemirror/state";
-import { Decoration, EditorView, ViewPlugin, hoverTooltip } from "@codemirror/view";
-import { automaticLinks } from "./inline.js";
-import { lineStyle, note } from "./note.js";
+import type { DecorationSet, EditorView, ViewUpdate } from "@codemirror/view";
+import { Decoration, ViewPlugin, hoverTooltip } from "@codemirror/view";
+import { automaticLinks } from "./inline.ts";
+import { lineStyle, note } from "./note.ts";
 import ruleSource from "./notation-rules.tsv?raw";
 
-const byActual = new Map(ruleSource.trimEnd().split("\n").map(line => {
-  const [actual, replacement] = line.split("\t");
-  const rule = { actual, replacement };
+interface Rule { actual: string; replacement: string }
+interface Finding extends Rule { from: number; to: number }
+interface Baseline { doc: Text; decorations: DecorationSet }
+interface Line { text: string; from: number; to: number }
+
+const byActual = new Map<string, Decoration>(ruleSource.trimEnd().split("\n").map(line => {
+  const [actual, replacement] = line.split("\t") as [string, string];
+  const rule: Rule = { actual, replacement };
   return [actual, Decoration.mark({ class: "notation-warning", rule })];
 }));
 const variants = new RegExp([...byActual.keys()].map(RegExp.escape).join("|"), "gu");
-const showFindings = StateEffect.define();
+const showFindings = StateEffect.define<DecorationSet>();
 const batchSize = 100;
 
-function inspectLine(state, line, findings) {
+function inspectLine(state: EditorState, line: Line, findings: Range<Decoration>[]) {
   variants.lastIndex = 0;
   let match = variants.exec(line.text);
   if (!match) return;
@@ -25,16 +32,16 @@ function inspectLine(state, line, findings) {
     const [actual] = match;
     const from = line.from + match.index, to = from + actual.length;
     let protectedText = urls.some(url => url.from < to && url.to > from);
-    for (const name of ["code", "link", "ruby"]) {
+    for (const name of ["code", "link", "ruby"] as const) {
       inline[name].between(from, to, (markFrom, markTo) => {
         if (markFrom < to && markTo > from) protectedText = true;
       });
     }
-    if (!protectedText) findings.push(byActual.get(actual).range(from, to));
+    if (!protectedText) findings.push(byActual.get(actual)!.range(from, to));
   } while ((match = variants.exec(line.text)));
 }
 
-function scanRange(doc, baseline, changes) {
+function scanRange(doc: Text, baseline: Baseline | undefined, changes: ChangeSet | undefined) {
   if (!baseline || !changes || changes.empty) {
     return { from: doc.line(1).to + 1, to: doc.length, retained: Decoration.none };
   }
@@ -53,7 +60,7 @@ function scanRange(doc, baseline, changes) {
   return { from: Math.max(from, doc.line(1).to + 1), to, retained };
 }
 
-function fixButton(plugin, finding) {
+function fixButton(plugin: { activate(finding: Finding, replace: boolean): void }, finding: Finding) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "notation-fix";
@@ -64,16 +71,20 @@ function fixButton(plugin, finding) {
 }
 
 const notation = ViewPlugin.fromClass(class {
-  decorations = Decoration.none;
-  timer = 0;
+  decorations: DecorationSet = Decoration.none;
+  timer: ReturnType<typeof setTimeout> | undefined;
   shown = 0;
+  view: EditorView;
+  status = document.querySelector<HTMLElement>("#notation-status")!;
+  list = document.querySelector<HTMLElement>("#notation-findings")!;
+  more = document.querySelector<HTMLButtonElement>("#notation-more")!;
+  count = document.querySelector<HTMLElement>("#notation-count")!;
+  baseline: Baseline | undefined;
+  changes: ChangeSet | undefined;
+  cursor!: ReturnType<DecorationSet["iter"]>;
 
-  constructor(view) {
+  constructor(view: EditorView) {
     this.view = view;
-    this.status = document.querySelector("#notation-status");
-    this.list = document.querySelector("#notation-findings");
-    this.more = document.querySelector("#notation-more");
-    this.count = document.querySelector("#notation-count");
     this.count.textContent = "";
     this.more.onclick = () => this.appendFindings(true);
     this.schedule();
@@ -90,13 +101,13 @@ const notation = ViewPlugin.fromClass(class {
     if (this.view.compositionStarted) return;
     const state = this.view.state;
     const { from, to, retained } = scanRange(state.doc, this.baseline, this.changes);
-    const findings = [];
+    const findings: Range<Decoration>[] = [];
     const lines = from < to ? state.doc.iterRange(from, to) : null;
     let offset = from;
     const run = () => {
       if (this.view.compositionStarted) return;
       const deadline = performance.now() + 6;
-      for (let part = lines?.next(); part && !part.done; part = lines.next()) {
+      for (let part = lines?.next(); part && !part.done; part = lines!.next()) {
         const end = offset + part.value.length;
         if (!part.lineBreak) inspectLine(state, { text: part.value, from: offset, to: end }, findings);
         offset = end;
@@ -110,10 +121,10 @@ const notation = ViewPlugin.fromClass(class {
     run();
   }
 
-  update(update) {
+  update(update: ViewUpdate) {
     const before = update.startState.field(note), after = update.state.field(note);
     if (update.docChanged || before.rows !== after.rows ||
-        ["code", "link", "ruby"].some(mark => before.inline[mark] !== after.inline[mark])) {
+        (["code", "link", "ruby"] as const).some(mark => before.inline[mark] !== after.inline[mark])) {
       if (this.baseline && update.docChanged && update.transactions.every(tr => !tr.effects.length)) {
         this.changes = this.changes ? this.changes.compose(update.changes) : update.changes;
       } else {
@@ -135,7 +146,7 @@ const notation = ViewPlugin.fromClass(class {
     }
   }
 
-  render(message) {
+  render(message: string) {
     if (this.status.textContent !== message) this.status.textContent = message;
     this.list.replaceChildren();
     this.shown = 0;
@@ -148,7 +159,7 @@ const notation = ViewPlugin.fromClass(class {
     const fragment = document.createDocumentFragment();
     while (this.shown < end) {
       const { value, from, to } = this.cursor;
-      const finding = { ...value.spec.rule, from, to };
+      const finding: Finding = { ...value!.spec.rule, from, to };
       this.cursor.next();
       this.shown++;
       const item = document.createElement("li");
@@ -167,10 +178,10 @@ const notation = ViewPlugin.fromClass(class {
     const first = fragment.firstElementChild;
     this.list.append(fragment);
     this.more.hidden = this.shown >= this.decorations.size;
-    if (focus) first?.firstElementChild.focus();
+    if (focus) (first?.firstElementChild as HTMLElement | undefined)?.focus();
   }
 
-  activate(finding, replace) {
+  activate(finding: Finding, replace: boolean) {
     const { view } = this;
     if (view.compositionStarted || view.plugin(notation) !== this) return;
     const { from, to, replacement } = finding;
@@ -208,19 +219,20 @@ export const notationCheck = [
   notation,
   hoverTooltip((view, position, side) => {
     const plugin = view.plugin(notation);
-    let finding;
+    let finding: Finding | undefined;
     plugin?.decorations.between(position, position, (from, to, mark) => {
       if ((position > from || side > 0) && (position < to || side < 0)) finding = { ...mark.spec.rule, from, to };
     });
     if (!finding || view.compositionStarted) return null;
+    const found = finding;
     return {
-      pos: finding.from,
-      end: finding.to,
+      pos: found.from,
+      end: found.to,
       above: true,
       create() {
         const dom = document.createElement("div");
         dom.className = "notation-tooltip";
-        dom.append(`${finding.actual} → ${finding.replacement}`, fixButton(plugin, finding));
+        dom.append(`${found.actual} → ${found.replacement}`, fixButton(plugin!, found));
         return { dom };
       },
     };

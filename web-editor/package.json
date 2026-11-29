@@ -4,9 +4,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "vite build",
+    "build": "tsc && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --test"
+    "test": "node --test",
+    "typecheck": "tsc"
   },
   "dependencies": {
     "@codemirror/commands": "^6.10.0",
@@ -15,6 +16,8 @@
     "@codemirror/view": "^6.39.0"
   },
   "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
     "vite": "^8.0.0"
   }
 }

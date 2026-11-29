@@ -1,10 +1,17 @@
+import type { EditorState, RangeSet, RangeValue } from "@codemirror/state";
 import { EditorSelection } from "@codemirror/state";
-import { wordRangeAt } from "./words.js";
-import { editInline, inlineAt, marks, note, setTyping, styleAt, typingValue, writeInline } from "./note.js";
+import type { EditorView } from "@codemirror/view";
+import { wordRangeAt } from "./words.ts";
+import type { InlineSets, Mark, MarkValue } from "./note.ts";
+import { editInline, inlineAt, marks, note, setTyping, styleAt, typingValue, writeInline } from "./note.ts";
 
-function selectedParts(state, mark) {
+type InlineSet = InlineSets[Mark];
+interface Part { from: number; to: number }
+interface Removal { mark: Mark; from: number; to: number; doc: unknown; inline: InlineSets }
+
+function selectedParts(state: EditorState, mark: Mark) {
   const { doc, selection } = state;
-  const parts = [];
+  const parts: Part[] = [];
   for (const range of selection.ranges) {
     if (range.empty) continue;
     for (let n = Math.max(2, doc.lineAt(range.from).number); n <= doc.lineAt(range.to).number; n++) {
@@ -28,14 +35,14 @@ function selectedParts(state, mark) {
   return parts;
 }
 
-function covered(set, { from, to }) {
+function covered(set: InlineSet, { from, to }: Part) {
   let length = 0;
-  set.between(from, to, (a, b) => length += Math.min(to, b) - Math.max(from, a));
+  set.between(from, to, (a, b) => { length += Math.min(to, b) - Math.max(from, a); });
   return length === to - from;
 }
 
 // ツールバーに表示する状態。選択範囲がすべてその装飾なら true、カーソルだけなら次に入力する文字の装飾。
-export function markActive(state, mark) {
+export function markActive(state: EditorState, mark: Mark) {
   const parts = selectedParts(state, mark);
   if (parts.length) return parts.every(part => covered(state.field(note).inline[mark], part));
   const { main } = state.selection;
@@ -44,9 +51,9 @@ export function markActive(state, mark) {
 
 // カーソルだけで装飾を解除した直後に同じボタンを押すと、解除した範囲をそのまま戻せる。
 // 文書や装飾が変わった(または別の場所へ移った)後は通常の動作に戻る。
-const removals = new WeakMap();
+const removals = new WeakMap<EditorView, Removal>();
 
-export function format(view, mark) {
+export function format(view: EditorView, mark: Mark) {
   if (view.compositionStarted) return false;
   const { state } = view;
   const { doc, selection } = state;
@@ -57,7 +64,7 @@ export function format(view, mark) {
   if (caretOnly && removed && removed.mark === mark && removed.doc === doc && removed.inline === inline) {
     const { head } = selection.main;
     if (removed.from <= head && head <= removed.to) {
-      return editInline(view, state.changes([]), { ...inline, [mark]: writeInline(inline[mark], removed.from, removed.to, true) });
+      return editInline(view, state.changes([]), { ...inline, [mark]: writeInline(inline[mark], removed.from, removed.to, true) } as InlineSets);
     }
   }
   const parts = selectedParts(state, mark);
@@ -74,7 +81,7 @@ export function format(view, mark) {
   const set = inline[mark];
   const remove = parts.every(part => covered(set, part));
   const updated = parts.reduce((ranges, { from, to }) => writeInline(ranges, from, to, remove ? undefined : true), set);
-  editInline(view, state.changes([]), { ...inline, [mark]: updated });
+  editInline(view, state.changes([]), { ...inline, [mark]: updated } as InlineSets);
   if (remove && caretOnly) {
     const [{ from, to }] = parts;
     removals.set(view, { mark, from, to, doc: view.state.doc, inline: view.state.field(note).inline });
@@ -83,12 +90,12 @@ export function format(view, mark) {
 }
 
 // 選択範囲(または1つのルビ範囲)の読みを書き込む。空なら取り除く。
-export function saveRuby(view, { from, to }, reading) {
+export function saveRuby(view: EditorView, { from, to }: Part, reading: string) {
   const { inline } = view.state.field(note);
   return editInline(view, view.state.changes([]), { ...inline, ruby: writeInline(inline.ruby, from, to, reading || undefined) });
 }
 
-export function rubyContext(view) {
+export function rubyContext(view: EditorView) {
   const { state } = view;
   if (view.compositionStarted || state.selection.ranges.length !== 1) return null;
   let { from, to } = state.selection.main;
@@ -101,7 +108,7 @@ export function rubyContext(view) {
     if (!word) return null;
     ({ from, to } = word);
   }
-  return { from, to, base: state.doc.sliceString(from, to), reading: existing?.value ?? "" };
+  return { from, to, base: state.doc.sliceString(from, to), reading: typeof existing?.value === "string" ? existing.value : "" };
 }
 
 const kanji = /^[\u3400-\u9fff\uf900-\ufaff々〆ヶ]+$/u;
@@ -109,10 +116,10 @@ const kanjiEnd = /[\u3400-\u9fff\uf900-\ufaff々〆ヶ]$/u;
 
 // コピー用の文字列。ルビは 親文字《よみ》(親文字が漢字だけでないとき、または直前が漢字のときは ｜ 付き)、
 // 強調(傍点)は 《《文字》》 で表す。他の装飾は本文のまま。
-export function serializeRange(state, from, to) {
+export function serializeRange(state: EditorState, from: number, to: number) {
   const { inline } = state.field(note);
   const { doc } = state;
-  const out = [];
+  const out: string[] = [];
   for (let n = doc.lineAt(from).number; n <= doc.lineAt(to).number; n++) {
     const line = doc.line(n);
     const start = Math.max(from, line.from), end = Math.min(to, line.to);
@@ -120,8 +127,8 @@ export function serializeRange(state, from, to) {
     if (n === 1 || start >= end) {
       text = doc.sliceString(start, end);
     } else {
-      const spans = (set, keep) => {
-        const found = [];
+      const spans = (set: InlineSet, keep: (value: MarkValue) => unknown) => {
+        const found: { from: number; to: number; value: MarkValue }[] = [];
         set.between(start, end, (a, b, value) => {
           if (keep(value.value)) found.push({ from: Math.max(a, start), to: Math.min(b, end), value: value.value });
         });
@@ -129,7 +136,7 @@ export function serializeRange(state, from, to) {
       };
       const rubies = spans(inline.ruby, Boolean);
       const dots = spans(inline.emphasis, Boolean);
-      const plain = (a, b) => {
+      const plain = (a: number, b: number) => {
         let result = "", at = a;
         for (const dot of dots) {
           const x = Math.max(dot.from, a), y = Math.min(dot.to, b);
@@ -154,7 +161,7 @@ export function serializeRange(state, from, to) {
   return out.join("\n");
 }
 
-export function linkAddress(address) {
+export function linkAddress(address: string) {
   const text = address.trim();
   if (/\s/u.test(text) || !/^(?:https?:\/\/|poem:\/\/|narrative:\/\/)/i.test(text)) return null;
   try {
@@ -168,19 +175,19 @@ export function linkAddress(address) {
   }
 }
 
-function overlaps(set, start, end) {
+function overlaps(set: RangeSet<RangeValue>, start: number, end: number) {
   let found = false;
   set.between(start, end, (from, to) => { if (from < end && to > start) found = true; });
   return found;
 }
 
-export function* automaticLinks(state, line, from = line.from, to = line.to) {
+export function* automaticLinks(state: EditorState, line: { from: number; text: string }, from = line.from, to = line.from + line.text.length) {
   if (!/https?:\/\//i.test(line.text)) return;
   const { inline } = state.field(note);
   const pattern = /https?:\/\/[^\s<>"'、。！？「」『』【】]+/gi;
   // Start at the preceding word boundary when CodeMirror clips a very long line.
   let start = Math.max(0, from - line.from);
-  while (start > 0 && !/\s/.test(line.text[start - 1])) start--;
+  while (start > 0 && !/\s/.test(line.text[start - 1]!)) start--;
   pattern.lastIndex = start;
   for (let match; (match = pattern.exec(line.text)) && line.from + match.index < to;) {
     let text = match[0].replace(/[.,;:!?]+$/, "");
@@ -198,30 +205,31 @@ export function* automaticLinks(state, line, from = line.from, to = line.to) {
   }
 }
 
-export function linkContext(view) {
+export function linkContext(view: EditorView) {
   if (view.compositionStarted || view.state.selection.ranges.length !== 1) return null;
   const { state } = view;
   const { main } = state.selection;
   const line = state.doc.lineAt(main.from);
   if (line.number === 1 || main.to > line.to || styleAt(state, line.number).kind === "code") return null;
   const { link } = state.field(note).inline;
-  const contains = occurrence => occurrence && occurrence.value && main.from >= occurrence.from && main.to <= occurrence.to;
+  const contains = (occurrence: { from: number; to: number; value?: unknown } | undefined) => occurrence && occurrence.value && main.from >= occurrence.from && main.to <= occurrence.to;
   const current = inlineAt(link, main.from);
   const previous = main.empty && main.from > line.from ? inlineAt(link, main.from - 1) : undefined;
   const existing = [current, previous].find(contains) ??
     Array.from(automaticLinks(state, line, main.from, main.to + 1)).find(contains);
-  const { from, to, value } = existing ?? main;
-  return { from, to, label: state.doc.sliceString(from, to), address: value ?? "" };
+  const { from, to } = existing ?? main;
+  const value = existing?.value;
+  return { from, to, label: state.doc.sliceString(from, to), address: typeof value === "string" ? value : "" };
 }
 
-export function saveLink(view, context, label, url) {
+export function saveLink(view: EditorView, context: { from: number; to: number; label: string }, label: string, url: URL | null) {
   if (context.from === context.to && !url) return;
   const { state } = view;
   const { from, to } = context;
   const old = state.field(note).inline;
   const changes = state.changes(label === context.label ? [] : { from, to, insert: label });
   const end = from + label.length;
-  const inline = Object.fromEntries(marks.map(mark => [mark, old[mark].map(changes)]));
+  const inline = Object.fromEntries(marks.map(mark => [mark, old[mark].map(changes)])) as InlineSets;
   if (label !== context.label && from < to) {
     // Editing a label keeps the formatting of its first character.
     for (const mark of marks) {

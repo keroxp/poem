@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { marks } from "../src/note.js";
-import { shortSample } from "../src/sample.js";
+import { marks } from "../src/note.ts";
+import { shortSample } from "../src/sample.ts";
 
 test("執筆サンプルはすべての文字装飾を含む", () => {
   const spans = shortSample.flatMap(row => (row.spans ?? []).map(span => ({ ...span, row })));

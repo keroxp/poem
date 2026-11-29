@@ -4,7 +4,7 @@
 
 ## macOSで試す
 
-リポジトリのルートから、Node.js 22.12以降と Xcode Command Line Tools を使用します。
+リポジトリのルートから、Node.js 22.18以降と Xcode Command Line Tools を使用します。
 
 ```sh
 ./scripts/run-app.sh

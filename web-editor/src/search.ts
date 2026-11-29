@@ -1,10 +1,12 @@
+import type { EditorState } from "@codemirror/state";
+import type { EditorView, Panel, ViewUpdate } from "@codemirror/view";
 import { SearchQuery, closeSearchPanel, findNext, findPrevious, getSearchQuery, openSearchPanel, replaceAll, replaceNext, search, setSearchQuery } from "@codemirror/search";
 
 const countLimit = 10000;
-const panels = new WeakMap();
+const panels = new WeakMap<EditorView, FindPanel>();
 
 // 一致数と、選択中の一致が何番目かを数える。大きな文書では countLimit で打ち切る。
-export function countMatches(state) {
+export function countMatches(state: EditorState) {
   const query = getSearchQuery(state);
   if (!query.search || !query.valid) return { total: 0, index: 0, capped: false };
   const { from, to } = state.selection.main;
@@ -18,7 +20,7 @@ export function countMatches(state) {
   return { total, index, capped: false };
 }
 
-function describe({ total, index, capped }, query) {
+function describe({ total, index, capped }: { total: number; index: number; capped: boolean }, query: SearchQuery) {
   if (!query.search) return "";
   if (!query.valid) return "正規表現が正しくありません";
   if (!total) return "見つかりません";
@@ -26,20 +28,29 @@ function describe({ total, index, capped }, query) {
   return index ? `${index} / ${count}` : `${count}件`;
 }
 
-function element(tag, attributes = {}, ...children) {
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, attributes: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
   node.append(...children);
   return node;
 }
 
-const option = (name, label, title) =>
+const option = (name: string, label: string, title: string) =>
   element("button", { type: "button", class: "find-option", "data-option": name, title, "aria-label": title, "aria-pressed": "false" }, label);
-const action = (name, label, title) =>
+const action = (name: string, label: string, title: string) =>
   element("button", { type: "button", class: "find-action", "data-action": name, title, "aria-label": title }, label);
 
-class FindPanel {
-  constructor(view) {
+class FindPanel implements Panel {
+  view: EditorView;
+  input: HTMLInputElement;
+  replaceInput: HTMLInputElement;
+  count: HTMLElement;
+  toggle: HTMLButtonElement;
+  replaceRow: HTMLElement;
+  dom: HTMLElement;
+  query: SearchQuery;
+
+  constructor(view: EditorView) {
     this.view = view;
     this.input = element("input", { class: "find-input", type: "text", placeholder: "検索", "aria-label": "検索", "main-field": "true", spellcheck: "false" });
     this.replaceInput = element("input", { class: "find-input", type: "text", placeholder: "置換後", "aria-label": "置換後の文字列", spellcheck: "false" });
@@ -66,7 +77,7 @@ class FindPanel {
     const { query } = this;
     if (this.input.value !== query.search) this.input.value = query.search;
     if (this.replaceInput.value !== query.replace) this.replaceInput.value = query.replace;
-    for (const node of this.dom.querySelectorAll("[data-option]")) node.setAttribute("aria-pressed", String(query[node.dataset.option]));
+    for (const node of this.dom.querySelectorAll<HTMLElement>("[data-option]")) node.setAttribute("aria-pressed", String(query[node.dataset.option as "caseSensitive" | "wholeWord" | "regexp"]));
     this.showCount();
   }
 
@@ -77,7 +88,7 @@ class FindPanel {
   }
 
   commit() {
-    const options = Object.fromEntries([...this.dom.querySelectorAll("[data-option]")]
+    const options = Object.fromEntries([...this.dom.querySelectorAll<HTMLElement>("[data-option]")]
       .map(node => [node.dataset.option, node.getAttribute("aria-pressed") === "true"]));
     const query = new SearchQuery({ search: this.input.value, replace: this.replaceInput.value, ...options });
     if (!query.eq(this.query)) {
@@ -93,21 +104,21 @@ class FindPanel {
     if (focus && show) this.replaceInput.focus();
   }
 
-  click(event) {
-    const button = event.target.closest("button");
+  click(event: Event) {
+    const button = (event.target as Element).closest("button");
     if (!button) return;
     if (button.dataset.option) {
       button.setAttribute("aria-pressed", String(button.getAttribute("aria-pressed") !== "true"));
       this.commit();
       this.input.focus();
     } else if (button === this.toggle) {
-      this.showReplace(this.replaceRow.hidden, true);
+      this.showReplace(Boolean(this.replaceRow.hidden), true);
     } else {
-      this.run(button.dataset.action);
+      this.run(button.dataset.action!);
     }
   }
 
-  run(name) {
+  run(name: string) {
     const { view } = this;
     if (name === "next") findNext(view);
     else if (name === "previous") findPrevious(view);
@@ -119,7 +130,7 @@ class FindPanel {
     }
   }
 
-  keydown(event) {
+  keydown(event: KeyboardEvent) {
     const mod = event.metaKey || event.ctrlKey;
     if (event.key === "Escape") {
       event.preventDefault();
@@ -148,7 +159,7 @@ class FindPanel {
     this.input.select();
   }
 
-  update(update) {
+  update(update: ViewUpdate) {
     const query = getSearchQuery(update.state);
     const changed = !query.eq(this.query);
     this.query = query;
@@ -165,9 +176,9 @@ class FindPanel {
   }
 }
 
-export const searchExtension = search({ top: true, createPanel: view => new FindPanel(view) });
+export const searchExtension = search({ top: true, createPanel: (view: EditorView) => new FindPanel(view) });
 
-export function openReplace(view) {
+export function openReplace(view: EditorView) {
   openSearchPanel(view);
   panels.get(view)?.showReplace(true, true);
   return true;

@@ -2,35 +2,44 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { history, redo, undo } from "@codemirror/commands";
 import { EditorSelection, EditorState } from "@codemirror/state";
-import { insertRows, parseNotation, pasteRich } from "../src/clipboard.js";
-import { automaticLinks, format, markActive, rubyContext, saveRuby, serializeRange, linkAddress, linkContext, saveLink } from "../src/inline.js";
-import { createNote, inlineAt, note, noteHistory, plain, readRow, styleAt } from "../src/note.js";
-import { wordAt } from "../src/words.js";
-import { activeBlock, arrange, toggleBlock, backspace, cycleKind, enter, indent, insertCode, selectAllMatches, stepLine, stepWord } from "../src/outline.js";
+import type { TransactionSpec } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
+import { insertRows, parseNotation, pasteRich } from "../src/clipboard.ts";
+import { automaticLinks, format, markActive, rubyContext, saveRuby, serializeRange, linkAddress, linkContext, saveLink } from "../src/inline.ts";
+import type { Row, Span } from "../src/note.ts";
+import { createNote, inlineAt, note, noteHistory, plain, readRow, styleAt } from "../src/note.ts";
+import { wordAt } from "../src/words.ts";
+import { activeBlock, arrange, toggleBlock, backspace, cycleKind, enter, indent, insertCode, selectAllMatches, stepLine, stepWord } from "../src/outline.ts";
 
-const text = (text, depth = 0, spans) => ({ text, style: { ...plain, depth }, spans });
+const text = (text: string, depth = 0, spans?: Span[]): Row => ({ text, style: { ...plain, depth }, spans: spans as Span[] });
 
-function editor(rows) {
+interface TestView {
+  at(number: number, from: number, to?: number): void;
+  type(value: string, userEvent?: string): void;
+  row(number: number): Required<Row>;
+}
+
+function editor(rows: Row[]) {
   const { doc, extension } = createNote(rows);
   const view = {
     state: EditorState.create({
       doc,
       extensions: [extension, noteHistory, history(), EditorState.allowMultipleSelections.of(true)],
     }),
-    dispatch(spec) { view.state = view.state.update(spec).state; },
-    at(number, from, to = from) {
+    dispatch(spec: TransactionSpec) { view.state = view.state.update(spec).state; },
+    at(number: number, from: number, to = from) {
       const line = view.state.doc.line(number);
       view.dispatch({ selection: EditorSelection.range(line.from + from, line.from + to) });
     },
-    type(value, userEvent = "input.type") {
+    type(value: string, userEvent = "input.type") {
       view.dispatch({ ...view.state.replaceSelection(value), userEvent });
     },
-    row(number) { return readRow(view.state, number); },
+    row(number: number) { return readRow(view.state, number); },
   };
-  return view;
+  return view as unknown as EditorView & TestView;
 }
 
-function rows(view) {
+function rows(view: EditorView & TestView) {
   return Array.from({ length: view.state.doc.lines }, (_, i) => {
     const row = view.row(i + 1);
     return [row.text, row.style.depth, row.style.kind];
@@ -55,7 +64,7 @@ test("Enter moves from title to body, splits root headings and exits empty list 
 });
 
 test("outdenting to a parent level preserves siblings, and move/duplicate carry descendants and marks", () => {
-  const bold = [{ mark: "bold", from: 0, to: 1, value: true }];
+  const bold: Span[] = [{ mark: "bold", from: 0, to: 1, value: true }];
   const view = editor([text("Title"), text("Heading"), text("A", 1), text("x", 2, bold),
     text("child", 3), text("y", 2), text("B", 1), text("Other")]);
   view.at(4, 1);
@@ -143,13 +152,13 @@ test("automatic links trim punctuation, and removal disables detection until und
   assert.equal(links[0].value, "https://example.org/path");
   assert.equal(linkAddress("javascript:alert(1)"), null);
   for (const scheme of ["poem", "narrative"]) {
-    assert.equal(linkAddress(`${scheme}://page?title=example`).searchParams.get("title"), "example");
+    assert.equal(linkAddress(`${scheme}://page?title=example`)!.searchParams.get("title"), "example");
     assert.equal(linkAddress(`${scheme}://page`), null);
   }
   view.at(2, 8);
-  const context = linkContext(view);
+  const context = linkContext(view)!;
   saveLink(view, context, context.label, null);
-  assert.equal(inlineAt(view.state.field(note).inline.link, links[0].from).value, false);
+  assert.equal(inlineAt(view.state.field(note).inline.link, links[0]!.from)!.value, false);
   assert.deepEqual(Array.from(automaticLinks(view.state, view.state.doc.line(2))), []);
   undo(view);
   assert.equal(Array.from(automaticLinks(view.state, view.state.doc.line(2))).length, 1);
@@ -267,17 +276,17 @@ test("underline toggles and ruby is written per range without spreading to typed
   format(view, "underline");
   assert.equal(markActive(view.state, "underline"), false);
 
-  const context = rubyContext(view);
+  const context = rubyContext(view)!;
   assert.deepEqual([context.from - view.state.doc.line(2).from, context.base, context.reading], [0, "漢字", ""]);
   saveRuby(view, context, "かんじ");
   assert.equal(markActive(view.state, "ruby"), true);
   view.at(2, 1);
-  assert.equal(rubyContext(view).reading, "かんじ");
+  assert.equal(rubyContext(view)!.reading, "かんじ");
   view.at(2, 2);
   view.type("x");
   assert.deepEqual(view.row(2).spans, [{ mark: "ruby", from: 0, to: 2, value: "かんじ" }]);
   view.at(2, 1);
-  saveRuby(view, rubyContext(view), "");
+  saveRuby(view, rubyContext(view)!, "");
   view.at(2, 0, 2);
   assert.equal(markActive(view.state, "ruby"), false);
 });
@@ -350,7 +359,7 @@ test("re-applying right after a caret-only removal restores the removed range un
 test("rich paste keeps formatting, kinds and relative depth", () => {
   const view = editor([text("Title"), text("plain", 0, [{ mark: "bold", from: 0, to: 5, value: true }]),
     text("child", 1), text("quote", 0), text("target")]);
-  const rows = [
+  const rows: Row[] = [
     { text: "ain", style: { kind: "text", depth: 0 }, spans: [{ mark: "bold", from: 0, to: 3, value: true }] },
     { text: "chil", style: { kind: "text", depth: 1 }, spans: [] },
     { text: "q", style: { kind: "quote", depth: 1 }, spans: [{ mark: "ruby", from: 0, to: 1, value: "き" }] },
@@ -373,7 +382,7 @@ test("pasting 《》 notation restores ruby and emphasis dots", () => {
     ]]]);
   const view = editor([text("Title"), text("ab")]);
   view.at(2, 1);
-  const event = { clipboardData: { getData: () => "漢字《かんじ》\n次《つぎ》" }, preventDefault() {} };
+  const event = { clipboardData: { getData: () => "漢字《かんじ》\n次《つぎ》" }, preventDefault() {} } as unknown as ClipboardEvent;
   assert.equal(pasteRich(event, view), true);
   assert.equal(view.state.doc.toString(), "Title\na漢字\n次b");
   assert.deepEqual(view.row(2).spans, [{ mark: "ruby", from: 1, to: 3, value: "かんじ" }]);

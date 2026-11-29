@@ -3,7 +3,11 @@
 
 export const storageKey = "poem-editor-keybindings-v1";
 
-export const commands = [
+export interface Command { id: string; group: string; label: string; keys: string[] }
+export type Overrides = Record<string, string[]>;
+type KeyLike = Pick<KeyboardEvent, "code" | "key" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">;
+
+export const commands: Command[] = [
   { id: "indent", group: "ブロック", label: "インデントを深くする", keys: ["Mod-]", "Ctrl-ArrowRight"] },
   { id: "outdent", group: "ブロック", label: "インデントを浅くする", keys: ["Mod-[", "Ctrl-ArrowLeft"] },
   { id: "move-up", group: "ブロック", label: "ブロックを上へ移動", keys: ["Alt-ArrowUp", "Ctrl-ArrowUp"] },
@@ -30,7 +34,7 @@ export const commands = [
 
 export const groupNames = [...new Set(commands.map(command => command.group))];
 
-const modifierNames = {
+const modifierNames: Record<string, string> = {
   alt: "alt", option: "alt", ctrl: "ctrl", control: "ctrl", meta: "meta", cmd: "meta", command: "meta",
   shift: "shift", mod: "mod",
 };
@@ -39,12 +43,12 @@ const modifierOrder = ["ctrl", "alt", "shift", "meta"];
 export const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 // 修飾キーを固定順に並べた、比較用の文字列にする。
-export function canonical(key, mac = isMac()) {
-  const mods = new Set();
+export function canonical(key: unknown, mac = isMac()) {
+  const mods = new Set<string>();
   let rest = String(key);
   for (;;) {
     const match = /^([A-Za-z]+)-(?=.)/.exec(rest);
-    const name = match && modifierNames[match[1].toLowerCase()];
+    const name = match && modifierNames[match[1]!.toLowerCase()];
     if (!name) break;
     mods.add(name === "mod" ? (mac ? "meta" : "ctrl") : name);
     rest = rest.slice(match[0].length);
@@ -53,22 +57,22 @@ export function canonical(key, mac = isMac()) {
   return [...modifierOrder.filter(name => mods.has(name)), base].join("-");
 }
 
-const codeNames = {
+const codeNames: Record<string, string> = {
   BracketLeft: "[", BracketRight: "]", Comma: ",", Period: ".", Slash: "/", Semicolon: ";",
   Quote: "'", Minus: "-", Equal: "=", Backquote: "`", Backslash: "\\", Space: "Space",
 };
 const modifierKeys = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock", "Fn"]);
 
-function baseKey(event) {
+function baseKey(event: KeyLike) {
   if (/^Key[A-Z]$/.test(event.code)) return event.code.slice(3).toLowerCase();
   if (/^Digit\d$/.test(event.code)) return event.code.slice(5);
   return codeNames[event.code] ?? event.key;
 }
 
 // キーイベントを canonical 形式にする。修飾キーだけのときは null。
-export function eventKey(event) {
+export function eventKey(event: KeyLike) {
   if (modifierKeys.has(event.key)) return null;
-  const mods = [];
+  const mods: string[] = [];
   if (event.ctrlKey) mods.push("Ctrl");
   if (event.altKey) mods.push("Alt");
   if (event.shiftKey) mods.push("Shift");
@@ -77,9 +81,9 @@ export function eventKey(event) {
 }
 
 // 記録したキーを保存用の表記(Mod を使う形)にする。
-export function recordedKey(event, mac = isMac()) {
+export function recordedKey(event: KeyLike, mac = isMac()) {
   if (modifierKeys.has(event.key)) return null;
-  const mods = [];
+  const mods: string[] = [];
   if (mac ? event.ctrlKey : false) mods.push("Ctrl");
   if (event.altKey) mods.push("Alt");
   if (event.shiftKey) mods.push("Shift");
@@ -89,50 +93,50 @@ export function recordedKey(event, mac = isMac()) {
 }
 
 // 文字入力と衝突する、修飾キーなしのキーは割り当てられない。
-export function assignable(key) {
+export function assignable(key: string) {
   const parts = canonical(key, false).split("-");
-  const base = parts.at(-1);
+  const base = parts.at(-1)!;
   const mods = parts.length - 1;
   if (mods === 0) return /^(f\d+|escape)$/.test(base) ? base !== "escape" : false;
   if (mods === 1 && parts[0] === "shift") return base.length > 1 && !/^(space)$/.test(base);
   return true;
 }
 
-export function formatKey(key, mac = isMac()) {
+export function formatKey(key: string, mac = isMac()) {
   const parts = canonical(key, mac).split("-");
-  const base = parts.pop();
-  const names = mac
+  const base = parts.pop()!;
+  const names: Record<string, string> = mac
     ? { ctrl: "⌃", alt: "⌥", shift: "⇧", meta: "⌘" }
     : { ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "Win" };
-  const symbols = {
+  const symbols: Record<string, string> = {
     arrowup: "↑", arrowdown: "↓", arrowleft: "←", arrowright: "→", enter: "Enter", tab: "Tab",
     space: "Space", backspace: "Backspace", delete: "Delete", escape: "Esc",
   };
-  const label = symbols[base] ?? (base.length === 1 ? base.toUpperCase() : base[0].toUpperCase() + base.slice(1));
+  const label = symbols[base] ?? (base.length === 1 ? base.toUpperCase() : base[0]!.toUpperCase() + base.slice(1));
   const mods = parts.map(name => names[name]);
   return mac ? [...mods, label].join("") : [...mods, label].join("+");
 }
 
 // 保存された上書きを読み取る。コマンドごとに、キーの配列(空配列は割り当てなし)。
-export function readOverrides(raw) {
+export function readOverrides(raw: unknown): Overrides {
   const known = new Set(commands.map(command => command.id));
-  const result = {};
+  const result: Overrides = {};
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return result;
-  for (const [id, keys] of Object.entries(raw)) {
+  for (const [id, keys] of Object.entries(raw as Record<string, unknown>)) {
     if (!known.has(id) || !Array.isArray(keys)) continue;
-    const valid = keys.filter(key => typeof key === "string" && key && assignable(key));
+    const valid = (keys as unknown[]).filter((key): key is string => typeof key === "string" && !!key && assignable(key));
     result[id] = [...new Set(valid)].slice(0, 4);
   }
   return result;
 }
 
-export function keysFor(id, overrides) {
-  return overrides[id] ?? commands.find(command => command.id === id).keys;
+export function keysFor(id: string, overrides: Overrides) {
+  return overrides[id] ?? commands.find(command => command.id === id)!.keys;
 }
 
 // canonical キー → コマンド ID の表。同じキーが重複したときは先に定義されたコマンドを優先する。
-export function lookupTable(overrides, mac = isMac()) {
-  const table = new Map();
+export function lookupTable(overrides: Overrides, mac = isMac()) {
+  const table = new Map<string, string>();
   for (const command of commands) {
     for (const key of keysFor(command.id, overrides)) {
       const name = canonical(key, mac);
@@ -143,18 +147,18 @@ export function lookupTable(overrides, mac = isMac()) {
 }
 
 // key を id に割り当てたとき、すでにそのキーを使っている別のコマンド。
-export function conflict(id, key, overrides, mac = isMac()) {
+export function conflict(id: string, key: string, overrides: Overrides, mac = isMac()) {
   const name = canonical(key, mac);
   return commands.find(command => command.id !== id
     && keysFor(command.id, overrides).some(other => canonical(other, mac) === name));
 }
 
-export function createBindings(storage = globalThis.localStorage) {
-  let overrides = {};
-  try { overrides = readOverrides(JSON.parse(storage.getItem(storageKey))); } catch {}
+export function createBindings(storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> = globalThis.localStorage) {
+  let overrides: Overrides = {};
+  try { overrides = readOverrides(JSON.parse(storage.getItem(storageKey) ?? "null")); } catch {}
   let table = lookupTable(overrides);
-  const listeners = new Set();
-  const commit = next => {
+  const listeners = new Set<() => void>();
+  const commit = (next: Overrides) => {
     overrides = next;
     table = lookupTable(overrides);
     if (Object.keys(overrides).length) storage.setItem(storageKey, JSON.stringify(overrides));
@@ -162,31 +166,31 @@ export function createBindings(storage = globalThis.localStorage) {
     for (const listener of listeners) listener();
   };
   return {
-    keys: id => keysFor(id, overrides),
-    customized: id => id in overrides,
+    keys: (id: string) => keysFor(id, overrides),
+    customized: (id: string) => id in overrides,
     anyCustomized: () => Object.keys(overrides).length > 0,
     // イベントに割り当てられたコマンド ID。なければ undefined。
-    match: event => {
+    match: (event: KeyLike) => {
       const key = eventKey(event);
       return key ? table.get(key) : undefined;
     },
-    conflict: (id, key) => conflict(id, key, overrides),
-    set(id, keys) { commit({ ...overrides, [id]: keys }); },
-    reset(id) {
+    conflict: (id: string, key: string) => conflict(id, key, overrides),
+    set(id: string, keys: string[]) { commit({ ...overrides, [id]: keys }); },
+    reset(id: string) {
       const { [id]: _removed, ...rest } = overrides;
       commit(rest);
     },
     resetAll() { commit({}); },
-    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    subscribe(listener: () => void) { listeners.add(listener); return () => listeners.delete(listener); },
   };
 }
 
 // CodeMirror 形式のキーを Electron のアクセラレータ表記にする。
-export function acceleratorFor(key) {
+export function acceleratorFor(key: string) {
   const parts = canonical(key, true).split("-");
-  const base = parts.pop();
-  const names = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "Cmd" };
-  const keys = { arrowup: "Up", arrowdown: "Down", arrowleft: "Left", arrowright: "Right", enter: "Return", tab: "Tab", space: "Space" };
-  const label = keys[base] ?? (base.length === 1 ? base.toUpperCase() : base[0].toUpperCase() + base.slice(1));
+  const base = parts.pop()!;
+  const names: Record<string, string> = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "Cmd" };
+  const keys: Record<string, string> = { arrowup: "Up", arrowdown: "Down", arrowleft: "Left", arrowright: "Right", enter: "Return", tab: "Tab", space: "Space" };
+  const label = keys[base] ?? (base.length === 1 ? base.toUpperCase() : base[0]!.toUpperCase() + base.slice(1));
   return [...parts.map(name => names[name]), label].join("+");
 }

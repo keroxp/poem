@@ -1,19 +1,22 @@
+import type { EditorState, Text } from "@codemirror/state";
 import { EditorSelection } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
+import type { Row, RowKind, RowStyle } from "./note.ts";
 import {
   lineSelection, plain, readRow, readRows, replaceRows, selectionOffsets, sliceRow, styleAt,
-} from "./note.js";
-import { wordEndAfter, wordRangeAt, wordStartAfter, wordStartBefore } from "./words.js";
+} from "./note.ts";
+import { wordEndAfter, wordRangeAt, wordStartAfter, wordStartBefore } from "./words.ts";
 
-const emptyRow = (style = plain) => ({ text: "", style });
+const emptyRow = (style: RowStyle = plain): Required<Row> => ({ text: "", style, spans: [] });
 
-function subtreeEnd(state, number) {
+function subtreeEnd(state: EditorState, number: number) {
   const depth = styleAt(state, number).depth;
   let end = number + 1;
   while (end <= state.doc.lines && styleAt(state, end).depth > depth) end++;
   return end;
 }
 
-function blockEnd(state, number) {
+function blockEnd(state: EditorState, number: number) {
   const { depth, kind } = styleAt(state, number);
   let end = number + 1;
   while (end <= state.doc.lines) {
@@ -24,28 +27,29 @@ function blockEnd(state, number) {
   return end;
 }
 
-function withDepth(row, delta) {
+function withDepth<T extends Required<Pick<Row, "style">>>(row: T, delta: number): T {
   const depth = row.style.depth + delta;
   return { ...row, style: { ...row.style, depth, number: depth ? row.style.number : undefined } };
 }
 
-const rowLength = rows => rows.reduce((length, row) => length + row.text.length + 1, 0);
-const shiftOffsets = (offsets, distance) => offsets.map(offset => offset + distance);
+const rowLength = (rows: Row[]) => rows.reduce((length, row) => length + row.text.length + 1, 0);
+const shiftOffsets = (offsets: [number, number], distance: number): [number, number] =>
+  [offsets[0] + distance, offsets[1] + distance];
 
-function placeCursor(view, number) {
+function placeCursor(view: EditorView, number: number) {
   view.dispatch({ selection: { anchor: view.state.doc.line(number).from }, scrollIntoView: true });
   return true;
 }
 
-function toBody(view) {
+function toBody(view: EditorView) {
   return view.state.doc.lines > 1 ? placeCursor(view, 2) : replaceRows(view, 2, 2, [emptyRow()]);
 }
 
-function single(view) {
+function single(view: EditorView) {
   return !view.compositionStarted && view.state.selection.ranges.length === 1;
 }
 
-export function indent(view, delta, tab = false) {
+export function indent(view: EditorView, delta: number, tab = false) {
   if (!single(view)) return !view.compositionStarted;
   const { state } = view;
   const [first, last] = lineSelection(state);
@@ -76,7 +80,7 @@ export function indent(view, delta, tab = false) {
   return replaceRows(view, first, after, shifted, offsets);
 }
 
-function splitBodyRow(view, number, atEnd = false) {
+function splitBodyRow(view: EditorView, number: number, atEnd = false) {
   const { state } = view;
   const line = state.doc.line(number);
   const { main } = state.selection;
@@ -93,7 +97,7 @@ function splitBodyRow(view, number, atEnd = false) {
   return replaceRows(view, number, number + 1, [before, following], [from + 1, from + 1]);
 }
 
-export function enter(view) {
+export function enter(view: EditorView) {
   if (!single(view)) return false;
   const { state } = view;
   const [first] = lineSelection(state);
@@ -112,7 +116,7 @@ export function enter(view) {
   return splitBodyRow(view, first);
 }
 
-function afterBlock(view, first) {
+function afterBlock(view: EditorView, first: number) {
   const { state } = view;
   const after = blockEnd(state, first);
   const depth = styleAt(state, first).depth;
@@ -123,7 +127,7 @@ function afterBlock(view, first) {
   return replaceRows(view, after, after, [emptyRow({ ...plain, depth })]);
 }
 
-export function backspace(view) {
+export function backspace(view: EditorView) {
   if (!single(view)) return false;
   const { state } = view;
   const { main } = state.selection;
@@ -152,7 +156,7 @@ export function backspace(view) {
   return replaceRows(view, line.number - 1, line.number + 1, [merged], [length, length]);
 }
 
-export function arrange(view, down, duplicate = false) {
+export function arrange(view: EditorView, down: boolean, duplicate = false) {
   if (!single(view)) return !view.compositionStarted;
   const { state } = view;
   const [first, last] = lineSelection(state);
@@ -179,7 +183,7 @@ export function arrange(view, down, duplicate = false) {
   return replaceRows(view, neighbor, after, [...group, ...adjacent], offsets);
 }
 
-export function insertCode(view) {
+export function insertCode(view: EditorView) {
   if (!single(view)) return !view.compositionStarted;
   const { state } = view;
   const [first] = lineSelection(state);
@@ -192,9 +196,9 @@ export function insertCode(view) {
   return replaceRows(view, after, after, [row]);
 }
 
-const kinds = ["text", "quote", "code"];
+const kinds: RowKind[] = ["text", "quote", "code"];
 
-function changeKind(view, next, { uniform = false, skipCode = false } = {}) {
+function changeKind(view: EditorView, next: RowKind, { uniform = false, skipCode = false } = {}) {
   const { state } = view;
   const [start, last] = lineSelection(state);
   const first = Math.max(start, 2);
@@ -209,7 +213,7 @@ function changeKind(view, next, { uniform = false, skipCode = false } = {}) {
   return replaceRows(view, first, last + 1, replacement, selectionOffsets(state, first));
 }
 
-export function cycleKind(view, backward = false) {
+export function cycleKind(view: EditorView, backward = false) {
   if (!single(view)) return !view.compositionStarted;
   const { state } = view;
   const [first] = lineSelection(state);
@@ -218,7 +222,7 @@ export function cycleKind(view, backward = false) {
   return changeKind(view, kinds[(kinds.indexOf(kind) + (backward ? 2 : 1)) % 3], { uniform: true });
 }
 
-export function quote(view) {
+export function quote(view: EditorView) {
   if (!single(view)) return !view.compositionStarted;
   const { state } = view;
   const [first, last] = lineSelection(state);
@@ -231,7 +235,7 @@ export function quote(view) {
 }
 
 // 選択している行がすべて同じ種類(引用・コード)ならその種類を返す。
-export function activeBlock(state) {
+export function activeBlock(state: EditorState) {
   const [start, last] = lineSelection(state);
   const first = Math.max(start, 2);
   if (first > last) return undefined;
@@ -242,13 +246,13 @@ export function activeBlock(state) {
 }
 
 // ツールバー用。選択行がすでにその種類なら通常行に戻し、そうでなければ(別の種類でも)その種類に上書きする。
-export function toggleBlock(view, kind) {
+export function toggleBlock(view: EditorView, kind: RowKind) {
   if (view.compositionStarted) return false;
   if (!single(view)) return true;
   return changeKind(view, activeBlock(view.state) === kind ? "text" : kind);
 }
 
-function* occurrences(doc, phrase, from, to) {
+function* occurrences(doc: Text, phrase: string, from: number, to: number) {
   const iter = doc.iterLines(doc.lineAt(from).number);
   let at = doc.lineAt(from).from;
   for (let row = iter.next(); !row.done && at < to; row = iter.next()) {
@@ -262,7 +266,7 @@ function* occurrences(doc, phrase, from, to) {
   }
 }
 
-export function selectAllMatches(view) {
+export function selectAllMatches(view: EditorView) {
   if (view.compositionStarted) return false;
   const { state } = view;
   const { doc, selection } = state;
@@ -277,16 +281,16 @@ export function selectAllMatches(view) {
 
 // 選択は anchor を固定し、head を動かして広げる・縮める。head が anchor を越えると反転する。
 // 越える手前では一度 anchor で止まり(選択が空になる)、次の操作で反対側へ伸び始める。
-function moveHead(view, head, anchor) {
+function moveHead(view: EditorView, head: number, anchor: number) {
   view.dispatch({ selection: EditorSelection.range(anchor, head), scrollIntoView: true });
   return true;
 }
 
-function clampToAnchor(head, target, anchor) {
+function clampToAnchor(head: number, target: number, anchor: number) {
   return (head - anchor) * (target - anchor) < 0 ? anchor : target;
 }
 
-function nextWordEnd(doc, position) {
+function nextWordEnd(doc: Text, position: number) {
   for (let line = doc.lineAt(position); ; line = doc.line(line.number + 1)) {
     const end = wordEndAfter(line.text, Math.max(0, position - line.from));
     if (end >= 0) return line.from + end;
@@ -294,7 +298,7 @@ function nextWordEnd(doc, position) {
   }
 }
 
-function nextWordStart(doc, position) {
+function nextWordStart(doc: Text, position: number) {
   for (let line = doc.lineAt(position); ; line = doc.line(line.number + 1)) {
     const start = wordStartAfter(line.text, position - line.from);
     if (start >= 0) return line.from + start;
@@ -303,7 +307,7 @@ function nextWordStart(doc, position) {
   }
 }
 
-function previousWordStart(doc, position) {
+function previousWordStart(doc: Text, position: number) {
   for (let line = doc.lineAt(position); ; line = doc.line(line.number - 1)) {
     const start = wordStartBefore(line.text, Math.min(line.length, position - line.from));
     if (start >= 0) return line.from + start;
@@ -315,7 +319,7 @@ function previousWordStart(doc, position) {
 // ⌘D: 単語を選び、続けて押すと書字方向(後ろ)へ単語を1つずつ広げる。
 // ⇧⌘D: head を前の単語の頭へ戻して縮める。anchor を越えたら反転して前へ広げる。
 // 空の選択からの ⇧⌘D は、カーソルから前の単語の頭までを反転して選ぶ。
-export function stepWord(view, forward = true) {
+export function stepWord(view: EditorView, forward = true) {
   if (view.compositionStarted) return false;
   const { doc, selection: { main } } = view.state;
   if (main.empty && forward) {
@@ -328,18 +332,18 @@ export function stepWord(view, forward = true) {
   return moveHead(view, clampToAnchor(main.head, target, main.anchor), main.anchor);
 }
 
-const lineStartAfter = (doc, position) => {
+const lineStartAfter = (doc: Text, position: number) => {
   const line = doc.lineAt(position);
   return line.number < doc.lines ? doc.line(line.number + 1).from : doc.length;
 };
-const lineStartBefore = (doc, position) => {
+const lineStartBefore = (doc: Text, position: number) => {
   const line = doc.lineAt(position);
   return position > line.from ? line.from : line.number > 1 ? doc.line(line.number - 1).from : 0;
 };
 
 // ⌘L: 現在の行を選び、続けて押すと次の行を1行ずつ加える。
 // ⇧⌘L: 行単位で縮める。anchor を越えたら反転して前の行へ広げる。
-export function stepLine(view, forward = true) {
+export function stepLine(view: EditorView, forward = true) {
   if (view.compositionStarted) return false;
   const { doc, selection: { main } } = view.state;
   if (main.empty && forward) {

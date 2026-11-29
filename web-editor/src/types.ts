@@ -1,0 +1,44 @@
+// 保存ファイルの形式と、Electron の preload が公開する window.poemDesktop の型。
+
+export interface NoteRun {
+  text: string;
+  decorations?: string[];
+  ruby?: string;
+  link?: string;
+  linkMode?: "suppressed" | "automatic";
+}
+
+export interface NoteNode {
+  runs?: NoteRun[];
+  children?: NoteNode[];
+  kind?: string;
+  code?: boolean;
+  quote?: boolean;
+  number?: number;
+  extraIndent?: number;
+}
+
+export interface NoteContent { roots: NoteNode[] }
+export interface NoteBody { id: string; title: string; content: NoteContent; modified: number }
+export interface NoteFile { version: number; note: NoteBody }
+
+// 一覧用の要約。
+export interface NoteSummary { id: string; title: string; modified: number; preview: string }
+export interface NoteListResult { notes: NoteSummary[]; skipped: number }
+
+export interface ViewMenuState { checked: Record<string, boolean>; shortcuts: Record<string, string> }
+
+export interface PoemDesktop {
+  platform: string;
+  setAppearance(source: string, background?: string): void;
+  setOutlineShortcuts?(shortcuts: unknown): void;
+  setViewMenu?(state: ViewMenuState): void;
+  notes?(command: string, ...args: any[]): Promise<any>;
+  showNoteMenu(id?: string): void;
+  onEditCommand(listener: (command: string, id?: string) => void): void;
+  onFlushNotes(listener: () => unknown): void;
+}
+
+declare global {
+  interface Window { poemDesktop?: PoemDesktop }
+}

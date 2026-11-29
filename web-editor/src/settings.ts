@@ -1,10 +1,15 @@
 import "./settings.css";
-import { assignable, commands, formatKey, groupNames, recordedKey } from "./keybindings.js";
-import { builtinThemes } from "./builtin-themes.js";
+import type { EditorView } from "@codemirror/view";
+import { $, $$ } from "./dom.ts";
+import type { createBindings } from "./keybindings.ts";
+import type { ColorCustomizations, ColorKey, FontKey, ListedTheme, NumberField, RemovedUserTheme, Settings, ShapeCustomizations, TextField } from "./theme.ts";
+import type { PoemDesktop } from "./types.ts";
+import { assignable, commands, formatKey, groupNames, recordedKey } from "./keybindings.ts";
+import { builtinThemes } from "./builtin-themes.ts";
 import {
   addUserTheme, colorVariables, fontCss, groups, migrateLegacySettings, normalizedTypography,
   readSettings, readUserThemes, removeUserTheme, restoreUserTheme, shapeFields, themeCss, themeList, typography,
-} from "./theme.js";
+} from "./theme.ts";
 
 const settingsKey = "poem-editor-settings-v3";
 const legacySettingsKey = "narrative-editor-settings-v2";
@@ -12,16 +17,16 @@ const olderSettingsKey = "narrative-editor-settings-v1";
 const userThemesKey = "poem-editor-themes-v2";
 const maxThemeSize = 256 * 1024;
 
-function readJson(key) {
+function readJson(key: string): any {
   try {
-    return JSON.parse(localStorage.getItem(key));
+    return JSON.parse(localStorage.getItem(key) ?? "null");
   } catch {
     return null;
   }
 }
 
 // OS 連動を使っていた設定は、移行時のテーマを固定して保存する。
-function loadSettings(themeIds) {
+function loadSettings(themeIds: string[]): Settings {
   const current = readJson(settingsKey);
   const saved = current ?? readJson("narrative-editor-settings-v3");
   if (saved) {
@@ -35,25 +40,25 @@ function loadSettings(themeIds) {
   let legacy = readJson(legacySettingsKey);
   if (!legacy) {
     legacy = readJson(olderSettingsKey);
-    if (legacy?.wrapWidth === 700) legacy.wrapWidth = typography.wrapWidth.value;
+    if (legacy?.wrapWidth === 700) legacy.wrapWidth = (typography.wrapWidth as NumberField).value;
   }
   const migrated = legacy && migrateLegacySettings(legacy, matchMedia("(prefers-color-scheme: dark)").matches);
   if (migrated) localStorage.setItem(settingsKey, JSON.stringify(migrated));
   return migrated || readSettings(null, themeIds);
 }
 
-function variable(key) {
+function variable(key: string) {
   return "--editor-" + key.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
 }
 
-let sampler;
+let sampler: CanvasRenderingContext2D;
 
-function hex(cssColor, fallback) {
+function hex(cssColor: string, fallback: string) {
   if (/^#[0-9a-f]{6}$/i.test(cssColor)) return cssColor;
   if (!sampler) {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;
-    sampler = canvas.getContext("2d", { willReadFrequently: true });
+    sampler = canvas.getContext("2d", { willReadFrequently: true })!;
   }
   sampler.clearRect(0, 0, 1, 1);
   sampler.fillStyle = fallback;
@@ -67,33 +72,33 @@ function newThemeId() {
   return "user-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
 }
 
-export function installEditorSettings(view, desktop, bindings) {
+export function installEditorSettings(view: EditorView, desktop: PoemDesktop, bindings: ReturnType<typeof createBindings>) {
   let userThemes = readUserThemes(readJson(userThemesKey) ?? readJson("narrative-editor-themes-v2"));
   let themes = themeList(builtinThemes, userThemes);
   let settings = loadSettings(themes.map(theme => theme.id));
-  let lastRemoved = null;
-  let nativeAppearance;
+  let lastRemoved: RemovedUserTheme | null = null;
+  let nativeAppearance: { source: string; background: string } | undefined;
 
-  const dialog = document.querySelector("#editor-settings");
+  const dialog = $<HTMLDialogElement>("#editor-settings");
   const root = document.documentElement;
   const themeStyle = document.head.appendChild(document.createElement("style"));
   themeStyle.id = "poem-theme";
-  const controls = new Map();
-  const themeSelect = dialog.querySelector("[data-theme-setting]");
-  const userList = dialog.querySelector("[data-user-themes]");
-  const userEmpty = dialog.querySelector("[data-user-themes-empty]");
-  const importInput = dialog.querySelector("[data-theme-file]");
-  const themeStatus = dialog.querySelector("[data-theme-status]");
-  const themeMessage = themeStatus.querySelector("[data-theme-message]");
-  const undoButton = themeStatus.querySelector("[data-undo-theme]");
-  const resetColors = dialog.querySelector("[data-reset-colors]");
-  const shapeGroup = dialog.querySelector("[data-theme-shape]");
-  const resetShape = shapeGroup.querySelector("[data-reset-shape]");
-  const shapeControls = new Map();
+  const controls = new Map<string, HTMLInputElement>();
+  const themeSelect = $<HTMLSelectElement>("[data-theme-setting]", dialog);
+  const userList = $("[data-user-themes]", dialog);
+  const userEmpty = $("[data-user-themes-empty]", dialog);
+  const importInput = $<HTMLInputElement>("[data-theme-file]", dialog);
+  const themeStatus = $("[data-theme-status]", dialog);
+  const themeMessage = $("[data-theme-message]", themeStatus);
+  const undoButton = $("[data-undo-theme]", themeStatus);
+  const resetColors = $<HTMLButtonElement>("[data-reset-colors]", dialog);
+  const shapeGroup = $("[data-theme-shape]", dialog);
+  const resetShape = $<HTMLButtonElement>("[data-reset-shape]", shapeGroup);
+  const shapeControls = new Map<string, HTMLInputElement>();
 
-  const currentTheme = () => themes.find(theme => theme.id === settings.colorTheme) ?? themes[0];
-  const customizations = () => settings.colorCustomizations[currentTheme().id] ?? {};
-  const shapeCustomizations = () => settings.shapeCustomizations[currentTheme().id] ?? {};
+  const currentTheme = () => themes.find(theme => theme.id === settings.colorTheme) ?? themes[0]!;
+  const customizations = (): ColorCustomizations => settings.colorCustomizations[currentTheme().id] ?? {};
+  const shapeCustomizations = (): ShapeCustomizations => settings.shapeCustomizations[currentTheme().id] ?? {};
 
   function syncResetButtons() {
     resetColors.disabled = !Object.keys(customizations()).length;
@@ -126,9 +131,9 @@ export function installEditorSettings(view, desktop, bindings) {
     view.requestMeasure();
   }
 
-  function showStatus(message, { failed = false, undo = false } = {}) {
+  function showStatus(message: string, { failed = false, undo = false } = {}) {
     themeMessage.textContent = message;
-    themeStatus.dataset.failed = failed;
+    themeStatus.dataset.failed = String(failed);
     themeStatus.hidden = !message;
     undoButton.hidden = !undo;
   }
@@ -167,19 +172,20 @@ export function installEditorSettings(view, desktop, bindings) {
     const style = getComputedStyle(root);
     const paper = hex(style.getPropertyValue("--paper").trim(), "#faf9f6");
     for (const [key, input] of controls) {
-      if (typography[key]) {
+      const spec = typography[key];
+      if (spec) {
         input.value = settings[key];
-        if (input.type === "text") input.placeholder = theme.fonts[key]?.[0] ?? typography[key].placeholder;
+        if (input.type === "text") input.placeholder = theme.fonts[key as FontKey]?.[0] ?? (spec as TextField).placeholder;
         continue;
       }
-      const name = input.dataset.color;
+      const name = input.dataset.color as ColorKey;
       const value = customizations()[name] ?? style.getPropertyValue(colorVariables[name]).trim();
       input.value = value === "transparent" ? paper : hex(value, paper);
     }
     const shape = { ...theme.shape, ...shapeCustomizations() };
     for (const [key, input] of shapeControls) {
       const themeRadius = key === "inlineCodeRadius" ? theme.decorations.inlineCode?.borderRadius : undefined;
-      input.value = shape[key] ?? themeRadius ?? (key === "explorerBorderWidth" ? shape.borderWidth : undefined) ?? shapeFields[key].value;
+      input.value = String(shape[key] ?? themeRadius ?? (key === "explorerBorderWidth" ? shape.borderWidth : undefined) ?? shapeFields[key]!.value);
     }
     syncResetButtons();
     renderThemes();
@@ -192,7 +198,7 @@ export function installEditorSettings(view, desktop, bindings) {
     else syncResetButtons();
   }
 
-  function setCustomization(name, value) {
+  function setCustomization(name: ColorKey, value: string) {
     const id = currentTheme().id;
     settings = {
       ...settings,
@@ -200,16 +206,16 @@ export function installEditorSettings(view, desktop, bindings) {
     };
   }
 
-  for (const section of dialog.querySelectorAll("[data-settings-group]")) {
-    for (const [key, field] of Object.entries(groups[section.dataset.settingsGroup])) {
+  for (const section of $$("[data-settings-group]", dialog)) {
+    for (const [key, field] of Object.entries(groups[section.dataset.settingsGroup!]!)) {
       const label = document.createElement("label");
       label.textContent = field.label;
       const input = document.createElement("input");
       input.type = field.type;
       if (field.type === "number") {
-        input.min = field.min;
-        input.max = field.max;
-        input.step = field.step;
+        input.min = String(field.min);
+        input.max = String(field.max);
+        input.step = String(field.step);
       } else if (field.type === "text") {
         input.setAttribute("list", "editor-font-suggestions");
       } else {
@@ -237,8 +243,8 @@ export function installEditorSettings(view, desktop, bindings) {
     label.textContent = field.label;
     const input = document.createElement("input");
     input.type = "number";
-    input.min = field.min;
-    input.max = field.max;
+    input.min = String(field.min);
+    input.max = String(field.max);
     input.addEventListener("input", () => {
       if (!Number.isFinite(input.valueAsNumber)) return;
       const value = Math.max(field.min, Math.min(field.max, Math.round(input.valueAsNumber)));
@@ -260,18 +266,18 @@ export function installEditorSettings(view, desktop, bindings) {
   }
 
   // 読み込んだ JSON は新しいテーマとして一覧に追加し、使うテーマに設定する。
-  async function importTheme(file) {
+  async function importTheme(file: File) {
     clearStatus();
     if (file.size > maxThemeSize) {
       showStatus("読み込めません: ファイルが大きすぎます（256KBまで）", { failed: true });
       return;
     }
-    let added;
+    let added: ReturnType<typeof addUserTheme>;
     try {
       added = addUserTheme(userThemes, themes.map(theme => theme.name), await file.text(),
         file.name.replace(/\.json$/i, ""), newThemeId());
     } catch (error) {
-      const problems = error.problems ?? ["ファイルを読み取れません"];
+      const problems: string[] = (error as { problems?: string[] }).problems ?? ["ファイルを読み取れません"];
       showStatus("読み込めません。\n" + problems.slice(0, 6).join("\n") +
         (problems.length > 6 ? `\n…ほか${problems.length - 6}件` : ""), { failed: true });
       return;
@@ -283,7 +289,7 @@ export function installEditorSettings(view, desktop, bindings) {
     showStatus(`「${added.item.name}」を追加しました`);
   }
 
-  function deleteTheme(theme) {
+  function deleteTheme(theme: ListedTheme) {
     const result = removeUserTheme(userThemes, settings, theme.id, theme.type);
     if (!result) return;
     userThemes = result.userThemes;
@@ -308,9 +314,9 @@ export function installEditorSettings(view, desktop, bindings) {
     settings = { ...settings, colorTheme: themeSelect.value };
     commit();
   });
-  dialog.querySelector("[data-import-theme]").addEventListener("click", () => importInput.click());
+  $("[data-import-theme]", dialog).addEventListener("click", () => importInput.click());
   importInput.addEventListener("change", async () => {
-    const [file] = importInput.files;
+    const [file] = importInput.files!;
     importInput.value = "";
     if (file) await importTheme(file);
   });
@@ -323,41 +329,41 @@ export function installEditorSettings(view, desktop, bindings) {
     delete settings.shapeCustomizations[currentTheme().id];
     commit();
   });
-  dialog.querySelector("[data-reset-metrics]").addEventListener("click", () => {
+  $("[data-reset-metrics]", dialog).addEventListener("click", () => {
     const metrics = Object.entries(typography).filter(([, field]) => field.type === "number");
-    settings = { ...settings, ...Object.fromEntries(metrics.map(([key, field]) => [key, field.value])) };
+    settings = { ...settings, ...Object.fromEntries(metrics.map(([key, field]) => [key, (field as NumberField).value])) };
     commit();
   });
-  const tabs = Array.from(dialog.querySelectorAll("[data-settings-tab]"));
-  function selectTab(name, focus = false) {
+  const tabs = $$("[data-settings-tab]", dialog);
+  function selectTab(name: string, focus = false) {
     stopRecording();
     for (const tab of tabs) {
       const selected = tab.dataset.settingsTab === name;
       tab.setAttribute("aria-selected", String(selected));
       tab.tabIndex = selected ? 0 : -1;
-      dialog.querySelector(`[data-settings-panel="${tab.dataset.settingsTab}"]`).hidden = !selected;
+      $(`[data-settings-panel="${tab.dataset.settingsTab}"]`, dialog).hidden = !selected;
       if (selected && focus) tab.focus();
     }
     if (name === "shortcuts") renderShortcuts();
   }
   for (const [index, tab] of tabs.entries()) {
-    tab.addEventListener("click", () => selectTab(tab.dataset.settingsTab));
+    tab.addEventListener("click", () => selectTab(tab.dataset.settingsTab!));
     tab.addEventListener("keydown", event => {
-      const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+      const step = ({ ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>)[event.key];
       if (!step) return;
       event.preventDefault();
-      selectTab(tabs[(index + step + tabs.length) % tabs.length].dataset.settingsTab, true);
+      selectTab(tabs[(index + step + tabs.length) % tabs.length]!.dataset.settingsTab!, true);
     });
   }
 
-  const shortcutList = dialog.querySelector("[data-shortcut-list]");
-  const shortcutStatus = dialog.querySelector("[data-shortcut-status]");
-  const resetShortcuts = dialog.querySelector("[data-reset-shortcuts]");
-  let recording = null;
+  const shortcutList = $("[data-shortcut-list]", dialog);
+  const shortcutStatus = $("[data-shortcut-status]", dialog);
+  const resetShortcuts = $<HTMLButtonElement>("[data-reset-shortcuts]", dialog);
+  let recording: { id: string } | null = null;
 
-  function showShortcutStatus(message, failed = false) {
+  function showShortcutStatus(message: string, failed = false) {
     shortcutStatus.textContent = message;
-    shortcutStatus.dataset.failed = failed;
+    shortcutStatus.dataset.failed = String(failed);
     shortcutStatus.hidden = !message;
   }
 
@@ -368,11 +374,11 @@ export function installEditorSettings(view, desktop, bindings) {
     if (dialog.querySelector("[data-shortcut-list]:not([hidden])")) renderShortcuts();
   }
 
-  function onRecordKey(event) {
+  function onRecordKey(event: KeyboardEvent) {
     event.preventDefault();
     event.stopPropagation();
     if (event.repeat) return;
-    const { id } = recording;
+    const { id } = recording!;
     const key = recordedKey(event);
     if (!key) return;
     if (event.key === "Escape" && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
@@ -424,7 +430,7 @@ export function installEditorSettings(view, desktop, bindings) {
           recording = { id: command.id };
           window.addEventListener("keydown", onRecordKey, true);
           renderShortcuts();
-          shortcutList.querySelector('[data-recording="true"]')?.focus();
+          shortcutList.querySelector<HTMLElement>('[data-recording="true"]')?.focus();
         });
         const clear = document.createElement("button");
         clear.type = "button";
@@ -450,7 +456,7 @@ export function installEditorSettings(view, desktop, bindings) {
     renderShortcuts();
   });
 
-  dialog.querySelector("[data-close-settings]").addEventListener("click", () => dialog.close());
+  $("[data-close-settings]", dialog).addEventListener("click", () => dialog.close());
   dialog.addEventListener("cancel", event => {
     if (recording) { event.preventDefault(); stopRecording(); }
   });
