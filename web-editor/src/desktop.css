@@ -91,7 +91,7 @@
 }
 
 .desktop-notes button:hover { background: var(--surface); border-color: var(--border); }
-.desktop-notes button[aria-current="true"] { background: var(--selected); color: var(--selected-text); }
+.desktop-notes button[aria-current] { background: var(--selected); color: var(--selected-text); }
 
 .desktop-note-title {
   flex: 1;
@@ -202,13 +202,11 @@
 }
 
 .desktop #editor .cm-content {
-  width: min(700px, calc(100% - clamp(40px, 11vw, 130px)));
   padding-block-start: clamp(33px, 6vh, 57px);
 }
 
 .desktop #editor .note-title {
   padding-bottom: 19px;
-  border-bottom: 1px solid var(--border);
   color: var(--text);
   font-size: 2.15rem;
   font-weight: 650;
@@ -231,3 +229,65 @@
   .desktop-format button { width: 26px; }
   .desktop-note-size { display: none; }
 }
+
+.desktop-notes {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.desktop-library {
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  gap: 4px;
+}
+
+.desktop-library-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.desktop-library-header h2 { margin: 0; }
+
+.desktop-library-header [data-new-note] {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 31px;
+  min-height: 31px;
+  padding: 0;
+  font-size: 1.15rem;
+}
+
+.desktop-sidebar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+.desktop-sidebar-actions button {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.desktop-sidebar-actions + .desktop-branch { margin-top: 12px; }
+
+#rename-note {
+  width: min(440px, calc(100vw - 32px));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+  color: var(--text);
+  background: var(--paper);
+}
+
+#rename-note h2 { margin: 0 0 14px; font-size: 1.125rem; }
+#rename-note label { display: grid; gap: 5px; font-size: 0.875rem; }
+#rename-note input { width: 100%; padding: 6px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 5px; }
+#rename-note .dialog-actions { margin-top: 14px; }
+#rename-note::backdrop { background: #0006; }

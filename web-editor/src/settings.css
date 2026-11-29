@@ -24,7 +24,7 @@
 }
 
 .desktop #editor .cm-content {
-  width: min(var(--editor-wrap-width), calc(100% - clamp(40px, 11vw, 130px)));
+  width: min(var(--editor-wrap-width), calc(100% - clamp(44px, 6vw, 72px)));
   caret-color: var(--text);
 }
 
@@ -36,7 +36,6 @@
 }
 
 .desktop #editor .note-title {
-  border-bottom-color: var(--surface);
   color: var(--editor-heading-text);
   font-family: var(--editor-heading-font);
 }

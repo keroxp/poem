@@ -5,7 +5,7 @@ import { EditorState, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder, scrollPastEnd } from "@codemirror/view";
 import { handleLinkClick, noteDecorations } from "./decorations.js";
 import { format, linkAddress, linkContext, saveLink } from "./inline.js";
-import { createNote, noteHistory } from "./note.js";
+import { createNote, note, noteHistory } from "./note.js";
 import {
   arrange, backspace, commandEnter, cycleKind, enter, indent, insertCode, quote, selectLines,
   selectOccurrences,
@@ -14,6 +14,7 @@ import { makeLongSample, shortSample } from "./sample.js";
 import "./style.css";
 import "./desktop.css";
 import { installEditorSettings } from "./settings.js";
+import { installLibrary } from "./library.js";
 
 const desktop = window.narrativeDesktop;
 const sidebar = document.querySelector(".desktop-sidebar");
@@ -41,6 +42,7 @@ const linkRemove = document.querySelector("#link-remove");
 const formatNumber = new Intl.NumberFormat("ja");
 const documents = new Map();
 let activeLink;
+let library;
 
 function updateStatus(view) {
   const { doc, selection } = view.state;
@@ -144,14 +146,21 @@ const extensions = [
   }),
   EditorView.updateListener.of(update => {
     if (update.docChanged || update.selectionSet) updateStatus(update.view);
+    if (library && (update.docChanged || update.transactions.length)) {
+      const before = update.startState.field(note);
+      const current = update.state.field(note);
+      if (update.docChanged || before.rows !== current.rows || before.inline !== current.inline) {
+        library.changed(currentSample, update.state);
+      }
+    }
     if (desktop && update.docChanged && update.changes.touchesRange(0, update.startState.doc.line(1).to)) {
       updateSidebar();
     }
   }),
 ];
 
-function createDocument(sample) {
-  const { doc, extension } = createNote(sample === "long" ? makeLongSample() : shortSample);
+function createDocument(sample, rows) {
+  const { doc, extension } = createNote(rows ?? (sample === "long" ? makeLongSample() : shortSample));
   return EditorState.create({ doc, extensions: [extension, ...extensions] });
 }
 
@@ -183,37 +192,51 @@ for (const button of noteButtons) {
 }
 
 const settings = desktop ? installEditorSettings(view, desktop) : null;
+if (desktop?.notes) {
+  library = installLibrary({
+    desktop, view, selectDocument: selectSample,
+    hasDocument: id => id === currentSample || documents.has(id),
+    currentDocument: () => currentSample,
+  });
+}
 sidebar.querySelector(".desktop-settings-button").addEventListener("click", () => settings?.open());
 
-desktop?.onEditCommand(command => {
+desktop?.onEditCommand((command, id) => {
+  if (library?.command(command, id)) return;
   if (command === "settings") {
     if (!dialog.open) settings.open();
     return;
   }
   if (command !== "undo" && command !== "redo") return;
-  if (dialog.open || settings.dialog.open) {
+  if (document.querySelector("dialog[open]")) {
     document.execCommand(command);
     return;
   }
+  if (library?.history(command)) return;
   view.focus();
   (command === "undo" ? undo : redo)(view);
 });
 
-function selectSample(sample) {
+function selectSample(sample, rows) {
   if (currentSample === sample) return;
+  library?.invalidateSelection();
   documents.set(currentSample, { state: view.state, scroll: view.scrollSnapshot() });
   currentSample = sample;
-  picker.value = sample;
+  if (sample === "short" || sample === "long") picker.value = sample;
   const saved = documents.get(sample);
-  view.setState(saved?.state ?? createDocument(sample));
+  view.setState(saved?.state ?? createDocument(sample, rows));
+  view.contentDOM.inert = sample === "empty";
   view.scrollDOM.scrollTop = 0;
   if (saved) view.dispatch({ effects: saved.scroll });
   updateStatus(view);
   updateSidebar();
+  library?.updateSelection();
 }
 
 function openInternal(title) {
+  if (library?.openTitle(title)) return;
   for (const [sample, original] of [["short", shortSample[0].text], ["long", "川沿いの観察ノート"]]) {
+    if (library && sample === "short") continue;
     const loaded = sample === currentSample ? view.state : documents.get(sample)?.state;
     if ((loaded?.doc.line(1).text ?? original) === title) {
       selectSample(sample);

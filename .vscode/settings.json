@@ -1,9 +1,4 @@
 {
-  "[swift]": {
-    "editor.detectIndentation": false,
-    "editor.insertSpaces": true,
-    "editor.tabSize": 2
-  },
   "[zig]": {
     "editor.inlayHints.enabled": "off"
   }

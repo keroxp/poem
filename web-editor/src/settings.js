@@ -1,6 +1,8 @@
 import "./settings.css";
 
-const storageKey = "narrative-editor-settings-v1";
+const storageKey = "narrative-editor-settings-v2";
+const legacyStorageKey = "narrative-editor-settings-v1";
+const previousDefaultWidth = 700;
 const presets = {
   system: { label: "システム" },
   paper: { label: "ペーパー", colors: ["#fafafa", "#262626", "#245cc5"] },
@@ -24,7 +26,7 @@ const groups = {
     bodyFont: font("var(--editor-system-font)", "システムフォント"),
     fontSize: metric("フォントサイズ", 15, 11, 28),
     lineHeight: metric("行の高さ", 28, 16, 56),
-    wrapWidth: metric("折り返し幅", 700, 360, 1400, 10),
+    wrapWidth: metric("折り返し幅", 840, 360, 1400, 10),
   },
   "見出し": {
     headingFont: font("var(--editor-body-font)", "本文と同じ"),
@@ -57,8 +59,15 @@ function normalized(key, value) {
 
 function load() {
   let saved;
-  try { saved = JSON.parse(localStorage.getItem(storageKey)); }
-  catch { saved = null; }
+  try {
+    const current = localStorage.getItem(storageKey);
+    saved = JSON.parse(current ?? localStorage.getItem(legacyStorageKey));
+    if (current === null && saved?.wrapWidth === previousDefaultWidth) {
+      saved.wrapWidth = fields.wrapWidth.value;
+    }
+  } catch {
+    saved = null;
+  }
   return Object.fromEntries(Object.keys(fields).map(key => [key, normalized(key, saved?.[key])]));
 }
 

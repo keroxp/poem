@@ -3,17 +3,25 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { app, BrowserWindow, ipcMain, Menu, nativeTheme, net, protocol, shell } = require("electron");
 
+const { Notes } = require("./notes.cjs");
+
 const build = require("./build-info.json");
 const rendererPath = path.join(__dirname, "renderer");
 const scheme = "narrative-app";
 const origin = `${scheme}://editor`;
 const mac = process.platform === "darwin";
 let editorWindow;
+let closing;
+let allowClose = false;
 
 app.setName(build.name);
-app.setPath("userData", path.join(app.getPath("appData"), ...(
-  build.worktreeId ? ["Narrative Electron Worktrees", build.worktreeId] : ["Narrative Electron"]
+const appData = app.getPath("appData");
+app.setPath("userData", path.join(appData, ...(
+  build.worktreeId ? ["Narrative Worktrees", build.worktreeId] : ["Narrative"]
 )));
+const trialProfile = path.join(appData, ...(
+  build.worktreeId ? ["Narrative Electron Worktrees", build.worktreeId] : ["Narrative Electron"]
+));
 
 protocol.registerSchemesAsPrivileged([{
   scheme, privileges: { standard: true, secure: true, supportFetchAPI: true },
@@ -40,14 +48,79 @@ function registerRenderer() {
   });
 }
 
+function fromEditor(event) {
+  return editorWindow && event.sender === editorWindow.webContents &&
+    event.senderFrame === event.sender.mainFrame;
+}
+
 function registerAppearance() {
   ipcMain.on("set-appearance", (event, source, background) => {
-    if (!editorWindow || event.sender !== editorWindow.webContents ||
-        event.senderFrame !== event.sender.mainFrame ||
+    if (!fromEditor(event) ||
         !["system", "light", "dark"].includes(source) ||
         typeof background !== "string" || !/^#[0-9a-f]{6}$/i.test(background)) return;
     nativeTheme.themeSource = source;
     editorWindow.setBackgroundColor(background);
+  });
+}
+
+function requestClose(action) {
+  if (closing) {
+    if (action === "quit") closing = action;
+    return;
+  }
+  closing = action;
+  editorWindow.webContents.send("flush-notes");
+}
+
+function registerNotes() {
+  const notes = new Notes(app.getPath("userData"), trialProfile);
+  const operations = {
+    list: seed => notes.list(seed),
+    open: id => notes.open(id),
+    create: () => notes.create(),
+    save: file => notes.save(file),
+    trash: id => notes.trash(id),
+    restore: (id, token) => notes.restore(id, token),
+    reveal: async id => {
+      if (id) {
+        await notes.open(id);
+        shell.showItemInFolder(notes.path(id));
+      } else {
+        const error = await shell.openPath(notes.library);
+        if (error) throw new Error(error);
+      }
+    },
+  };
+  ipcMain.handle("notes", (event, command, ...args) => {
+    if (!fromEditor(event) || !Object.hasOwn(operations, command)) throw new Error("Invalid note operation");
+    return notes.run(() => operations[command](...args));
+  });
+  ipcMain.on("note-menu", (event, id) => {
+    if (!fromEditor(event)) return;
+    try { notes.path(id); } catch { return; }
+    const command = (label, action) => ({ label, click: () => editorWindow?.webContents.send("editor-command", action, id) });
+    Menu.buildFromTemplate([
+      command("名前を変更…", "rename-note"),
+      command("ファイルを表示", "reveal-note"),
+      { type: "separator" },
+      command("ゴミ箱に入れる", "trash-note"),
+    ]).popup({ window: editorWindow });
+  });
+  ipcMain.on("notes-flushed", async (event, success) => {
+    if (!fromEditor(event) || !closing) return;
+    const action = closing;
+    closing = undefined;
+    if (success !== true) return;
+    await notes.tail;
+    allowClose = true;
+    if (action === "quit") app.quit();
+    else editorWindow.close();
+  });
+  app.on("before-quit", event => {
+    if (editorWindow && !allowClose && !editorWindow.webContents.isCrashed()) {
+      event.preventDefault();
+      requestClose("quit");
+    }
   });
 }
 
@@ -73,10 +146,18 @@ function setMenu() {
         { type: "separator" },
         { role: "quit" },
       ],
-    }] : [{
+    }] : []),
+    {
       label: "ファイル",
-      submenu: [edit("設定…", "settings", "CmdOrCtrl+,"), { type: "separator" }, { role: "quit" }],
-    }]),
+      submenu: [
+        edit("新規メモ", "new-note", "CmdOrCtrl+N"),
+        edit("保存", "save-notes", "CmdOrCtrl+S"),
+        { type: "separator" },
+        edit("ファイルを表示", "reveal-note"),
+        edit("保存先を表示", "reveal-library"),
+        ...(mac ? [] : [{ type: "separator" }, edit("設定…", "settings", "CmdOrCtrl+,"), { role: "quit" }]),
+      ],
+    },
     {
       label: "編集",
       submenu: [
@@ -112,7 +193,16 @@ function createWindow(background = false) {
     },
   });
   editorWindow = window;
-  window.on("closed", () => { editorWindow = undefined; });
+  allowClose = false;
+  window.on("close", event => {
+    if (allowClose || window.webContents.isCrashed()) return;
+    event.preventDefault();
+    requestClose("window");
+  });
+  window.on("closed", () => {
+    editorWindow = undefined;
+    closing = undefined;
+  });
   window.on("page-title-updated", event => event.preventDefault());
   window.webContents.on("will-navigate", event => event.preventDefault());
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -147,6 +237,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     registerRenderer();
     registerAppearance();
+    registerNotes();
     setMenu();
     app.setAboutPanelOptions({
       applicationName: build.name,

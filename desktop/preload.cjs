@@ -5,7 +5,20 @@ contextBridge.exposeInMainWorld("narrativeDesktop", {
   setAppearance(source, background) {
     ipcRenderer.send("set-appearance", source, background);
   },
+  notes(command, ...args) {
+    return ipcRenderer.invoke("notes", command, ...args);
+  },
+  showNoteMenu(id) {
+    ipcRenderer.send("note-menu", id);
+  },
   onEditCommand(listener) {
-    ipcRenderer.on("editor-command", (_event, command) => listener(command));
+    ipcRenderer.on("editor-command", (_event, command, id) => listener(command, id));
+  },
+  onFlushNotes(listener) {
+    ipcRenderer.on("flush-notes", async () => {
+      let success = false;
+      try { success = await listener(); }
+      finally { ipcRenderer.send("notes-flushed", success); }
+    });
   },
 });

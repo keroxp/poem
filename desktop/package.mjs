@@ -8,7 +8,8 @@ import { packager } from "@electron/packager";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = realpathSync(path.join(here, ".."));
 const web = path.join(root, "web-editor");
-const destination = path.join(root, ".build", "electron");
+const mac = process.platform === "darwin";
+const destination = path.join(root, ".build", ...(mac ? [] : ["electron"]));
 const manifest = JSON.parse(readFileSync(path.join(here, "package.json"), "utf8"));
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const args = process.argv.slice(2);
@@ -17,8 +18,8 @@ if (args.length && args.length !== 7) throw new Error("Use npm run package, or t
 let [name, bundleId, worktreeId, branch, commit, dirty, iconLabel] = args;
 if (!args.length) {
   worktreeId = createHash("sha256").update(root).digest("hex").slice(0, 16);
-  name = `Narrative Electron [${worktreeId.slice(0, 4)}]`;
-  bundleId = `local.narrative.prototype.wt-${worktreeId}.electron`;
+  name = `Narrative [${worktreeId.slice(0, 4)}]`;
+  bundleId = `local.narrative.prototype.wt-${worktreeId}`;
   const ref = git("rev-parse", "--abbrev-ref", "HEAD");
   branch = ref === "HEAD" ? "detached HEAD" : ref;
   commit = git("rev-parse", "--short=12", "HEAD");
@@ -34,7 +35,7 @@ let preserveStaging = false;
 try {
   const appDir = path.join(staging, "source");
   mkdirSync(appDir);
-  for (const file of ["main.cjs", "preload.cjs"]) cpSync(path.join(here, file), path.join(appDir, file));
+  for (const file of ["main.cjs", "preload.cjs", "notes.cjs"]) cpSync(path.join(here, file), path.join(appDir, file));
   cpSync(path.join(web, "dist"), path.join(appDir, "renderer"), { recursive: true });
   writeFileSync(path.join(appDir, "package.json"), JSON.stringify({
     name: manifest.name, version: manifest.version, main: "main.cjs",
@@ -43,12 +44,11 @@ try {
     name, worktreeId, branch, commit, dirty: dirty === "true",
   }));
 
-  const mac = process.platform === "darwin";
   const icon = path.join(staging, "Narrative.icns");
   if (mac) {
     const iconSet = path.join(staging, "Narrative.iconset");
-    execFileSync("swift", [path.join(root, "scripts", "AppIcon.swift"), iconSet,
-      worktreeId, iconLabel ? `E${iconLabel.slice(-3)}` : "E"], { stdio: "inherit" });
+    execFileSync(path.join(root, "scripts", "macos-tools.sh"), ["icon", iconSet, worktreeId, iconLabel],
+      { stdio: "inherit" });
     execFileSync("iconutil", ["-c", "icns", iconSet, "-o", icon], { stdio: "inherit" });
   }
 
@@ -56,7 +56,7 @@ try {
     dir: appDir,
     out: path.join(staging, "output"),
     name,
-    executableName: "NarrativeElectron",
+    executableName: "Narrative",
     appBundleId: bundleId,
     appVersion: manifest.version,
     electronVersion: manifest.devDependencies.electron,
@@ -75,12 +75,13 @@ try {
       },
     } : {}),
   });
-  const output = path.join(destination, path.basename(packed));
+  const artifact = mac ? path.join(packed, `${name}.app`) : packed;
+  const output = path.join(destination, path.basename(artifact));
   const previous = path.join(staging, "previous");
   const hasPrevious = existsSync(output);
   if (hasPrevious) renameSync(output, previous);
   try {
-    renameSync(packed, output);
+    renameSync(artifact, output);
   } catch (error) {
     if (hasPrevious) {
       try { renameSync(previous, output); }
@@ -88,7 +89,7 @@ try {
     }
     throw error;
   }
-  console.log(mac ? path.join(output, `${name}.app`) : output);
+  console.log(output);
 } finally {
   if (!preserveStaging) rmSync(staging, { recursive: true, force: true });
 }

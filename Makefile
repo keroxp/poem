@@ -1,6 +1,6 @@
-.PHONY: format lint
-format:
-	xcrun swift-format format --in-place --recursive Package.swift Sources Tests
+.PHONY: test build
+test:
+	npm --prefix web-editor test
 
-lint:
-	xcrun swift-format lint --strict --recursive Package.swift Sources Tests
+build:
+	./scripts/build-app.sh
