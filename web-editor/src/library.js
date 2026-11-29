@@ -18,9 +18,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
   let timer;
   let saving = Promise.resolve(true);
   let skipped = 0;
-  // 開いているタブ。previewId は斜体の仮タブで、別の文書を一覧で選ぶと置き換わる。
   let tabIds = [];
-  let previewId = null;
 
   const message = text => { if (status.textContent !== text) status.textContent = text; };
   const displayTitle = note => note.title.trim() || "無題のメモ";
@@ -31,14 +29,14 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
   }
 
   function saveTabs() {
-    localStorage.setItem(tabsKey, JSON.stringify({ tabs: tabIds, preview: previewId }));
+    localStorage.setItem(tabsKey, JSON.stringify({ tabs: tabIds }));
   }
 
   function renderTabs() {
     tabBar.hidden = !tabIds.length;
     tabBar.replaceChildren(...tabIds.filter(id => notes.has(id)).map(id => {
       const tab = document.createElement("div");
-      tab.className = "desktop-tab" + (id === previewId ? " preview" : "");
+      tab.className = "desktop-tab";
       tab.setAttribute("role", "tab");
       tab.setAttribute("aria-selected", String(currentDocument() === id));
       const title = document.createElement("button");
@@ -46,7 +44,6 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
       title.className = "desktop-tab-title";
       title.textContent = displayTitle(notes.get(id));
       title.addEventListener("click", () => { open(id).catch(report); });
-      title.addEventListener("dblclick", () => pin(id));
       const close = document.createElement("button");
       close.type = "button";
       close.className = "desktop-tab-close";
@@ -60,21 +57,11 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     }));
   }
 
-  // 文書を開いたときにタブへ登録する。固定しない文書は仮タブを置き換える。
-  function track(id, fix = false) {
-    if (!tabIds.includes(id)) {
-      const at = previewId ? tabIds.indexOf(previewId) : -1;
-      if (!fix && at >= 0) tabIds[at] = id;
-      else tabIds.push(id);
-      if (!fix) previewId = id;
-    }
-    if (fix && previewId === id) previewId = null;
+  // 文書を開いたときにタブへ登録する。
+  function track(id) {
+    if (!tabIds.includes(id)) tabIds.push(id);
     saveTabs();
     renderTabs();
-  }
-
-  function pin(id) {
-    open(id, undefined, true).then(opened => { if (opened) track(id, true); }).catch(report);
   }
 
   function neighbour(id) {
@@ -85,7 +72,6 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
 
   function dropTab(id) {
     tabIds = tabIds.filter(tab => tab !== id);
-    if (previewId === id) previewId = null;
     saveTabs();
   }
 
@@ -114,7 +100,6 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
       title.textContent = displayTitle(record);
       button.append(icon, title);
       button.addEventListener("click", () => { open(record.id).catch(report); });
-      button.addEventListener("dblclick", () => pin(record.id));
       button.addEventListener("contextmenu", event => {
         event.preventDefault();
         button.focus();
@@ -196,7 +181,6 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
       buttons.get(id).querySelector(".desktop-note-title").textContent = displayTitle(item);
       renderTabs();
     }
-    if (previewId === id) track(id, true);
     pending.set(id, state);
     message("保存待ち");
     scheduleSave();
@@ -211,7 +195,6 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     for (const [key, item] of previous) notes.set(key, item);
     render();
     await open(id, file);
-    track(id, true);
   }
 
   async function rename(id) {
@@ -326,7 +309,6 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     try {
       const saved = JSON.parse(localStorage.getItem(tabsKey));
       tabIds = (saved?.tabs ?? []).filter(id => notes.has(id));
-      previewId = tabIds.includes(saved?.preview) ? saved.preview : null;
     } catch {}
     render();
     const saved = localStorage.getItem(lastNote) ?? localStorage.getItem("narrative-selected-note");

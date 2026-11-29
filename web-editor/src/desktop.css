@@ -361,7 +361,6 @@
 .desktop .sidebar-toggle { display: grid; }
 .sidebar-toggle[aria-pressed="true"] { color: var(--selected-text); }
 
-/* 文書のタブ。一覧のシングルクリックは斜体の仮タブ、ダブルクリックか編集で固定する。 */
 .desktop-tabs {
   flex: 1;
   display: flex;
@@ -383,7 +382,6 @@
   cursor: default;
 }
 .desktop-tab[aria-selected="true"] { background: var(--sidebar); color: var(--text); }
-.desktop-tab.preview .desktop-tab-title { font-style: italic; }
 .desktop-tab-title {
   flex: 1;
   min-width: 0;
