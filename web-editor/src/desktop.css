@@ -132,6 +132,8 @@
 }
 
 .desktop .toolbar > .wordmark, .desktop .sample-picker, .desktop .browser-format { display: none; }
+/* 引用とコードブロックは、デスクトップでは文字装飾と同じアイコンのグループに置く。 */
+.desktop .editor-actions > button[data-action="quote"], .desktop .editor-actions > button[data-action="code"] { display: none; }
 
 .desktop .editor-actions {
   align-items: center;
@@ -218,7 +220,6 @@
 }
 
 .desktop #editor .note-list::before { color: var(--accent); }
-.desktop #editor .note-quote { border-inline-start-color: var(--accent); }
 .desktop #editor .block-copy { background: transparent; }
 .desktop #editor .block-copy:hover { background: var(--surface); }
 
