@@ -6,7 +6,7 @@ import test from "node:test";
 import { EditorState } from "@codemirror/state";
 import storage from "../../desktop/notes.cjs";
 import { createNote } from "../src/note.js";
-import { decodeRows, encodeNote } from "../src/note-file.js";
+import { bodyPreview, decodeRows, encodeNote } from "../src/note-file.js";
 
 const id = "dd8882b1-59f8-4c06-ae94-22912071c03e";
 const makeState = rows => {
@@ -135,4 +135,23 @@ test("rollout uses existing Notes and migrates older libraries without modifying
   const existingBytes = await fs.readFile(canonical.path(id));
   assert.equal((await canonical.list(seed)).notes[0].title, "既存の現行版");
   assert.deepEqual(await fs.readFile(canonical.path(id)), existingBytes);
+});
+
+test("an untitled note is listed by the first non-empty body line", async () => {
+  assert.equal(bodyPreview(makeState([{ text: "" }, { text: "" }, { text: "  最初の行  " }, { text: "次" }]).doc), "最初の行");
+  assert.equal(bodyPreview(makeState([{ text: "" }, { text: "" }]).doc), "");
+
+});
+
+test("the file library lists an untitled note with a preview, and drops it once titled", async t => {
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), "poem-preview-"));
+  t.after(() => fs.rm(profile, { recursive: true, force: true }));
+  const notes = new storage.Notes(profile);
+  await notes.list(encodeNote(makeState([{ text: "最初のメモ" }, { text: "本文" }]), id));
+  const created = await notes.create();
+  await notes.save(encodeNote(makeState([{ text: "" }, { text: "" }, { text: "  書き出し  " }]), created.id));
+  const untitled = (await notes.list()).notes.find(item => item.id === created.id);
+  assert.deepEqual([untitled.title, untitled.preview], ["", "書き出し"]);
+  await notes.save(encodeNote(makeState([{ text: "題" }, { text: "書き出し" }]), created.id));
+  assert.equal((await notes.list()).notes.find(item => item.id === created.id).preview, "");
 });
