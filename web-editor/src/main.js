@@ -65,9 +65,10 @@ function installSidebarLayout() {
   document.querySelector(".sidebar-toggle:not([data-side])").addEventListener("click", () => toggle(sides.left));
   document.querySelector('.sidebar-toggle[data-side="right"]').addEventListener("click", () => toggle(sides.right));
   window.addEventListener("keydown", event => {
-    if ((event.metaKey || event.ctrlKey) && event.altKey && event.code === "KeyS") {
+    if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.code === "KeyB") {
       event.preventDefault();
-      toggle(event.shiftKey ? sides.right : sides.left);
+      event.stopPropagation();
+      toggle(event.altKey ? sides.right : sides.left);
     }
   }, true);
   for (const side of Object.values(sides)) {
@@ -231,7 +232,6 @@ const shortcuts = [
   { key: "Alt-ArrowDown", run: actions["move-down"], shift: actions.duplicate },
   { key: "Mod-d", run: actions.grow, shift: actions["grow-back"] },
   { key: "Mod-l", run: actions.line, shift: actions["line-back"] },
-  { key: "Mod-b", run: actions.bold },
   { key: "Mod-i", run: actions.italic },
   { key: "Mod-u", run: actions.underline },
   { key: "Mod-Shift-e", run: actions.emphasis },
