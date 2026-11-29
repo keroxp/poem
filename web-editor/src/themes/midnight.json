@@ -27,7 +27,7 @@
     "italic": { "fontStyle": "italic" },
     "underline": { "textDecorationLine": "underline" },
     "strike": { "textDecorationLine": "line-through" },
-    "inlineCode": { "borderRadius": 3 },
+    "inlineCode": { "borderRadius": 4 },
     "emphasis": { "textEmphasisStyle": "filled sesame" },
     "ruby": {},
     "link": { "textDecorationLine": "underline" }
