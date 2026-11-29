@@ -1,0 +1,35 @@
+{
+  "format": "poem-theme",
+  "version": 1,
+  "name": "リネン",
+  "type": "light",
+  "colors": {
+    "background": "#f7f5ed",
+    "foreground": "#333b32",
+    "muted": "#536152",
+    "markup": "#596753",
+    "accent": "#416443",
+    "error": "#964742",
+    "border": "#d8ddcb",
+    "surface": "#eaeede",
+    "code": "#e2e8d7",
+    "mark": "#d0dfc3",
+    "heading.foreground": "#3b5844",
+    "quote.foreground": "muted",
+    "quote.background": "#eef0e3",
+    "quote.border": "#678365",
+    "codeBlock.foreground": "foreground",
+    "codeBlock.background": "surface",
+    "ruby.foreground": "muted"
+  },
+  "decorations": {
+    "bold": { "fontWeight": 700 },
+    "italic": { "fontStyle": "italic" },
+    "underline": { "textDecorationLine": "underline" },
+    "strike": { "textDecorationLine": "line-through" },
+    "inlineCode": { "borderRadius": 4 },
+    "emphasis": { "textEmphasisStyle": "filled sesame" },
+    "ruby": {},
+    "link": { "textDecorationLine": "underline" }
+  }
+}

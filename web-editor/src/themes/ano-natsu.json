@@ -1,0 +1,35 @@
+{
+  "format": "poem-theme",
+  "version": 1,
+  "name": "あの夏",
+  "type": "light",
+  "colors": {
+    "background": "#f4fbff",
+    "foreground": "#213a4a",
+    "muted": "#4b6576",
+    "markup": "#536f80",
+    "accent": "#1b6498",
+    "error": "#a53e44",
+    "border": "#cedfe8",
+    "surface": "#e8f4fa",
+    "code": "#daeaf2",
+    "mark": "#c4e9fa",
+    "heading.foreground": "#25557b",
+    "quote.foreground": "#425f48",
+    "quote.background": "#eef6ed",
+    "quote.border": "#62895e",
+    "codeBlock.foreground": "foreground",
+    "codeBlock.background": "surface",
+    "ruby.foreground": "muted"
+  },
+  "decorations": {
+    "bold": { "fontWeight": 700 },
+    "italic": { "fontStyle": "italic" },
+    "underline": { "textDecorationLine": "underline", "textDecorationColor": "#3682ae" },
+    "strike": { "textDecorationLine": "line-through" },
+    "inlineCode": { "borderRadius": 4 },
+    "emphasis": { "textEmphasisStyle": "filled sesame", "textEmphasisColor": "#3682ae" },
+    "ruby": {},
+    "link": { "textDecorationLine": "underline" }
+  }
+}

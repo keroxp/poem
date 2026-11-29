@@ -1,0 +1,35 @@
+{
+  "format": "poem-theme",
+  "version": 1,
+  "name": "こたつ",
+  "type": "light",
+  "colors": {
+    "background": "#fff4e5",
+    "foreground": "#492d26",
+    "muted": "#775047",
+    "markup": "#815347",
+    "accent": "#933b32",
+    "error": "#9d3033",
+    "border": "#e8bc9c",
+    "surface": "#fae0cb",
+    "code": "#f6d3b7",
+    "mark": "#f8c88e",
+    "heading.foreground": "#813d31",
+    "quote.foreground": "muted",
+    "quote.background": "#fae2ca",
+    "quote.border": "#b3643f",
+    "codeBlock.foreground": "foreground",
+    "codeBlock.background": "surface",
+    "ruby.foreground": "muted"
+  },
+  "decorations": {
+    "bold": { "fontWeight": 700 },
+    "italic": { "fontStyle": "italic" },
+    "underline": { "textDecorationLine": "underline" },
+    "strike": { "textDecorationLine": "line-through" },
+    "inlineCode": { "borderRadius": 4 },
+    "emphasis": { "textEmphasisStyle": "filled sesame" },
+    "ruby": {},
+    "link": { "textDecorationLine": "underline" }
+  }
+}

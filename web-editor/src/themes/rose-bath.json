@@ -1,0 +1,35 @@
+{
+  "format": "poem-theme",
+  "version": 1,
+  "name": "ローズバス",
+  "type": "dark",
+  "colors": {
+    "background": "#211b29",
+    "foreground": "#f3e4ed",
+    "muted": "#c2adbf",
+    "markup": "#bda0bb",
+    "accent": "#f3c387",
+    "error": "#ffa8b9",
+    "border": "#4c394f",
+    "surface": "#312638",
+    "code": "#3b2e43",
+    "mark": "#50354c",
+    "heading.foreground": "#f1b2c4",
+    "quote.foreground": "muted",
+    "quote.background": "#382b3e",
+    "quote.border": "#c389a6",
+    "codeBlock.foreground": "foreground",
+    "codeBlock.background": "surface",
+    "ruby.foreground": "muted"
+  },
+  "decorations": {
+    "bold": { "fontWeight": 700 },
+    "italic": { "fontStyle": "italic" },
+    "underline": { "textDecorationLine": "underline" },
+    "strike": { "textDecorationLine": "line-through" },
+    "inlineCode": { "borderRadius": 4 },
+    "emphasis": { "textEmphasisStyle": "filled sesame" },
+    "ruby": {},
+    "link": { "textDecorationLine": "underline" }
+  }
+}

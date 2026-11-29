@@ -1,0 +1,35 @@
+{
+  "format": "poem-theme",
+  "version": 1,
+  "name": "リボン",
+  "type": "light",
+  "colors": {
+    "background": "#fffcfe",
+    "foreground": "#49283c",
+    "muted": "#77536b",
+    "markup": "#82566e",
+    "accent": "#b31869",
+    "error": "#a22c49",
+    "border": "#f4b8d7",
+    "surface": "#ffe8f4",
+    "code": "#fce1ef",
+    "mark": "#ffe06e",
+    "heading.foreground": "#aa1867",
+    "quote.foreground": "muted",
+    "quote.background": "#fff5cc",
+    "quote.border": "#e52c87",
+    "codeBlock.foreground": "foreground",
+    "codeBlock.background": "surface",
+    "ruby.foreground": "muted"
+  },
+  "decorations": {
+    "bold": { "fontWeight": 700, "color": "#a21864" },
+    "italic": { "fontStyle": "italic", "color": "#793896" },
+    "underline": { "textDecorationLine": "underline", "textDecorationStyle": "wavy", "textDecorationColor": "#e52c87" },
+    "strike": { "textDecorationLine": "line-through" },
+    "inlineCode": { "borderRadius": 8, "backgroundColor": "#fff0b0" },
+    "emphasis": { "textEmphasisStyle": "filled circle", "textEmphasisColor": "#e52c87" },
+    "ruby": {},
+    "link": { "textDecorationLine": "underline" }
+  }
+}

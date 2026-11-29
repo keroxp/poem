@@ -1,0 +1,35 @@
+{
+  "format": "poem-theme",
+  "version": 1,
+  "name": "モード",
+  "type": "dark",
+  "colors": {
+    "background": "#141415",
+    "foreground": "#f1f0ed",
+    "muted": "#b5b3b7",
+    "markup": "#a7a4aa",
+    "accent": "#d7c5e5",
+    "error": "#ffabb4",
+    "border": "#444247",
+    "surface": "#202023",
+    "code": "#29282d",
+    "mark": "#47434c",
+    "heading.foreground": "#f7f5f3",
+    "quote.foreground": "muted",
+    "quote.background": "#252429",
+    "quote.border": "#929097",
+    "codeBlock.foreground": "foreground",
+    "codeBlock.background": "surface",
+    "ruby.foreground": "muted"
+  },
+  "decorations": {
+    "bold": { "fontWeight": 700 },
+    "italic": { "fontStyle": "italic" },
+    "underline": { "textDecorationLine": "underline" },
+    "strike": { "textDecorationLine": "line-through" },
+    "inlineCode": { "borderRadius": 4 },
+    "emphasis": { "textEmphasisStyle": "filled sesame" },
+    "ruby": {},
+    "link": { "textDecorationLine": "underline" }
+  }
+}

@@ -263,7 +263,9 @@ export function themeCss(theme, customizations) {
 // ---- テーマ一覧 ----
 
 // 組み込みテーマ。id → JSON。src/themes/*.json の内容と同じ（builtin-themes.js で読み込む）。
-export const builtinThemeIds = ["paper", "sepia", "midnight", "dark"];
+export const builtinThemeIds = [
+  "paper", "sepia", "midnight", "dark", "ribbon", "linen", "rose-bath", "mode", "kotatsu", "ano-natsu",
+];
 export const fallbackThemes = { light: "paper", dark: "midnight" };
 const maxUserThemes = 50;
 
