@@ -5,7 +5,7 @@ import { EditorSelection, EditorState } from "@codemirror/state";
 import { automaticLinks, format, linkAddress, linkContext, saveLink } from "../src/inline.js";
 import { createNote, inlineAt, note, noteHistory, plain, readRow, styleAt } from "../src/note.js";
 import { sentenceAt, wordAt } from "../src/words.js";
-import { arrange, backspace, commandEnter, cycleKind, enter, indent, growSelection, insertCode, selectAllMatches } from "../src/outline.js";
+import { arrange, selectLines, backspace, commandEnter, cycleKind, enter, indent, growSelection, insertCode, selectAllMatches } from "../src/outline.js";
 
 const text = (text, depth = 0, spans) => ({ text, style: { ...plain, depth }, spans });
 
@@ -185,6 +185,18 @@ test("growing the selection adds one word segment at a time, then widens by stru
   growSelection(view);
   growSelection(view);
   assert.equal(selected(), "今日は");
+});
+
+test("selecting lines adds one following line per repeat and stops at the end", () => {
+  const view = editor([text("Title"), text("one"), text("two"), text("three")]);
+  const selected = () => view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to);
+  view.at(2, 1);
+  const steps = [];
+  for (let i = 0; i < 4; i++) {
+    selectLines(view);
+    steps.push(selected());
+  }
+  assert.deepEqual(steps, ["one\n", "one\ntwo\n", "one\ntwo\nthree", "one\ntwo\nthree"]);
 });
 
 test("undo and redo restore the formatting of an entire typing group", () => {

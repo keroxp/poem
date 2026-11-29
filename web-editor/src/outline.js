@@ -250,12 +250,18 @@ export function quote(view) {
   return changeKind(view, quoteAll ? "text" : "quote", { skipCode: true });
 }
 
+// カーソル行を選び、行全体が選ばれている状態で続けて呼ぶと次の行を1行ずつ足す。
 export function selectLines(view) {
   if (view.compositionStarted) return false;
   const { state } = view;
+  const { doc, selection: { main } } = state;
   const [first, last] = lineSelection(state);
-  view.dispatch({ selection: EditorSelection.range(state.doc.line(first).from,
-    last < state.doc.lines ? state.doc.line(last + 1).from : state.doc.length), scrollIntoView: true });
+  const start = doc.line(first).from;
+  const end = last < doc.lines ? doc.line(last + 1).from : doc.length;
+  const whole = !main.empty && main.from === start && main.to === end;
+  const target = whole && last < doc.lines
+    ? (last + 1 < doc.lines ? doc.line(last + 2).from : doc.length) : end;
+  view.dispatch({ selection: EditorSelection.range(start, target), scrollIntoView: true });
   return true;
 }
 

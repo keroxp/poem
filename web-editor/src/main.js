@@ -107,6 +107,7 @@ const shortcuts = [
   { key: "Alt-ArrowUp", run: actions["move-up"], shift: view => arrange(view, false, true) },
   { key: "Alt-ArrowDown", run: actions["move-down"], shift: actions.duplicate },
   { key: "Mod-d", run: actions.grow },
+  { key: "Mod-Shift-d", run: actions.line },
   { key: "Mod-l", run: actions.line, shift: actions["all-matches"] },
   { key: "Mod-b", run: actions.bold },
   { key: "Mod-i", run: actions.italic },
