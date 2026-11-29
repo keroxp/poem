@@ -38,6 +38,8 @@ npm --prefix web-editor run dev -- --port 4173
 
 上の表は macOS の表記です。Windows・Linux では ⌘ のショートカットに Ctrl を使用し、コードブロックは Ctrl+Alt+C でも操作できます。ブラウザやOSがキーを予約している場合は「アウトライン」などのメニューから操作できます。エディタから Tab でフォーカスを移動するには、先に Escape を押します。
 
+テーマと文字装飾の仕様、設定ダイアログから読み込める JSON テーマの形式は [THEME.md](THEME.md) を参照してください。
+
 モデルのテストは `npm --prefix web-editor test` で実行できます。
 
 ## 長文での確認

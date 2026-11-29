@@ -1,0 +1,35 @@
+{
+  "format": "narrative-theme",
+  "version": 1,
+  "name": "ミッドナイト",
+  "type": "dark",
+  "colors": {
+    "background": "#1e2430",
+    "foreground": "#dde4ef",
+    "muted": "#a2aec1",
+    "markup": "#9aa7bf",
+    "accent": "#91baff",
+    "error": "#ff9fa7",
+    "border": "#343d4d",
+    "surface": "#252d3b",
+    "code": "#292f3b",
+    "mark": "#34425b",
+    "heading.foreground": "foreground",
+    "quote.foreground": "muted",
+    "quote.background": "transparent",
+    "quote.border": "muted",
+    "codeBlock.foreground": "foreground",
+    "codeBlock.background": "surface",
+    "ruby.foreground": "muted"
+  },
+  "decorations": {
+    "bold": { "fontWeight": 700 },
+    "italic": { "fontStyle": "italic" },
+    "underline": { "textDecorationLine": "underline" },
+    "strike": { "textDecorationLine": "line-through" },
+    "inlineCode": { "borderRadius": 3 },
+    "emphasis": { "textEmphasisStyle": "filled sesame" },
+    "ruby": {},
+    "link": { "textDecorationLine": "underline" }
+  }
+}

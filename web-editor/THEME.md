@@ -1,0 +1,197 @@
+# テーマと文字装飾の仕様
+
+VS Code の配色テーマと同じ考え方で、見た目を**テーマ**と**設定**に分けます。
+
+- **テーマ**: 色と文字装飾をまとめた JSON です。組み込みテーマも、読み込んだテーマも同じ形式で、1つの一覧に並びます。
+- **設定**: どのテーマを使うか、テーマごとの配色カスタマイズ、フォント・サイズなどの文字組みです。テーマには含めません。
+
+テーマは CSS 変数のスタイルシートに変換して適用します。実装は `src/theme.js`（形式・検証・CSS 変換・一覧と設定の操作）、`src/builtin-themes.js`（組み込みテーマの読み込み）、`src/settings.js`（設定ダイアログ・保存・適用）です。
+
+| VS Code | Narrative |
+| --- | --- |
+| 配色テーマの拡張機能（`*-color-theme.json`） | テーマの JSON（`src/themes/*.json`、読み込んだ JSON） |
+| `workbench.colorTheme` | `colorTheme` |
+| `window.autoDetectColorScheme` | `autoDetectColorScheme`（OSの外観に合わせる） |
+| `workbench.preferredLightColorTheme` / `preferredDarkColorTheme` | `preferredLightColorTheme` / `preferredDarkColorTheme` |
+| `workbench.colorCustomizations` の `"[テーマ名]"` | `colorCustomizations`（テーマの id ごと） |
+| `tokenColors` | `decorations` |
+| `editor.fontSize` などのエディタ設定 | 文字組みの設定 |
+
+## テーマ JSON
+
+文字コードは UTF-8、拡張子は `.json`、サイズは256KBまでです。組み込みテーマは [`src/themes/`](src/themes/)、サンプルは [`examples/theme.json`](examples/theme.json) にあります。
+
+組み込みテーマには、すべての色と装飾を既定値のまま書いてあります。テーマを作るときの雛形に使えます。
+
+```json
+{
+  "format": "narrative-theme",
+  "version": 1,
+  "name": "夜の読書",
+  "type": "dark",
+  "colors": {
+    "background": "#1b2029",
+    "foreground": "#e4e0d8",
+    "accent": "#f2b16b",
+    "heading.foreground": "#ffd9a8",
+    "quote.border": "#f2b16b"
+  },
+  "decorations": {
+    "bold": { "fontWeight": 800, "color": "#ffd9a8" },
+    "link": { "color": "#f2b16b", "textDecorationStyle": "dotted" }
+  }
+}
+```
+
+| キー | 必須 | 内容 |
+| --- | --- | --- |
+| `format` | はい | `"narrative-theme"` |
+| `version` | はい | `1` |
+| `type` | はい | `"light"` または `"dark"`。書かれていない色の既定値と、ウィンドウの外観を決める |
+| `name` | いいえ | テーマ名（80文字以内）。省略するとファイル名 |
+| `colors` | いいえ | 色。書かれていない色は既定値で補う |
+| `decorations` | いいえ | 文字装飾のスタイル |
+
+### `colors`
+
+色は `#rgb` `#rgba` `#rrggbb` `#rrggbbaa` `transparent` で指定します。
+
+基本色は、書かれていなければ `type` ごとの既定値になります。ライトの既定値はペーパー、ダークの既定値はミッドナイトと同じです。
+
+| キー | CSS 変数 | 用途 |
+| --- | --- | --- |
+| `background` | `--paper` | 背景 |
+| `foreground` | `--text` | 文字 |
+| `muted` | `--muted` | 補助の文字（箇条書きの記号、引用、ルビ、ボタンの文字など） |
+| `markup` | `--markup` | ボタンの枠のホバー、Web 単体表示の引用線 |
+| `accent` | `--accent` | リンク、選択範囲、フォーカス枠 |
+| `error` | `--error` | エラー表示 |
+| `border` | `--border` | 区切り線、入力欄の枠 |
+| `surface` | `--surface` | ボタン・入力欄の面 |
+| `code` | `--code` | Web 単体表示のコードの背景 |
+| `mark` | `--mark` | サイドバーのロゴ（ワードマーク）の背景 |
+
+要素の色は、色の値の代わりに基本色の名前（`"foreground"` など）を書くと、その基本色を参照します。参照した基本色を設定画面でカスタマイズすると、要素の色も変わります。書かれていなければ、次の基本色を参照します。
+
+| キー | CSS 変数 | 既定値 |
+| --- | --- | --- |
+| `heading.foreground` | `--editor-heading-text` | `foreground`（タイトル行にも適用） |
+| `quote.foreground` | `--editor-quote-text` | `muted` |
+| `quote.background` | `--editor-quote-background` | 透明 |
+| `quote.border` | `--editor-quote-bar` | `muted` |
+| `codeBlock.foreground` | `--editor-code-text` | `foreground`（インラインコードにも適用） |
+| `codeBlock.background` | `--editor-code-background` | `surface`（インラインコードにも適用） |
+| `ruby.foreground` | `--editor-ruby-text` | `muted`（ルビの読み） |
+
+### `decorations`
+
+本文中の文字範囲に付く装飾は8種類で、本文とは別に管理します（`src/note.js` の `marks`）。表示は `src/decorations.js` がクラスを付け、既定の見た目は `src/style.css` にあります。
+
+| キー | 装飾 | 内部名 | 要素・クラス | 既定の見た目 |
+| --- | --- | --- | --- | --- |
+| `bold` | 太字 | `bold` | `.note-strong` | `font-weight: 700` |
+| `italic` | 斜体 | `italic` | `.note-emphasis` | `font-style: italic` |
+| `underline` | 下線 | `underline` | `.note-underline` | 下線（`text-underline-offset: 0.18em`） |
+| `strike` | 取り消し線 | `strike` | `.note-strike` | `text-decoration: line-through` |
+| `inlineCode` | インラインコード | `code` | `.note-inline-code` | 等幅フォント、0.875em、コードブロックの色、角丸3px |
+| `emphasis` | 強調（傍点） | `emphasis` | `.note-dots` | 黒ゴマ点（`text-emphasis: filled sesame`）、横書きは上 |
+| `ruby` | ルビ | `ruby` | `<ruby class="note-ruby">` と `<rt>` | 読みは親文字の上に均等割り付け、`ruby.foreground`、0.5em |
+| `link` | リンク | `link` | `<a class="note-link">` | アクセント色、下線 |
+
+- 行の範囲から外れる分は表示しません。タイトル行（1行目）には付きません。
+- ルビとリンクは値（読み、URL）を持ちます。値のない範囲は表示しません。
+- コードブロック内では、リンクを表示しません（範囲は保持します）。
+- 本文の Web URL は自動でリンクになり、同じ `.note-link` で表示します。
+- `ruby` のスタイルは親文字に付きます。読みの色は `colors` の `ruby.foreground` で変えます。
+
+各装飾には次のプロパティだけを指定できます。CSS を自由に書くことはできません。
+
+| プロパティ | 値 | 使える装飾 |
+| --- | --- | --- |
+| `color` `backgroundColor` `textDecorationColor` | 色、または `currentColor` | すべて |
+| `fontWeight` | `normal`、`bold`、100〜900（100刻み。数値でも文字列でも可） | すべて |
+| `fontStyle` | `normal` `italic` `oblique` | すべて |
+| `textDecorationLine` | `none`、または `underline` `line-through` `overline` を空白区切り | すべて |
+| `textDecorationStyle` | `solid` `double` `dotted` `dashed` `wavy` | すべて |
+| `fontFamily` | フォント名（120文字以内） | すべて |
+| `borderRadius` | 0〜16（px） | `inlineCode` |
+| `textEmphasisStyle` | `filled`・`open` と `dot` `circle` `double-circle` `triangle` `sesame` の組み合わせ（例: `filled circle`） | `emphasis` |
+| `textEmphasisColor` | 色、または `currentColor` | `emphasis` |
+
+### 検証
+
+- 検証に1つでも失敗すると、テーマを追加しません。未対応のキー、`type` の誤り、不正な色などは、失敗した項目のパスと理由を最大6件表示します（例: `colors.accent: #rrggbb などの色で指定してください`）。
+- 組み込みテーマも同じ検証を通します（テストで確認）。
+
+## テーマの一覧と管理
+
+| 種類 | id | 内容 |
+| --- | --- | --- |
+| 組み込み | `paper` `sepia` `midnight` | `src/themes/*.json`。削除できない |
+| 読み込んだテーマ | `user-…` | 「JSONから読み込む…」で追加。削除できる |
+
+- 読み込むと一覧の末尾に追加し、そのテーマを使う設定にします。OS の外観に合わせている場合は、テーマの `type` に応じてライト側かダーク側に設定します。既存のテーマと設定はほかに変わりません。
+- 名前が既存のテーマと重なる場合は「名前 (2)」のように番号を付けます。読み込めるのは50件までです。
+- 読み込んだテーマは、読み込んだ JSON の原文のまま localStorage の `narrative-editor-themes-v2` に `[{ "id", "name", "source" }]` の形で保存します。起動時に検証し直し、壊れたものは捨てます。
+- 「読み込んだテーマ」の一覧で削除できます。そのテーマを使っていた設定は、同じ `type` の組み込みテーマ（ライトはペーパー、ダークはミッドナイト）に戻ります。そのテーマの配色カスタマイズも消えます。
+- 削除直後に表示される「元に戻す」で、一覧の同じ位置、使っていた設定、配色カスタマイズを復元します。ほかの操作をするか、ダイアログを閉じると使えなくなります。
+
+## 設定
+
+localStorage の `narrative-editor-settings-v3` に保存します。
+
+| キー | 既定値 | 内容 |
+| --- | --- | --- |
+| `autoDetectColorScheme` | `true` | OS の外観に合わせてテーマを切り替える |
+| `preferredLightColorTheme` | `"paper"` | OS がライトのときのテーマ |
+| `preferredDarkColorTheme` | `"midnight"` | OS がダークのときのテーマ |
+| `colorTheme` | `"paper"` | OS の外観に合わせないときのテーマ |
+| `colorCustomizations` | `{}` | テーマの id → 上書きする色（`colors` と同じキー） |
+| `bodyFont` | システムフォント | 本文のフォント |
+| `fontSize` | 15（11〜28 px） | 本文のフォントサイズ |
+| `lineHeight` | 28（16〜56 px） | 本文の行の高さ |
+| `wrapWidth` | 840（360〜1400 px） | 折り返し幅 |
+| `headingFont` | 本文と同じ | 見出しのフォント（タイトル行にも適用） |
+| `headingSize` | 18（11〜40 px） | 見出しのフォントサイズ |
+| `headingHeight` | 28（16〜72 px） | 見出しの行の高さ |
+| `quoteFont` | 本文と同じ | 引用のフォント |
+| `quoteHeight` | 24（16〜56 px） | 引用の行の高さ |
+| `codeFont` | システム等幅フォント | コードブロック・インラインコードのフォント |
+| `codeHeight` | 22（16〜56 px） | コードブロックの行の高さ |
+
+- 設定ダイアログの色の項目（背景色、文字色、アクセント色、見出し・引用・コードブロックの色）は、**いま使っているテーマ**の配色カスタマイズとして保存します。テーマを切り替えると、そのテーマのカスタマイズが表示されます。「テーマの配色に戻す」で消せます。
+- フォントは名前を1つ指定し、その後ろに既定のフォントを続けます。
+- 範囲外の数値は丸めて範囲内に収めます。存在しないテーマを指す設定は既定値に戻します。
+- 見出しはルート行（階層0の文字行）とタイトル行に適用します。タイトルは文字色とフォントだけが見出しに従います。
+- 引用・コードブロックの行の高さが本文より低い場合、本文との差の半分を、ブロックの先頭行と末尾行の内側の余白に足します。行間を詰めても、文字から背景の端までの見た目の余白は変わりません。
+
+### 旧設定からの移行
+
+`narrative-editor-settings-v3` がなければ、旧形式の `narrative-editor-settings-v2`（なければ v1）から移行します。旧設定は消さないので、旧版のアプリでもそのまま使えます。
+
+- 配色プリセット「システム」は、OS の外観に合わせる設定（ライト: ペーパー、ダーク: ミッドナイト）にします。
+- 「ペーパー」「セピア」「ミッドナイト」は、OS の外観に合わせず、同じ組み込みテーマを使う設定にします。
+- 個別に指定していた色は、そのテーマの配色カスタマイズにします。「システム」の場合はペーパーとミッドナイトの両方に入れます。
+- フォント・サイズ・行高・幅はそのまま引き継ぎます。
+
+## 内部表現（CSS）
+
+- 使っているテーマを、配色カスタマイズと既定値と合わせて、1枚のスタイルシート `<style id="narrative-theme">` に変換します。`:root:root` に `color-scheme` とすべての色の CSS 変数を書き、`style.css` の既定値より優先させます。
+- 文字装飾は、許可したプロパティだけを検証してから CSS にします。JSON の値がそのまま CSS に入ることはありません。フォント名は `JSON.stringify` で引用符に包みます。エディタ本体と設定ダイアログの表示例の両方に適用します。
+- 文字組みの設定は `<html>` の `style` に CSS 変数（`--editor-font-size` など）として設定します。
+- ウィンドウの外観は、OS の外観に合わせる場合は `system`、それ以外はテーマの `type` として `desktop.setAppearance` に渡します。
+
+```css
+:root:root {
+  color-scheme: dark;
+  --paper: #1b2029;
+  --text: #e4e0d8;
+  --editor-heading-text: #ffd9a8;
+  --editor-quote-background: transparent;
+  /* … */
+}
+:root .desktop #editor .note-strong, :root #editor .note-strong,
+:root .desktop .settings-preview .note-strong, :root .settings-preview .note-strong {
+  color: #ffd9a8; font-weight: 800;
+}
+```

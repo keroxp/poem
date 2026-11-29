@@ -128,14 +128,29 @@
       </header>
       <div class="settings-layout">
         <div class="settings-fields">
+          <fieldset class="theme-library"><legend>テーマ</legend>
+            <label class="theme-auto"><input type="checkbox" data-auto-detect>OSの外観に合わせる</label>
+            <label data-theme-row="single">テーマ<select data-theme-setting="colorTheme"></select></label>
+            <label data-theme-row="auto">ライト<select data-theme-setting="preferredLightColorTheme"></select></label>
+            <label data-theme-row="auto">ダーク<select data-theme-setting="preferredDarkColorTheme"></select></label>
+            <div class="theme-installed">
+              <h3>読み込んだテーマ</h3>
+              <ul data-user-themes></ul>
+              <p class="theme-empty" data-user-themes-empty>テーマの JSON を読み込むと、ここに追加されます。</p>
+              <button type="button" data-import-theme>JSONから読み込む…</button>
+            </div>
+            <input type="file" accept="application/json,.json" data-theme-file hidden>
+            <div class="theme-status" data-theme-status role="status" hidden>
+              <span data-theme-message></span>
+              <button type="button" data-undo-theme hidden>元に戻す</button>
+            </div>
+          </fieldset>
           <fieldset data-settings-group="配色"><legend>配色</legend>
-            <button type="button" data-reset-colors>プリセットの配色に戻す</button>
+            <button type="button" data-reset-colors>テーマの配色に戻す</button>
           </fieldset>
           <fieldset data-settings-group="本文"><legend>本文</legend></fieldset>
           <fieldset data-settings-group="見出し"><legend>見出し</legend></fieldset>
-          <fieldset data-settings-group="引用"><legend>引用</legend>
-            <button type="button" data-reset-quote>引用の背景を透明に戻す</button>
-          </fieldset>
+          <fieldset data-settings-group="引用"><legend>引用</legend></fieldset>
           <fieldset data-settings-group="コードブロック"><legend>コードブロック</legend></fieldset>
           <button type="button" data-reset-metrics>文字サイズ・行高・幅を初期値に戻す</button>
         </div>
@@ -144,7 +159,8 @@
           <p>橋の向こうで白い鳥が羽を休めていた。</p>
           <blockquote>歩く時間を少し変える。</blockquote>
           <pre>home → riverside</pre>
-          <span>リンクの表示例</span>
+          <p><span class="note-strong">太字</span> <span class="note-emphasis">斜体</span> <span class="note-underline">下線</span> <span class="note-strike">取り消し線</span> <span class="note-inline-code">code</span> <span class="note-dots">傍点</span> <ruby class="note-ruby">川面<rt>かわも</rt></ruby></p>
+          <span class="note-link">リンクの表示例</span>
         </div>
       </div>
       <datalist id="editor-font-suggestions">

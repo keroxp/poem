@@ -258,7 +258,7 @@ select:focus-visible {
 /* ルビは <ruby> と <rt> で表示する。読みは親文字の幅に均等割り付けされる。 */
 .note-ruby { ruby-align: space-around; ruby-position: over; }
 .note-ruby rt {
-  color: var(--muted);
+  color: var(--editor-ruby-text, var(--muted));
   font-size: 0.5em;
   font-weight: 400;
   line-height: 1;

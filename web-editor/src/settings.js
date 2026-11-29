@@ -1,80 +1,37 @@
 import "./settings.css";
+import { builtinThemes } from "./builtin-themes.js";
+import {
+  activeThemeId, addUserTheme, colorVariables, defaultSettings, groups, migrateLegacySettings, normalizedTypography,
+  readSettings, readUserThemes, removeUserTheme, restoreUserTheme, selectTheme, themeCss, themeList, typography,
+} from "./theme.js";
 
-const storageKey = "narrative-editor-settings-v2";
-const legacyStorageKey = "narrative-editor-settings-v1";
-const previousDefaultWidth = 700;
-const presets = {
-  system: { label: "システム" },
-  paper: { label: "ペーパー", colors: ["#fafafa", "#262626", "#245cc5"] },
-  sepia: { label: "セピア", colors: ["#f4ecd8", "#493d2a", "#87521c"] },
-  midnight: { label: "ミッドナイト", colors: ["#1e2430", "#dde4ef", "#91baff"] },
-};
-const metric = (label, value, min, max, step = 1) => ({ label, type: "number", value, min, max, step });
-const color = (label, fallback) => ({ label, type: "color", fallback });
-const font = (fallback, placeholder) => ({ label: "フォント", type: "text", fallback, placeholder });
+const settingsKey = "narrative-editor-settings-v3";
+const legacySettingsKey = "narrative-editor-settings-v2";
+const olderSettingsKey = "narrative-editor-settings-v1";
+const userThemesKey = "narrative-editor-themes-v2";
+const maxThemeSize = 256 * 1024;
 
-const paletteKeys = ["background", "text", "accent"];
-
-const groups = {
-  "配色": {
-    preset: { label: "配色プリセット", type: "select", value: "system" },
-    background: color("背景色", "--paper"),
-    text: color("文字色", "--text"),
-    accent: color("アクセント色", "--accent"),
-  },
-  "本文": {
-    bodyFont: font("var(--editor-system-font)", "システムフォント"),
-    fontSize: metric("フォントサイズ", 15, 11, 28),
-    lineHeight: metric("行の高さ", 28, 16, 56),
-    wrapWidth: metric("折り返し幅", 840, 360, 1400, 10),
-  },
-  "見出し": {
-    headingFont: font("var(--editor-body-font)", "本文と同じ"),
-    headingText: color("文字色", "--text"),
-    headingSize: metric("フォントサイズ", 18, 11, 40),
-    headingHeight: metric("行の高さ", 28, 16, 72),
-  },
-  "引用": {
-    quoteFont: font("var(--editor-body-font)", "本文と同じ"),
-    quoteText: color("文字色", "--muted"),
-    quoteBackground: color("背景色", "--surface"),
-    quoteBar: color("引用線の色", "--muted"),
-    quoteHeight: metric("行の高さ", 24, 16, 56),
-  },
-  "コードブロック": {
-    codeFont: font("var(--editor-system-mono)", "システム等幅フォント"),
-    codeText: color("文字色", "--text"),
-    codeBackground: color("背景色", "--surface"),
-    codeHeight: metric("行の高さ", 22, 16, 56),
-  },
-};
-const fields = Object.assign({}, ...Object.values(groups));
-
-function normalized(key, value) {
-  const field = fields[key];
-  if (field.type === "select") return Object.hasOwn(presets, value) ? value : field.value;
-  if (field.type === "color") return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : "";
-  if (field.type === "text") return typeof value === "string" ? value.trim().slice(0, 120) : "";
-  if (typeof value !== "number" || !Number.isFinite(value)) return field.value;
-  return Math.max(field.min, Math.min(field.max, Math.round(value)));
+function readJson(key) {
+  try {
+    return JSON.parse(localStorage.getItem(key));
+  } catch {
+    return null;
+  }
 }
 
-function load() {
-  let saved;
-  try {
-    const current = localStorage.getItem(storageKey);
-    saved = JSON.parse(current ?? localStorage.getItem(legacyStorageKey));
-    if (current === null && saved?.wrapWidth === previousDefaultWidth) {
-      saved.wrapWidth = fields.wrapWidth.value;
-    }
-  } catch {
-    saved = null;
+// 設定を読む。新しい設定がなければ、旧設定（配色プリセット方式）から移行する。旧設定は消さない。
+function loadSettings(themeIds) {
+  const saved = readJson(settingsKey);
+  if (saved) return readSettings(saved, themeIds);
+  let legacy = readJson(legacySettingsKey);
+  if (!legacy) {
+    legacy = readJson(olderSettingsKey);
+    if (legacy?.wrapWidth === 700) legacy.wrapWidth = typography.wrapWidth.value;
   }
-  return Object.fromEntries(Object.keys(fields).map(key => [key, normalized(key, saved?.[key])]));
+  return readSettings(migrateLegacySettings(legacy) ?? defaultSettings, themeIds);
 }
 
 function variable(key) {
-  if (paletteKeys.includes(key)) return fields[key].fallback;
   return "--editor-" + key.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
 }
 
@@ -95,38 +52,58 @@ function hex(cssColor, fallback) {
     channel.toString(16).padStart(2, "0")).join("");
 }
 
+function newThemeId() {
+  return "user-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+}
+
 export function installEditorSettings(view, desktop) {
-  const values = load();
-  const dialog = document.querySelector("#editor-settings");
-  const controls = new Map();
-  const resetColors = dialog.querySelector("[data-reset-colors]");
-  const resetQuote = dialog.querySelector("[data-reset-quote]");
-  const root = document.documentElement;
-  const scheme = matchMedia("(prefers-color-scheme: dark)");
+  let userThemes = readUserThemes(readJson(userThemesKey));
+  let themes = themeList(builtinThemes, userThemes);
+  let settings = loadSettings(themes.map(theme => theme.id));
+  let lastRemoved = null;
   let nativeAppearance;
 
+  const dialog = document.querySelector("#editor-settings");
+  const root = document.documentElement;
+  const scheme = matchMedia("(prefers-color-scheme: dark)");
+  const themeStyle = document.head.appendChild(document.createElement("style"));
+  themeStyle.id = "narrative-theme";
+  const controls = new Map();
+  const autoDetect = dialog.querySelector("[data-auto-detect]");
+  const themeSelects = dialog.querySelectorAll("[data-theme-setting]");
+  const userList = dialog.querySelector("[data-user-themes]");
+  const userEmpty = dialog.querySelector("[data-user-themes-empty]");
+  const importInput = dialog.querySelector("[data-theme-file]");
+  const themeStatus = dialog.querySelector("[data-theme-status]");
+  const themeMessage = themeStatus.querySelector("[data-theme-message]");
+  const undoButton = themeStatus.querySelector("[data-undo-theme]");
+  const resetColors = dialog.querySelector("[data-reset-colors]");
+
+  const currentTheme = () => {
+    const id = activeThemeId(settings, scheme.matches);
+    return themes.find(theme => theme.id === id) ?? themes[0];
+  };
+  const customizations = () => settings.colorCustomizations[currentTheme().id] ?? {};
+
+  function save() {
+    localStorage.setItem(settingsKey, JSON.stringify(settings));
+  }
+
+  function saveThemes() {
+    localStorage.setItem(userThemesKey, JSON.stringify(userThemes));
+    themes = themeList(builtinThemes, userThemes);
+  }
+
   function apply() {
-    const palette = presets[values.preset].colors ?? [];
-    for (const [index, key] of paletteKeys.entries()) {
-      const color = values[key] || palette[index];
-      if (color) root.style.setProperty(variable(key), color);
-      else root.style.removeProperty(variable(key));
-    }
-    for (const [key, field] of Object.entries(fields)) {
-      if (field.type === "select" || paletteKeys.includes(key)) continue;
-      const value = values[key];
-      if (field.type === "number") root.style.setProperty(variable(key), value + "px");
-      else if (field.type === "text") {
-        root.style.setProperty(variable(key), value ? JSON.stringify(value) + ", " + field.fallback : field.fallback);
-      } else {
-        root.style.setProperty(variable(key), value || (key === "quoteBackground" ? "transparent" : `var(${field.fallback})`));
-      }
+    const theme = currentTheme();
+    themeStyle.textContent = themeCss(theme, customizations());
+    for (const [key, field] of Object.entries(typography)) {
+      const value = settings[key];
+      root.style.setProperty(variable(key), field.type === "number" ? value + "px"
+        : value ? JSON.stringify(value) + ", " + field.fallback : field.fallback);
     }
     const background = hex(getComputedStyle(root).getPropertyValue("--paper").trim(), "#faf9f6");
-    const [r, g, b] = background.slice(1).match(/../g).map(value => Number.parseInt(value, 16));
-    const source = values.preset === "system" && !values.background ? "system"
-      : (0.2126 * r + 0.7152 * g + 0.0722 * b) < 128 ? "dark" : "light";
-    root.style.colorScheme = source === "system" ? "light dark" : source;
+    const source = settings.autoDetectColorScheme ? "system" : theme.type;
     if (nativeAppearance?.source !== source || nativeAppearance.background !== background) {
       nativeAppearance = { source, background };
       desktop.setAppearance(source, background);
@@ -134,80 +111,198 @@ export function installEditorSettings(view, desktop) {
     view.requestMeasure();
   }
 
+  function showStatus(message, { failed = false, undo = false } = {}) {
+    themeMessage.textContent = message;
+    themeStatus.dataset.failed = failed;
+    themeStatus.hidden = !message;
+    undoButton.hidden = !undo;
+  }
+
+  function renderThemes() {
+    autoDetect.checked = settings.autoDetectColorScheme;
+    for (const row of dialog.querySelectorAll("[data-theme-row]")) {
+      row.hidden = (row.dataset.themeRow === "auto") !== settings.autoDetectColorScheme;
+    }
+    for (const select of themeSelects) {
+      const builtin = document.createElement("optgroup");
+      builtin.label = "組み込み";
+      const installed = document.createElement("optgroup");
+      installed.label = "読み込んだテーマ";
+      for (const theme of themes) {
+        (theme.builtin ? builtin : installed).append(new Option(theme.name, theme.id));
+      }
+      select.replaceChildren(builtin, ...(installed.children.length ? [installed] : []));
+      select.value = settings[select.dataset.themeSetting];
+    }
+    userList.replaceChildren(...themes.filter(theme => !theme.builtin).map(theme => {
+      const item = document.createElement("li");
+      const name = document.createElement("span");
+      name.textContent = theme.name;
+      name.title = theme.name;
+      const type = document.createElement("small");
+      type.textContent = theme.type === "dark" ? "ダーク" : "ライト";
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "削除";
+      remove.setAttribute("aria-label", `「${theme.name}」を削除`);
+      remove.addEventListener("click", () => deleteTheme(theme));
+      item.append(name, type, remove);
+      return item;
+    }));
+    userEmpty.hidden = userList.children.length > 0;
+  }
+
+  // 画面の値を設定に合わせる。色は選択中のテーマとカスタマイズから求めた値を表示する。
   function sync() {
     const style = getComputedStyle(root);
+    const paper = hex(style.getPropertyValue("--paper").trim(), "#faf9f6");
     for (const [key, input] of controls) {
-      input.value = fields[key].type === "color"
-        ? values[key] || hex(style.getPropertyValue(key === "quoteBackground"
-          ? "--paper" : variable(key)).trim(), "#faf9f6")
-        : values[key];
+      if (typography[key]) {
+        input.value = settings[key];
+        continue;
+      }
+      const name = input.dataset.color;
+      const value = customizations()[name] ?? style.getPropertyValue(colorVariables[name]).trim();
+      input.value = value === "transparent" ? paper : hex(value, paper);
     }
-    resetColors.disabled = !Object.keys(fields).some(key => fields[key].type === "color" && values[key]);
-    resetQuote.disabled = !values.quoteBackground;
+    resetColors.disabled = !Object.keys(customizations()).length;
+    renderThemes();
   }
 
-  function commit(refresh = false) {
-    localStorage.setItem(storageKey, JSON.stringify(values));
+  function commit(refresh = true) {
+    save();
     apply();
     if (refresh) sync();
-    else {
-      resetColors.disabled = !Object.keys(fields).some(key => fields[key].type === "color" && values[key]);
-      resetQuote.disabled = !values.quoteBackground;
-    }
+    else resetColors.disabled = !Object.keys(customizations()).length;
   }
 
-  function clearColors() {
-    for (const key of Object.keys(fields)) if (fields[key].type === "color") values[key] = "";
+  function setCustomization(name, value) {
+    const id = currentTheme().id;
+    settings = {
+      ...settings,
+      colorCustomizations: { ...settings.colorCustomizations, [id]: { ...settings.colorCustomizations[id], [name]: value } },
+    };
   }
 
   for (const section of dialog.querySelectorAll("[data-settings-group]")) {
-    const group = groups[section.dataset.settingsGroup];
-    for (const [key, field] of Object.entries(group)) {
+    for (const [key, field] of Object.entries(groups[section.dataset.settingsGroup])) {
       const label = document.createElement("label");
       label.textContent = field.label;
-      const input = document.createElement(field.type === "select" ? "select" : "input");
-      if (field.type === "select") {
-        for (const [value, preset] of Object.entries(presets)) {
-          input.add(new Option(preset.label, value));
-        }
+      const input = document.createElement("input");
+      input.type = field.type;
+      if (field.type === "number") {
+        input.min = field.min;
+        input.max = field.max;
+        input.step = field.step;
+      } else if (field.type === "text") {
+        input.placeholder = field.placeholder;
+        input.setAttribute("list", "editor-font-suggestions");
       } else {
-        input.type = field.type;
-        if (field.type === "number") {
-          input.min = field.min;
-          input.max = field.max;
-          input.step = field.step;
-        }
-        if (field.type === "text") {
-          input.placeholder = field.placeholder;
-          input.setAttribute("list", "editor-font-suggestions");
-        }
+        input.dataset.color = field.key;
       }
       input.dataset.setting = key;
-      input.addEventListener(field.type === "color" ? "input" : "change", () => {
-        values[key] = normalized(key, field.type === "number" ? input.valueAsNumber : input.value);
-        if (key === "preset") clearColors();
-        commit(field.type !== "color");
-      });
-      if (field.type === "color") input.addEventListener("change", sync);
+      if (field.type === "color") {
+        input.addEventListener("input", () => { setCustomization(field.key, input.value); commit(false); });
+        input.addEventListener("change", sync);
+      } else {
+        input.addEventListener("change", () => {
+          const value = field.type === "number" ? input.valueAsNumber : input.value;
+          settings = { ...settings, [key]: normalizedTypography(key, value) };
+          commit();
+        });
+      }
       label.append(input);
       section.insertBefore(label, section.querySelector("button"));
       controls.set(key, input);
     }
   }
 
-  resetColors.addEventListener("click", () => { clearColors(); commit(true); });
-  resetQuote.addEventListener("click", () => { values.quoteBackground = ""; commit(true); });
+  function clearStatus() {
+    lastRemoved = null;
+    showStatus("");
+  }
+
+  // 読み込んだ JSON は新しいテーマとして一覧に追加し、使うテーマに設定する。
+  async function importTheme(file) {
+    clearStatus();
+    if (file.size > maxThemeSize) {
+      showStatus("読み込めません: ファイルが大きすぎます（256KBまで）", { failed: true });
+      return;
+    }
+    let added;
+    try {
+      added = addUserTheme(userThemes, themes.map(theme => theme.name), await file.text(),
+        file.name.replace(/\.json$/i, ""), newThemeId());
+    } catch (error) {
+      const problems = error.problems ?? ["ファイルを読み取れません"];
+      showStatus("読み込めません。\n" + problems.slice(0, 6).join("\n") +
+        (problems.length > 6 ? `\n…ほか${problems.length - 6}件` : ""), { failed: true });
+      return;
+    }
+    userThemes = added.userThemes;
+    saveThemes();
+    settings = selectTheme(settings, added.item.id, added.type);
+    commit();
+    showStatus(`「${added.item.name}」を追加しました`);
+  }
+
+  function deleteTheme(theme) {
+    const result = removeUserTheme(userThemes, settings, theme.id, theme.type);
+    if (!result) return;
+    userThemes = result.userThemes;
+    settings = result.settings;
+    lastRemoved = result.removed;
+    saveThemes();
+    commit();
+    showStatus(`「${theme.name}」を削除しました`, { undo: true });
+  }
+
+  undoButton.addEventListener("click", () => {
+    if (!lastRemoved) return;
+    const { name } = lastRemoved.item;
+    ({ userThemes, settings } = restoreUserTheme(userThemes, settings, lastRemoved));
+    lastRemoved = null;
+    saveThemes();
+    commit();
+    showStatus(`「${name}」を元に戻しました`);
+  });
+  autoDetect.addEventListener("change", () => {
+    clearStatus();
+    settings = { ...settings, autoDetectColorScheme: autoDetect.checked };
+    commit();
+  });
+  for (const select of themeSelects) {
+    select.addEventListener("change", () => {
+      clearStatus();
+      settings = { ...settings, [select.dataset.themeSetting]: select.value };
+      commit();
+    });
+  }
+  dialog.querySelector("[data-import-theme]").addEventListener("click", () => importInput.click());
+  importInput.addEventListener("change", async () => {
+    const [file] = importInput.files;
+    importInput.value = "";
+    if (file) await importTheme(file);
+  });
+  resetColors.addEventListener("click", () => {
+    settings = { ...settings, colorCustomizations: { ...settings.colorCustomizations } };
+    delete settings.colorCustomizations[currentTheme().id];
+    commit();
+  });
   dialog.querySelector("[data-reset-metrics]").addEventListener("click", () => {
-    for (const [key, field] of Object.entries(fields)) if (field.type === "number") values[key] = field.value;
-    commit(true);
+    const metrics = Object.entries(typography).filter(([, field]) => field.type === "number");
+    settings = { ...settings, ...Object.fromEntries(metrics.map(([key, field]) => [key, field.value])) };
+    commit();
   });
   dialog.querySelector("[data-close-settings]").addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", () => view.focus());
+  dialog.addEventListener("close", () => {
+    lastRemoved = null;
+    view.focus();
+  });
   scheme.addEventListener("change", () => {
-    if (values.preset === "system") {
-      apply();
-      if (dialog.open) sync();
-    }
+    if (!settings.autoDetectColorScheme) return;
+    apply();
+    if (dialog.open) sync();
   });
   apply();
 
@@ -215,6 +310,7 @@ export function installEditorSettings(view, desktop) {
     dialog,
     open() {
       if (dialog.open) return;
+      showStatus("");
       sync();
       dialog.showModal();
     },

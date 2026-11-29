@@ -1,0 +1,471 @@
+// テーマと設定のモデル。DOM に依存しないので Node でテストできる。仕様は THEME.md を参照。
+//
+// VS Code と同じく、見た目を次の2つに分ける。
+// - テーマ（JSON）: 色と文字装飾。組み込みテーマも読み込んだテーマも同じ形式。
+// - 設定: 使うテーマの選択、テーマごとの配色カスタマイズ、フォントなどの文字組み。
+
+// ---- テーマの色 ----
+
+// テーマの色名 → CSS 変数。
+export const colorVariables = {
+  background: "--paper",
+  foreground: "--text",
+  muted: "--muted",
+  markup: "--markup",
+  accent: "--accent",
+  error: "--error",
+  border: "--border",
+  surface: "--surface",
+  code: "--code",
+  mark: "--mark",
+  "heading.foreground": "--editor-heading-text",
+  "quote.foreground": "--editor-quote-text",
+  "quote.background": "--editor-quote-background",
+  "quote.border": "--editor-quote-bar",
+  "codeBlock.foreground": "--editor-code-text",
+  "codeBlock.background": "--editor-code-background",
+  "ruby.foreground": "--editor-ruby-text",
+};
+
+// 基本色の既定値。テーマに書かれていない色はテーマの type に応じてここから補う。
+export const defaultColors = {
+  light: {
+    background: "#fafafa", foreground: "#262626", muted: "#696864", markup: "#74736e", accent: "#245cc5",
+    error: "#a22732", border: "#e5e4e1", surface: "#f3f3f1", code: "#eeeeec", mark: "#e4e7ef",
+  },
+  dark: {
+    background: "#1e2430", foreground: "#dde4ef", muted: "#a2aec1", markup: "#9aa7bf", accent: "#91baff",
+    error: "#ff9fa7", border: "#343d4d", surface: "#252d3b", code: "#292f3b", mark: "#34425b",
+  },
+};
+
+// 要素の色の既定値。基本色を参照する（null は透明）。
+export const derivedColors = {
+  "heading.foreground": "foreground",
+  "quote.foreground": "muted",
+  "quote.background": null,
+  "quote.border": "muted",
+  "codeBlock.foreground": "foreground",
+  "codeBlock.background": "surface",
+  "ruby.foreground": "muted",
+};
+
+// 基本色の名前。要素の色は色の値の代わりにこの名前を書くと、その基本色を参照する。
+export const baseColorKeys = Object.keys(defaultColors.light);
+
+const cssColor = /^(#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|transparent)$/i;
+export const isColor = value => typeof value === "string" && cssColor.test(value);
+
+// ---- 文字装飾 ----
+
+// JSON の装飾名 → CSS セレクタ。
+export const decorationTargets = {
+  bold: ".note-strong",
+  italic: ".note-emphasis",
+  underline: ".note-underline",
+  strike: ".note-strike",
+  inlineCode: ".note-inline-code",
+  emphasis: ".note-dots",
+  ruby: ".note-ruby",
+  link: ".note-link",
+};
+
+const emphasisShape = /^((filled|open) )?(dot|circle|double-circle|triangle|sesame)$|^(filled|open)$/;
+
+const decorationLine = /^(none|(underline|line-through|overline)( (underline|line-through|overline))*)$/;
+const oneOf = (...allowed) => value => allowed.includes(value);
+const decorationColor = value => isColor(value) || (typeof value === "string" && value.toLowerCase() === "currentcolor");
+const colorHint = "#rrggbb などの色";
+
+export const decorationProperties = {
+  color: { css: "color", valid: decorationColor, hint: colorHint },
+  backgroundColor: { css: "background-color", valid: decorationColor, hint: colorHint },
+  fontWeight: {
+    css: "font-weight",
+    valid: value => ["normal", "bold", ...Array.from({ length: 9 }, (_, i) => String((i + 1) * 100))].includes(String(value)),
+    hint: "normal、bold、または100〜900の100刻み",
+    format: String,
+  },
+  fontStyle: { css: "font-style", valid: oneOf("normal", "italic", "oblique"), hint: "normal・italic・oblique" },
+  textDecorationLine: {
+    css: "text-decoration-line",
+    valid: value => typeof value === "string" && decorationLine.test(value),
+    hint: "none、または underline・line-through・overline を空白区切り",
+  },
+  textDecorationStyle: {
+    css: "text-decoration-style",
+    valid: oneOf("solid", "double", "dotted", "dashed", "wavy"),
+    hint: "solid・double・dotted・dashed・wavy",
+  },
+  textDecorationColor: { css: "text-decoration-color", valid: decorationColor, hint: colorHint },
+  fontFamily: {
+    css: "font-family",
+    valid: value => typeof value === "string" && value.trim() !== "" && value.length <= 120 && !/\p{Cc}/u.test(value),
+    hint: "フォント名（120文字以内）",
+    format: value => JSON.stringify(value.trim()),
+  },
+  borderRadius: {
+    css: "border-radius",
+    valid: value => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 16,
+    hint: "0〜16",
+    format: value => value + "px",
+    only: ["inlineCode"],
+  },
+  textEmphasisStyle: {
+    css: "text-emphasis-style",
+    valid: value => typeof value === "string" && emphasisShape.test(value),
+    hint: "filled・open と dot・circle・double-circle・triangle・sesame の組み合わせ",
+    only: ["emphasis"],
+  },
+  textEmphasisColor: { css: "text-emphasis-color", valid: decorationColor, hint: colorHint, only: ["emphasis"] },
+};
+
+const propertiesFor = target => Object.keys(decorationProperties)
+  .filter(property => !decorationProperties[property].only || decorationProperties[property].only.includes(target));
+
+// ---- テーマ JSON の検証 ----
+
+export class ThemeError extends Error {
+  constructor(problems) {
+    super(problems.join("\n"));
+    this.name = "ThemeError";
+    this.problems = problems;
+  }
+}
+
+const isObject = value => value !== null && typeof value === "object" && !Array.isArray(value);
+
+function unknownKeys(object, allowed, path, problems) {
+  for (const key of Object.keys(object)) {
+    if (!allowed.includes(key)) problems.push(`${path}${key}: 未対応の項目です`);
+  }
+}
+
+export function validateDecorations(input, problems = [], path = "decorations.") {
+  const result = {};
+  if (!isObject(input)) {
+    problems.push(path.slice(0, -1) + ": オブジェクトで指定してください");
+    return result;
+  }
+  unknownKeys(input, Object.keys(decorationTargets), path, problems);
+  for (const target of Object.keys(decorationTargets)) {
+    if (!Object.hasOwn(input, target)) continue;
+    const style = input[target];
+    const where = path + target;
+    if (!isObject(style)) {
+      problems.push(`${where}: オブジェクトで指定してください`);
+      continue;
+    }
+    unknownKeys(style, propertiesFor(target), where + ".", problems);
+    const clean = {};
+    for (const property of propertiesFor(target)) {
+      const spec = decorationProperties[property];
+      if (!Object.hasOwn(style, property)) continue;
+      if (spec.valid(style[property])) clean[property] = style[property];
+      else problems.push(`${where}.${property}: ${spec.hint}で指定してください`);
+    }
+    if (Object.keys(clean).length) result[target] = clean;
+  }
+  return result;
+}
+
+// テーマ JSON（オブジェクト）を検証して { name, type, colors, decorations } にする。
+export function validateTheme(data) {
+  if (!isObject(data)) throw new ThemeError(["最上位はオブジェクトにしてください"]);
+  const problems = [];
+  if (data.format !== "narrative-theme") problems.push('format: "narrative-theme" を指定してください');
+  if (data.version !== 1) problems.push("version: 1 を指定してください");
+  if (data.name !== undefined && (typeof data.name !== "string" || data.name.trim().length > 80)) {
+    problems.push("name: 80文字以内の文字列で指定してください");
+  }
+  if (!Object.hasOwn(defaultColors, data.type)) problems.push('type: "light" または "dark" を指定してください');
+  unknownKeys(data, ["format", "version", "name", "type", "colors", "decorations"], "", problems);
+
+  const colors = {};
+  if (data.colors !== undefined) {
+    if (!isObject(data.colors)) problems.push("colors: オブジェクトで指定してください");
+    else {
+      unknownKeys(data.colors, Object.keys(colorVariables), "colors.", problems);
+      for (const key of Object.keys(colorVariables)) {
+        if (!Object.hasOwn(data.colors, key)) continue;
+        const value = data.colors[key];
+        if (isColor(value) || (Object.hasOwn(derivedColors, key) && baseColorKeys.includes(value))) colors[key] = value;
+        else if (Object.hasOwn(derivedColors, key)) {
+          problems.push(`colors.${key}: ${colorHint}、または基本色の名前（${baseColorKeys.join("・")}）で指定してください`);
+        } else problems.push(`colors.${key}: ${colorHint}で指定してください`);
+      }
+    }
+  }
+  const decorations = data.decorations === undefined ? {} : validateDecorations(data.decorations, problems);
+  if (problems.length) throw new ThemeError(problems);
+  return { name: data.name?.trim() ?? "", type: data.type, colors, decorations };
+}
+
+export function parseTheme(source) {
+  let data;
+  try {
+    data = JSON.parse(source);
+  } catch {
+    throw new ThemeError(["JSON として読み取れません"]);
+  }
+  return validateTheme(data);
+}
+
+// ---- CSS への変換 ----
+
+// テーマの色、配色カスタマイズ、type ごとの既定値を合わせ、すべての色を CSS の値にする。
+export function resolveColors(theme, customizations = {}) {
+  const colors = { ...defaultColors[theme.type], ...theme.colors };
+  for (const [key, value] of Object.entries(customizations)) {
+    if (Object.hasOwn(colorVariables, key) && isColor(value)) colors[key] = value;
+  }
+  const values = {};
+  for (const [key, variable] of Object.entries(colorVariables)) {
+    if (baseColorKeys.includes(colors[key]) && Object.hasOwn(derivedColors, key)) {
+      values[variable] = `var(${colorVariables[colors[key]]})`;
+    } else if (colors[key]) values[variable] = colors[key];
+    else values[variable] = derivedColors[key] ? `var(${colorVariables[derivedColors[key]]})` : "transparent";
+  }
+  return values;
+}
+
+const decorationScopes = ["#editor", ".settings-preview"];
+
+// 装飾を CSS に変換する。エディタ本体と設定ダイアログの表示例の両方に適用する。
+export function decorationCss(decorations) {
+  const rules = [];
+  for (const [target, selector] of Object.entries(decorationTargets)) {
+    const style = decorations[target];
+    if (!style) continue;
+    const declarations = Object.entries(style)
+      .filter(([property, value]) => propertiesFor(target).includes(property) && decorationProperties[property].valid(value))
+      .map(([property, value]) => {
+        const spec = decorationProperties[property];
+        return `${spec.css}: ${(spec.format ?? String)(value)};`;
+      });
+    if (!declarations.length) continue;
+    const selectors = decorationScopes.map(scope => `:root .desktop ${scope} ${selector}, :root ${scope} ${selector}`);
+    rules.push(`${selectors.join(",\n")} { ${declarations.join(" ")} }`);
+  }
+  return rules.join("\n");
+}
+
+// テーマを1枚のスタイルシートにする。`:root:root` で style.css の既定値より優先する。
+export function themeCss(theme, customizations) {
+  const variables = Object.entries(resolveColors(theme, customizations))
+    .map(([variable, value]) => `  ${variable}: ${value};`).join("\n");
+  const decorations = decorationCss(theme.decorations);
+  return `:root:root {\n  color-scheme: ${theme.type};\n${variables}\n}` + (decorations ? "\n" + decorations : "");
+}
+
+// ---- テーマ一覧 ----
+
+// 組み込みテーマ。id → JSON。src/themes/*.json の内容と同じ（builtin-themes.js で読み込む）。
+export const builtinThemeIds = ["paper", "sepia", "midnight"];
+export const fallbackThemes = { light: "paper", dark: "midnight" };
+const maxUserThemes = 50;
+
+// 組み込みテーマと読み込んだテーマを1つの一覧にする。
+// 読み込んだテーマは { id, name, source }（source は読み込んだ JSON の原文）で保存する。
+export function themeList(builtins, userThemes) {
+  const list = builtinThemeIds.map(id => ({ id, builtin: true, ...validateTheme(builtins[id]) }));
+  for (const item of userThemes) list.push({ id: item.id, builtin: false, ...parseTheme(item.source), name: item.name });
+  return list;
+}
+
+// 保存内容から読み込んだテーマを取り出す。壊れたものは捨てる。
+export function readUserThemes(saved) {
+  const themes = [];
+  const seen = new Set(builtinThemeIds);
+  for (const item of Array.isArray(saved) ? saved : []) {
+    if (!isObject(item) || typeof item.id !== "string" || seen.has(item.id)) continue;
+    if (typeof item.name !== "string" || !item.name.trim() || typeof item.source !== "string") continue;
+    try {
+      parseTheme(item.source);
+    } catch {
+      continue;
+    }
+    seen.add(item.id);
+    themes.push({ id: item.id, name: item.name.trim().slice(0, 80), source: item.source });
+    if (themes.length === maxUserThemes) break;
+  }
+  return themes;
+}
+
+export function uniqueThemeName(names, name) {
+  const base = name.trim().slice(0, 80) || "テーマ";
+  const taken = new Set(names);
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) {
+    if (!taken.has(`${base} (${n})`)) return `${base} (${n})`;
+  }
+}
+
+// JSON を検証して一覧の末尾に追加する。既存のテーマは変更しない。
+export function addUserTheme(userThemes, existingNames, source, fallbackName, id) {
+  const theme = parseTheme(source);
+  if (userThemes.length >= maxUserThemes) {
+    throw new ThemeError([`読み込めるテーマは${maxUserThemes}件までです。不要なテーマを削除してください`]);
+  }
+  const item = { id, name: uniqueThemeName(existingNames, theme.name || fallbackName), source };
+  return { userThemes: [...userThemes, item], item, type: theme.type };
+}
+
+// ---- 設定 ----
+
+const metric = (label, value, min, max, step = 1) => ({ label, type: "number", value, min, max, step });
+const font = (fallback, placeholder) => ({ label: "フォント", type: "text", fallback, placeholder });
+const color = (label, key) => ({ label, type: "color", key });
+
+// 設定ダイアログの項目。color はテーマの色をカスタマイズする（key はテーマの色名）。
+export const groups = {
+  "配色": {
+    background: color("背景色", "background"),
+    foreground: color("文字色", "foreground"),
+    accent: color("アクセント色", "accent"),
+  },
+  "本文": {
+    bodyFont: font("var(--editor-system-font)", "システムフォント"),
+    fontSize: metric("フォントサイズ", 15, 11, 28),
+    lineHeight: metric("行の高さ", 28, 16, 56),
+    wrapWidth: metric("折り返し幅", 840, 360, 1400, 10),
+  },
+  "見出し": {
+    headingFont: font("var(--editor-body-font)", "本文と同じ"),
+    headingForeground: color("文字色", "heading.foreground"),
+    headingSize: metric("フォントサイズ", 18, 11, 40),
+    headingHeight: metric("行の高さ", 28, 16, 72),
+  },
+  "引用": {
+    quoteFont: font("var(--editor-body-font)", "本文と同じ"),
+    quoteForeground: color("文字色", "quote.foreground"),
+    quoteBackground: color("背景色", "quote.background"),
+    quoteBorder: color("引用線の色", "quote.border"),
+    quoteHeight: metric("行の高さ", 24, 16, 56),
+  },
+  "コードブロック": {
+    codeFont: font("var(--editor-system-mono)", "システム等幅フォント"),
+    codeForeground: color("文字色", "codeBlock.foreground"),
+    codeBackground: color("背景色", "codeBlock.background"),
+    codeHeight: metric("行の高さ", 22, 16, 56),
+  },
+};
+
+const allFields = Object.assign({}, ...Object.values(groups));
+// 文字組みの設定項目（テーマに含めない）。
+export const typography = Object.fromEntries(Object.entries(allFields).filter(([, field]) => field.type !== "color"));
+
+export function normalizedTypography(key, value) {
+  const field = typography[key];
+  if (field.type === "text") return typeof value === "string" ? value.trim().slice(0, 120) : "";
+  if (typeof value !== "number" || !Number.isFinite(value)) return field.value;
+  return Math.max(field.min, Math.min(field.max, Math.round(value)));
+}
+
+export const defaultSettings = Object.freeze({
+  colorTheme: "paper",
+  autoDetectColorScheme: true,
+  preferredLightColorTheme: "paper",
+  preferredDarkColorTheme: "midnight",
+  colorCustomizations: {},
+  ...Object.fromEntries(Object.keys(typography).map(key => [key, normalizedTypography(key, undefined)])),
+});
+
+function readCustomizations(input, themeIds) {
+  const result = {};
+  if (!isObject(input)) return result;
+  for (const [id, colors] of Object.entries(input)) {
+    if (!themeIds.includes(id) || !isObject(colors)) continue;
+    const clean = Object.fromEntries(Object.entries(colors).filter(([key, value]) =>
+      Object.hasOwn(colorVariables, key) && isColor(value)));
+    if (Object.keys(clean).length) result[id] = clean;
+  }
+  return result;
+}
+
+// 保存された設定を読み取る。存在しないテーマを指していれば既定値に戻す。
+export function readSettings(saved, themeIds) {
+  const theme = (value, fallback) => themeIds.includes(value) ? value : fallback;
+  return {
+    colorTheme: theme(saved?.colorTheme, defaultSettings.colorTheme),
+    autoDetectColorScheme: typeof saved?.autoDetectColorScheme === "boolean"
+      ? saved.autoDetectColorScheme : defaultSettings.autoDetectColorScheme,
+    preferredLightColorTheme: theme(saved?.preferredLightColorTheme, defaultSettings.preferredLightColorTheme),
+    preferredDarkColorTheme: theme(saved?.preferredDarkColorTheme, defaultSettings.preferredDarkColorTheme),
+    colorCustomizations: readCustomizations(saved?.colorCustomizations, themeIds),
+    ...Object.fromEntries(Object.keys(typography).map(key => [key, normalizedTypography(key, saved?.[key])])),
+  };
+}
+
+// いま使うテーマの id。
+export function activeThemeId(settings, prefersDark) {
+  if (!settings.autoDetectColorScheme) return settings.colorTheme;
+  return prefersDark ? settings.preferredDarkColorTheme : settings.preferredLightColorTheme;
+}
+
+// 読み込んだテーマを使う設定にする。OS に合わせる場合は、同じ type の側に設定する。
+export function selectTheme(settings, id, type) {
+  if (!settings.autoDetectColorScheme) return { ...settings, colorTheme: id };
+  return { ...settings, [type === "dark" ? "preferredDarkColorTheme" : "preferredLightColorTheme"]: id };
+}
+
+const themeSettingKeys = ["colorTheme", "preferredLightColorTheme", "preferredDarkColorTheme"];
+
+// 読み込んだテーマを削除する。そのテーマを指す設定は同じ type の組み込みテーマに戻す。
+// 元に戻すための情報も返す。
+export function removeUserTheme(userThemes, settings, id, type) {
+  const index = userThemes.findIndex(item => item.id === id);
+  if (index < 0) return null;
+  const references = themeSettingKeys.filter(key => settings[key] === id);
+  const next = { ...settings, colorCustomizations: { ...settings.colorCustomizations } };
+  for (const key of references) next[key] = fallbackThemes[type];
+  const customizations = next.colorCustomizations[id];
+  delete next.colorCustomizations[id];
+  return {
+    userThemes: userThemes.filter(item => item.id !== id),
+    settings: next,
+    removed: { item: userThemes[index], index, references, customizations },
+  };
+}
+
+export function restoreUserTheme(userThemes, settings, removed) {
+  if (userThemes.some(item => item.id === removed.item.id)) return { userThemes, settings };
+  const themes = [...userThemes];
+  themes.splice(Math.min(removed.index, themes.length), 0, removed.item);
+  const next = { ...settings, colorCustomizations: { ...settings.colorCustomizations } };
+  for (const key of removed.references) next[key] = removed.item.id;
+  if (removed.customizations) next.colorCustomizations[removed.item.id] = removed.customizations;
+  return { userThemes: themes, settings: next };
+}
+
+// ---- 旧設定（配色プリセット方式）からの移行 ----
+
+const legacyColors = {
+  background: "background", text: "foreground", accent: "accent", headingText: "heading.foreground",
+  quoteText: "quote.foreground", quoteBackground: "quote.background", quoteBar: "quote.border",
+  codeText: "codeBlock.foreground", codeBackground: "codeBlock.background",
+};
+
+// narrative-editor-settings-v2（v1）の内容を新しい設定にする。
+// 「システム」は OS に合わせる設定に、ほかのプリセットは同名の組み込みテーマにする。
+// 個別に指定していた色は、そのテーマの配色カスタマイズにする。
+export function migrateLegacySettings(old) {
+  if (!isObject(old)) return null;
+  const preset = builtinThemeIds.includes(old.preset) ? old.preset : "system";
+  const colors = {};
+  for (const [legacy, key] of Object.entries(legacyColors)) {
+    if (typeof old[legacy] === "string" && /^#[0-9a-f]{6}$/i.test(old[legacy])) colors[key] = old[legacy];
+  }
+  const targets = preset === "system" ? ["paper", "midnight"] : [preset];
+  const settings = {
+    ...defaultSettings,
+    autoDetectColorScheme: preset === "system",
+    colorTheme: preset === "system" ? defaultSettings.colorTheme : preset,
+    colorCustomizations: Object.keys(colors).length
+      ? Object.fromEntries(targets.map(id => [id, { ...colors }])) : {},
+  };
+  for (const key of Object.keys(typography)) {
+    settings[key] = normalizedTypography(key, old[key]);
+  }
+  return settings;
+}

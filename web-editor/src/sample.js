@@ -2,19 +2,21 @@ import { plain } from "./note.js";
 
 const text = (text, depth = 0) => ({ text, style: depth ? { ...plain, depth } : plain });
 const block = (text, kind, depth = 0) => ({ text, style: { kind, depth } });
+// marks は [装飾, 対象の文字列, 値] の並び。値はルビの読みとリンクの URL で、ほかは省略する。
 const formatted = (value, ...marks) => ({
   ...text(value, 1),
-  spans: marks.map(([mark, excerpt]) => ({ mark, from: value.indexOf(excerpt),
-    to: value.indexOf(excerpt) + excerpt.length, value: true })),
+  spans: marks.map(([mark, excerpt, data = true]) => ({ mark, from: value.indexOf(excerpt),
+    to: value.indexOf(excerpt) + excerpt.length, value: data })),
 });
 
 export const shortSample = [
   text("朝の散歩"),
   text(""),
   text("川沿いで見たもの"),
-  text("雨が上がった朝、いつもより少し早く家を出た。川沿いはまだ静かで、橋のたもとに昨晩の雨が小さく残っていた。水たまりに映る空は、歩くたびにかたちを変えた。", 1),
-  text("橋の下で羽を休めていた白い鳥", 1),
-  text("開店前のパン屋から流れてきた、焼きたての匂い", 1),
+  formatted("雨が上がった朝、いつもより少し早く家を出た。川沿いはまだ静かで、橋のたもとに昨晩の雨が小さく残っていた。水たまりに映る空は、歩くたびにかたちを変えた。",
+    ["italic", "いつもより少し早く"], ["ruby", "昨晩", "ゆうべ"], ["emphasis", "かたち"]),
+  formatted("橋の下で羽を休めていた白鷺", ["ruby", "白鷺", "しらさぎ"]),
+  formatted("開店前のパン屋から流れてきた、焼きたての匂い", ["underline", "焼きたての匂い"]),
   text("次は、店が開く時間に合わせて歩いてみよう。", 2),
   text("水たまりをよけずに歩いていった子ども", 1),
   text(""),
@@ -22,7 +24,9 @@ export const shortSample = [
   text(""),
   text("次の散歩"),
   formatted("次はカメラを持たずに歩いてみる。目に留まったものを、その場で写真にする代わりに、家に帰ってから一文だけ書いてみたい。", ["bold", "一文だけ"]),
+  formatted("持ち物は地図とメモ帳。カメラは置いていく。", ["strike", "カメラ"]),
   formatted("散歩の経路は walk.txt に残す。", ["code", "walk.txt"]),
+  formatted("川の水位は川の防災情報で確かめてから出る。", ["link", "川の防災情報", "https://www.river.go.jp/"]),
   block("home → riverside → bakery → home", "code", 1),
   text(""),
   text("明日はもう一本、川下の橋まで。"),
@@ -40,6 +44,7 @@ export function makeLongSample() {
     text("木陰に入ると、足元の石にまだ湿り気があった。", 1),
     block("同じ時刻に歩いても、前日と同じ景色にはならない。", "quote", 1),
     formatted("次回は光が当たる側を先に歩く。観察時刻は log.txt に記録する。", ["bold", "光が当たる側"], ["code", "log.txt"]),
+    formatted("川面に映る欄干の影が、風が止むと一瞬だけまっすぐになった。", ["ruby", "欄干", "らんかん"], ["emphasis", "まっすぐ"], ["underline", "一瞬だけ"]),
     text(""),
   ];
   for (let section = 1; rows.length < longSampleLines; section++) {
