@@ -18,6 +18,7 @@ import "./desktop.css";
 import { installEditorSettings } from "./settings.js";
 import { installLibrary } from "./library.js";
 import { wordMouseSelection } from "./words.js";
+import { installOutlineView } from "./outline-view.js";
 
 if (import.meta.env.DEV) (await import("./dev-desktop.js")).installDevDesktop();
 
@@ -109,6 +110,7 @@ const linkRemove = document.querySelector("#link-remove");
 const formatNumber = new Intl.NumberFormat("ja");
 const documents = new Map();
 let activeLink;
+let outlineView;
 let library;
 
 function updateStatus(view) {
@@ -290,6 +292,7 @@ const extensions = [
     },
   }),
   EditorView.updateListener.of(update => {
+    outlineView?.update(update);
     if (update.docChanged || update.selectionSet) updateStatus(update.view);
     if (update.docChanged || update.selectionSet || update.transactions.some(tr => tr.effects.length)) updateToolbar(update.view);
     if (library && (update.docChanged || update.transactions.length)) {
@@ -315,6 +318,7 @@ const view = new EditorView({
   parent: document.querySelector("#editor"),
 });
 let currentSample = "short";
+outlineView = desktop ? installOutlineView(view) : null;
 const noteButtons = desktop ? Array.from(sidebar.querySelectorAll("[data-sample]")) : [];
 updateStatus(view);
 updateSidebar();
@@ -380,6 +384,7 @@ function selectSample(sample, rows) {
   if (saved) view.dispatch({ effects: saved.scroll });
   updateStatus(view);
   updateSidebar();
+  outlineView?.refresh();
   library?.updateSelection();
 }
 

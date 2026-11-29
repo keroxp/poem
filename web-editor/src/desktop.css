@@ -439,3 +439,34 @@
 }
 .desktop-tab:hover .desktop-tab-close, .desktop-tab[aria-selected="true"] .desktop-tab-close, .desktop-tab-close:focus-visible { opacity: 1; }
 .desktop-tab-close:hover { background: var(--surface); }
+
+/* 右サイドバーのアウトライン。 */
+.desktop-right-sidebar { display: flex; flex-direction: column; }
+.outline-panel { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.outline-panel h2 {
+  margin: 0 0 7px;
+  padding-inline: 9px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.outline-list { margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.outline-list button {
+  display: block;
+  width: 100%;
+  padding: 6px 9px;
+  overflow: hidden;
+  border: var(--theme-border-width, 1px) solid transparent;
+  border-radius: var(--theme-control-radius, 7px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.outline-list button:hover { background: var(--surface); }
+.outline-list button[aria-current] { background: var(--selected); color: var(--selected-text); }
+.outline-empty { margin: 0; padding-inline: 9px; color: var(--muted); font-size: 0.8125rem; }
