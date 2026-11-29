@@ -267,7 +267,10 @@ select:focus-visible {
 .note-link { color: var(--accent); text-decoration: underline; }
 
 .note-inline-code {
-  border-radius: 3px;
+  margin-inline: 0.15em;
+  border-radius: 4px;
+  padding: 0.12em 0.4em;
+  box-decoration-break: clone;
   background: var(--code);
   font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
   font-size: 0.875em;

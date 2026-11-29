@@ -290,6 +290,58 @@ test("copying includes ruby and emphasis dots in 《》 notation", () => {
   assert.equal(serializeRange(view.state, line.from + 3, line.from + 4), "《《強》》");
 });
 
+test("a caret inside a word toggles the whole word, a caret at its edge toggles typing", () => {
+  const view = editor([text("Title"), text("hello world")]);
+  view.at(2, 2);
+  assert.equal(markActive(view.state, "bold"), false);
+  format(view, "bold");
+  assert.deepEqual(view.row(2).spans, [{ mark: "bold", from: 0, to: 5, value: true }]);
+  assert.equal(markActive(view.state, "bold"), true);
+  view.at(2, 3);
+  format(view, "bold");
+  assert.deepEqual(view.row(2).spans, []);
+  assert.equal(markActive(view.state, "bold"), false);
+
+  const edge = editor([text("Title"), text("hello world")]);
+  edge.at(2, 5);
+  format(edge, "bold");
+  assert.deepEqual(edge.row(2).spans, []);
+  assert.equal(markActive(edge.state, "bold"), true);
+  edge.type("!");
+  assert.deepEqual(edge.row(2).spans, [{ mark: "bold", from: 5, to: 6, value: true }]);
+});
+
+test("a caret inside a formatted run removes the whole run, not just one word", () => {
+  const view = editor([text("Title"), text("one two three four", 0, [{ mark: "bold", from: 4, to: 13, value: true }])]);
+  view.at(2, 6);
+  assert.equal(markActive(view.state, "bold"), true);
+  format(view, "bold");
+  assert.deepEqual(view.row(2).spans, []);
+  assert.equal(markActive(view.state, "bold"), false);
+
+  view.dispatch({ selection: EditorSelection.cursor(view.state.doc.line(2).from + 4) });
+  format(view, "italic");
+  assert.deepEqual(view.row(2).spans, []);
+});
+
+test("re-applying right after a caret-only removal restores the removed range until the buffer changes", () => {
+  const view = editor([text("Title"), text("one two three four", 0, [{ mark: "bold", from: 4, to: 13, value: true }])]);
+  view.at(2, 6);
+  format(view, "bold");
+  assert.deepEqual(view.row(2).spans, []);
+  format(view, "bold");
+  assert.deepEqual(view.row(2).spans, [{ mark: "bold", from: 4, to: 13, value: true }]);
+
+  // 解除したあとで文字を入力した場合は、通常の動作(単語だけに付く)。
+  format(view, "bold");
+  assert.deepEqual(view.row(2).spans, []);
+  view.at(2, 6);
+  view.type("x");
+  view.at(2, 6);
+  format(view, "bold");
+  assert.deepEqual(view.row(2).spans, [{ mark: "bold", from: 4, to: 8, value: true }]);
+});
+
 test("undo and redo restore the formatting of an entire typing group", () => {
   const view = editor([text("Title"), text("Heading")]);
   view.at(2, 7);
