@@ -41,34 +41,36 @@ if (desktop) {
 function installSidebarLayout() {
   const root = document.documentElement;
   const key = "poem-sidebar-layout";
-  const [minWidth, maxWidth] = [160, 480];
-  let layout = {};
+    let layout = {};
   try { layout = JSON.parse(localStorage.getItem(key)) ?? {}; } catch {}
-  const clamp = width => Math.min(maxWidth, Math.max(minWidth, Math.round(width)));
+  const clamp = (side, size) => Math.min(side.max, Math.max(side.min, Math.round(size)));
   const sides = {
-    left: { aside: sidebar, open: "sidebarOpen", openDefault: true, variable: "--sidebar-width", width: "width", edge: event => event.clientX, sign: 1 },
-    right: { aside: document.querySelector(".desktop-right-sidebar"), open: "rightOpen", openDefault: false, variable: "--right-sidebar-width", width: "rightWidth", edge: event => innerWidth - event.clientX, sign: -1 },
+    left: { aside: sidebar, toggle: ".sidebar-toggle:not([data-side])", min: 160, max: 480, open: "sidebarOpen", openDefault: true, variable: "--sidebar-width", width: "width", edge: event => event.clientX, sign: 1, keys: ["ArrowLeft", "ArrowRight"], measure: box => box.width },
+    right: { aside: document.querySelector(".desktop-right-sidebar"), toggle: '.sidebar-toggle[data-side="right"]', min: 160, max: 480, open: "rightOpen", openDefault: false, variable: "--right-sidebar-width", width: "rightWidth", edge: event => innerWidth - event.clientX, sign: -1, keys: ["ArrowLeft", "ArrowRight"], measure: box => box.width },
+    bottom: { aside: document.querySelector(".desktop-bottom-panel"), toggle: '.sidebar-toggle[data-side="bottom"]', min: 80, max: 520, open: "bottomOpen", openDefault: false, variable: "--bottom-panel-height", width: "bottomHeight", edge: event => innerHeight - event.clientY - 32, sign: -1, keys: ["ArrowUp", "ArrowDown"], measure: box => box.height },
   };
   const apply = () => {
-    for (const [name, side] of Object.entries(sides)) {
+    for (const side of Object.values(sides)) {
       const open = layout[side.open] ?? side.openDefault;
       root.dataset[side.open] = String(open);
       side.aside.hidden = false;
-      if (layout[side.width]) root.style.setProperty(side.variable, clamp(layout[side.width]) + "px");
+      if (layout[side.width]) root.style.setProperty(side.variable, clamp(side, layout[side.width]) + "px");
       else root.style.removeProperty(side.variable);
-      document.querySelector(`.sidebar-toggle${name === "right" ? '[data-side="right"]' : ":not([data-side])"}`)
-        .setAttribute("aria-pressed", String(open));
+      document.querySelector(side.toggle).setAttribute("aria-pressed", String(open));
     }
     localStorage.setItem(key, JSON.stringify(layout));
   };
   const toggle = side => { layout[side.open] = !(layout[side.open] ?? side.openDefault); apply(); };
-  document.querySelector(".sidebar-toggle:not([data-side])").addEventListener("click", () => toggle(sides.left));
-  document.querySelector('.sidebar-toggle[data-side="right"]').addEventListener("click", () => toggle(sides.right));
+  for (const side of Object.values(sides)) document.querySelector(side.toggle).addEventListener("click", () => toggle(side));
   window.addEventListener("keydown", event => {
     if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.code === "KeyB") {
       event.preventDefault();
       event.stopPropagation();
       toggle(event.altKey ? sides.right : sides.left);
+    } else if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.code === "KeyJ") {
+      event.preventDefault();
+      event.stopPropagation();
+      toggle(sides.bottom);
     }
   }, true);
   for (const side of Object.values(sides)) {
@@ -80,16 +82,16 @@ function installSidebarLayout() {
     });
     resizer.addEventListener("pointermove", event => {
       if (!resizer.hasPointerCapture(event.pointerId)) return;
-      layout[side.width] = clamp(side.edge(event));
+      layout[side.width] = clamp(side, side.edge(event));
       apply();
     });
     resizer.addEventListener("pointerup", () => resizer.classList.remove("dragging"));
     resizer.addEventListener("dblclick", () => { delete layout[side.width]; apply(); });
     resizer.addEventListener("keydown", event => {
-      const step = { ArrowLeft: -16, ArrowRight: 16 }[event.key];
+      const step = { [side.keys[0]]: -16, [side.keys[1]]: 16 }[event.key];
       if (!step) return;
       event.preventDefault();
-      layout[side.width] = clamp(side.aside.getBoundingClientRect().width + step * side.sign);
+      layout[side.width] = clamp(side, side.measure(side.aside.getBoundingClientRect()) + step * side.sign);
       apply();
     });
   }

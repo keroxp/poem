@@ -17,9 +17,11 @@
 .desktop body {
   --left-size: var(--sidebar-width);
   --right-size: 0px;
-  grid-template: auto auto minmax(0, 1fr) 32px / var(--left-size) minmax(0, 1fr) var(--right-size);
+  --bottom-size: 0px;
+  grid-template: auto auto minmax(0, 1fr) var(--bottom-size) 32px / var(--left-size) minmax(0, 1fr) var(--right-size);
 }
 .desktop[data-sidebar-open="false"] body { --left-size: 0px; }
+.desktop[data-bottom-open="true"] body { --bottom-size: var(--bottom-panel-height, 160px); }
 .desktop[data-right-open="true"] body { --right-size: var(--right-sidebar-width, var(--right-sidebar-default)); }
 .desktop[data-sidebar-open="false"] .desktop-sidebar, .desktop:not([data-right-open="true"]) .desktop-right-sidebar { display: none; }
 
@@ -34,6 +36,26 @@
 }
 .desktop-right-sidebar .desktop-sidebar-resizer { inset-inline-end: auto; inset-inline-start: -3px; }
 .desktop-right-sidebar[hidden] { display: none; }
+
+.desktop-bottom-panel {
+  grid-area: 4 / 2;
+  position: relative;
+  min-height: 0;
+  overflow: auto;
+  border-top: var(--theme-border-width, 1px) solid var(--border);
+  background: var(--sidebar);
+}
+.desktop:not([data-bottom-open="true"]) .desktop-bottom-panel, .desktop-bottom-panel[hidden] { display: none; }
+.desktop-bottom-panel .desktop-sidebar-resizer {
+  inset: -3px 0 auto 0;
+  width: auto;
+  height: 7px;
+  cursor: row-resize;
+}
+.desktop-bottom-panel .desktop-sidebar-resizer::after { inset: 3px 0 auto 0; width: auto; height: 1px; }
+.status-left { display: flex; align-items: center; gap: 6px; }
+.desktop .status .sidebar-toggle { width: 24px; height: 24px; }
+.desktop .status .sidebar-toggle svg { width: 15px; height: 15px; }
 
 .desktop-sidebar {
   grid-column: 1;
@@ -208,7 +230,7 @@
 .desktop-link-icon::after { right: 0; }
 
 .desktop #editor { grid-area: 3 / 2; }
-.desktop .status { grid-area: 4 / 2; min-height: 0; padding-inline: 17px; }
+.desktop .status { grid-area: 5 / 2; min-height: 0; padding-inline: 17px; }
 .desktop .toolbar, .desktop .status { background: var(--paper); }
 
 .desktop #editor .cm-scroller {
