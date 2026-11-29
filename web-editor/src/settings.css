@@ -52,19 +52,20 @@
 .desktop #editor .note-quote { line-height: max(var(--editor-quote-height), 1.1em); }
 .settings-preview blockquote { line-height: max(var(--editor-quote-height), 1.1em); }
 
-/* 引用とコードの背景・線はブロックの余白の内側に ::before / ::after で描く。 */
+/* 引用とコードの背景・線はブロックの余白の内側に ::before / ::after で描く。
+   引用の背景(::after)は、線(::before)より奥に置く。同じ重なり順だと後から描く背景が線を覆う。 */
 .desktop #editor .note-quote::before { background: var(--editor-quote-bar); }
 .desktop #editor .note-quote::after {
   position: absolute;
   inset-block: 0;
   inset-inline: 0;
-  z-index: -1;
+  z-index: -2;
   background: var(--editor-quote-background);
   content: "";
   pointer-events: none;
 }
-.desktop #editor .note-quote.note-block-start::after { inset-block-start: 8px; }
-.desktop #editor .note-quote.note-block-end::after { inset-block-end: 8px; }
+.desktop #editor .note-quote.note-block-start::after { inset-block-start: var(--block-margin); }
+.desktop #editor .note-quote.note-block-end::after { inset-block-end: var(--block-margin); }
 
 .desktop #editor .note-code, .desktop #editor .note-inline-code, .settings-preview pre {
   color: var(--editor-code-text);
