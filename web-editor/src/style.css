@@ -265,7 +265,7 @@ select:focus-visible {
   box-decoration-break: clone;
   background: var(--code);
   font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
-  font-size: 0.875em;
+  font-size: 1em;
 }
 
 button, .editor-actions summary {

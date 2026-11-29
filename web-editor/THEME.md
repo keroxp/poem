@@ -125,7 +125,7 @@ VS Code の配色テーマと同じ考え方で、見た目を**テーマ**と**
 | `italic` | 斜体 | `italic` | `.note-emphasis` | `font-style: italic` |
 | `underline` | 下線 | `underline` | `.note-underline` | 下線（`text-underline-offset: 0.18em`） |
 | `strike` | 取り消し線 | `strike` | `.note-strike` | `text-decoration: line-through` |
-| `inlineCode` | インラインコード | `code` | `.note-inline-code` | 等幅フォント、0.875em、コードブロックの色、角丸4px、左右に余白 |
+| `inlineCode` | インラインコード | `code` | `.note-inline-code` | 等幅フォント、1em（周りの文字と同じ大きさ）、コードブロックの色、角丸4px、左右に余白 |
 | `emphasis` | 強調（傍点） | `emphasis` | `.note-dots` | 黒ゴマ点（`text-emphasis: filled sesame`）、横書きは上 |
 | `ruby` | ルビ | `ruby` | `<ruby class="note-ruby">` と `<rt>` | 読みは親文字の上に均等割り付け、`ruby.foreground`、0.5em |
 | `link` | リンク | `link` | `<a class="note-link">` | アクセント色、下線 |
