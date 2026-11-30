@@ -10,18 +10,107 @@ const notation = new RegExp(
 // アプリ内でコピーした直近の断片。クリップボードの文字列が一致するときだけ、スタイル付きで貼り付ける。
 let copied: { text: string; rows: Row[] } | undefined;
 
-export function rememberCopy(state: EditorState, from: number, to: number, text: string) {
+export function copiedRows(state: EditorState, from: number, to: number): Row[] {
   const { doc } = state;
   const rows: Row[] = [];
   for (let n = doc.lineAt(from).number; n <= doc.lineAt(to).number; n++) {
     const line = doc.line(n);
     rows.push(sliceRow(readRow(state, n), Math.max(from, line.from) - line.from, Math.min(to, line.to) - line.from));
   }
-  copied = { text, rows };
+  return rows;
+}
+
+export function rememberCopy(state: EditorState, from: number, to: number, text: string) {
+  copied = { text, rows: copiedRows(state, from, to) };
 }
 
 export function forgetCopy() {
   copied = undefined;
+}
+
+const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+// 1行ぶんの文字列に、装飾をHTMLで付ける。
+function inlineHtml(row: Row): string {
+  const spans = row.spans ?? [];
+  const cuts = new Set([0, row.text.length]);
+  for (const span of spans) { cuts.add(span.from); cuts.add(span.to); }
+  const points = [...cuts].sort((a, b) => a - b);
+  let out = "";
+  for (let i = 0; i + 1 < points.length; i++) {
+    const from = points[i]!, to = points[i + 1]!;
+    const raw = row.text.slice(from, to);
+    if (!raw) continue;
+    const active = spans.filter(span => span.from <= from && to <= span.to && span.value);
+    const has = (mark: string) => active.find(span => span.mark === mark);
+    let html = escapeHtml(raw);
+    if (has("code")) html = `<code>${html}</code>`;
+    const ruby = has("ruby");
+    if (ruby && typeof ruby.value === "string") html = `<ruby>${html}<rt>${escapeHtml(ruby.value)}</rt></ruby>`;
+    if (has("emphasis")) html = `<span style="text-emphasis: filled">${html}</span>`;
+    if (has("underline")) html = `<u>${html}</u>`;
+    if (has("strike")) html = `<s>${html}</s>`;
+    if (has("italic")) html = `<i>${html}</i>`;
+    if (has("bold")) html = `<b>${html}</b>`;
+    const link = has("link");
+    if (link && typeof link.value === "string") html = `<a href="${escapeHtml(link.value)}">${html}</a>`;
+    out += html;
+  }
+  return out;
+}
+
+// 行の列を、見栄えを保ったHTMLにする。字下げは入れ子のリスト(番号付きは ol)、引用は blockquote、
+// コードは pre にする。title が true のとき、最初の行(メモのタイトル)は見出しにする。
+export function toHtml(rows: Row[], title = false): string {
+  let out = "";
+  const lists: string[] = [];
+  const closeTo = (level: number) => {
+    while (lists.length > level) out += `</li></${lists.pop()}>`;
+  };
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!;
+    if (title && i === 0) {
+      out += row.text ? `<h1>${inlineHtml(row)}</h1>` : "";
+      continue;
+    }
+    const style = row.style ?? { kind: "text", depth: 0 };
+    let body: string;
+    if (style.kind === "code") {
+      const lines = [row.text];
+      while (i + 1 < rows.length && rows[i + 1]!.style?.kind === "code" && rows[i + 1]!.style?.depth === style.depth) lines.push(rows[++i]!.text);
+      body = `<pre><code>${escapeHtml(lines.join("\n"))}</code></pre>`;
+    } else {
+      const html = inlineHtml(row) || "<br>";
+      body = style.kind === "quote" ? `<blockquote>${html}</blockquote>` : html;
+    }
+    if (style.depth === 0) {
+      closeTo(0);
+      out += style.kind === "text" ? `<p>${body}</p>` : body;
+      continue;
+    }
+    const tag = style.number !== undefined ? "ol" : "ul";
+    closeTo(style.depth);
+    // コードは項目にせず、同じ階層の直前の項目の続きに入れる。項目にすると記号だけが空の行で残る。
+    if (style.kind === "code" && lists.length === style.depth) {
+      out += body;
+      continue;
+    }
+    if (lists.length === style.depth) {
+      // 同じ階層の続き。リストの種類が変わるときは、いったん閉じて開き直す。
+      if (lists[style.depth - 1] === tag) out += "</li>";
+      else out += `</li></${lists.pop()}>`;
+    }
+    // 途中の階層が抜けているときは、中身のない項目で埋める。
+    while (lists.length < style.depth) {
+      const level = lists.length + 1, kind = level === style.depth ? tag : "ul";
+      out += kind === "ol" ? `<ol start="${style.number}">` : `<${kind}>`;
+      lists.push(kind);
+      if (level < style.depth) out += "<li>";
+    }
+    out += `<li>${body}`;
+  }
+  closeTo(0);
+  return out;
 }
 
 // 親文字《よみ》、｜親文字《よみ》、《《傍点》》 を、ルビと傍点の付いた行に戻す。
