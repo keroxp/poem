@@ -98,7 +98,11 @@ export function installOutlineView(view: EditorView) {
         const item = document.createElement("li");
         const button = document.createElement("button");
         button.type = "button";
-        button.textContent = heading.text;
+        button.className = "list-row";
+        const label = document.createElement("span");
+        label.className = "list-row-label";
+        label.textContent = heading.text;
+        button.append(label);
         button.title = heading.text;
         button.addEventListener("click", () => {
           const at = Math.min(headings?.[index]?.from ?? heading.from, view.state.doc.length);

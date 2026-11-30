@@ -69,7 +69,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
       title.addEventListener("click", () => { open(id).catch(report); });
       const close = document.createElement("button");
       close.type = "button";
-      close.className = "desktop-tab-close";
+      close.className = "desktop-tab-close bar-button";
       close.title = "タブを閉じる";
       close.setAttribute("aria-label", "タブを閉じる");
       // 「+」ボタンのアイコンと同じ図形(CSSで45度回して×にする)。
@@ -126,11 +126,12 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     for (const record of notes.values()) {
       const button = document.createElement("button");
       button.type = "button";
+      button.className = "list-row";
       const icon = document.createElement("span");
-      icon.className = "desktop-note-icon";
+      icon.className = "desktop-note-icon list-row-icon";
       icon.setAttribute("aria-hidden", "true");
       const title = document.createElement("span");
-      title.className = "desktop-note-title";
+      title.className = "desktop-note-title list-row-label";
       title.textContent = displayTitle(record);
       button.append(icon, title);
       button.addEventListener("click", () => { open(record.id).catch(report); });

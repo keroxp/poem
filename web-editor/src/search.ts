@@ -36,9 +36,9 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, attributes: Reco
 }
 
 const option = (name: string, label: string, title: string) =>
-  element("button", { type: "button", class: "find-option", "data-option": name, title, "aria-label": title, "aria-pressed": "false" }, label);
+  element("button", { type: "button", class: "find-option bar-button", "data-option": name, title, "aria-label": title, "aria-pressed": "false" }, label);
 const action = (name: string, label: string, title: string) =>
-  element("button", { type: "button", class: "find-action", "data-action": name, title, "aria-label": title }, label);
+  element("button", { type: "button", class: "find-action bar-button", "data-action": name, title, "aria-label": title }, label);
 
 class FindPanel implements Panel {
   view: EditorView;
@@ -55,7 +55,7 @@ class FindPanel implements Panel {
     this.input = element("input", { class: "find-input", type: "text", placeholder: "検索", "aria-label": "検索", "main-field": "true", spellcheck: "false" });
     this.replaceInput = element("input", { class: "find-input", type: "text", placeholder: "置換後", "aria-label": "置換後の文字列", spellcheck: "false" });
     this.count = element("span", { class: "find-count", role: "status", "aria-live": "polite" });
-    this.toggle = element("button", { type: "button", class: "find-toggle", title: "置換を表示（⌥⌘F）", "aria-label": "置換を表示", "aria-expanded": "false" }, "›");
+    this.toggle = element("button", { type: "button", class: "find-toggle bar-button", title: "置換を表示（⌥⌘F）", "aria-label": "置換を表示", "aria-expanded": "false" }, "›");
     this.replaceRow = element("div", { class: "find-row find-replace-row", hidden: "" },
       this.replaceInput, action("replace", "置換", "置換して次へ（Enter）"), action("replace-all", "すべて置換", "すべて置換（⌥⌘Enter）"));
     this.dom = element("div", { class: "find-bar", role: "search" },

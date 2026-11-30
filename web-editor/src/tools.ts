@@ -45,7 +45,7 @@ export function installTools(panels: Panels) {
   const state = readSaved();
   const elements = Object.fromEntries(toolNames.map(name => [name, document.querySelector<HTMLElement>(tools[name].selector)!])) as Record<ToolName, HTMLElement>;
   const menu = document.createElement("div");
-  menu.className = "tool-menu";
+  menu.className = "tool-menu list-view";
   menu.setAttribute("role", "menu");
   menu.hidden = true;
   document.body.append(menu);
@@ -182,6 +182,7 @@ export function installTools(panels: Panels) {
     menu.replaceChildren(...(Object.entries(sideLabels) as [Side, string][]).map(([side, label]) => {
       const item = document.createElement("button");
       item.type = "button";
+      item.className = "list-row";
       item.setAttribute("role", "menuitemradio");
       item.setAttribute("aria-checked", String(state[name] === side));
       item.textContent = label;
@@ -207,7 +208,7 @@ export function installTools(panels: Panels) {
 
     const collapse = document.createElement("button");
     collapse.type = "button";
-    collapse.className = "tool-collapse";
+    collapse.className = "tool-collapse panel-header-button bar-button";
     collapse.title = `「${tool.label}」を折りたたむ・開く`;
     collapse.setAttribute("aria-label", `「${tool.label}」を折りたたむ・開く`);
     collapse.innerHTML = chevron;
@@ -221,7 +222,7 @@ export function installTools(panels: Panels) {
 
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "tool-move";
+    button.className = "tool-move panel-header-button bar-button";
     button.title = `「${tool.label}」の場所を変更`;
     button.setAttribute("aria-label", `「${tool.label}」の場所を変更`);
     button.setAttribute("aria-haspopup", "menu");

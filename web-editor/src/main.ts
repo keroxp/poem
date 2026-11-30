@@ -19,6 +19,7 @@ import { notationCheck } from "./notation.ts";
 import { makeLongSample, shortSample } from "./sample.ts";
 import "./style.css";
 import "./desktop.css";
+import "./list.css";
 import { installEditorSettings } from "./settings.ts";
 import { installLibrary } from "./library.ts";
 import { wordMouseSelection } from "./words.ts";

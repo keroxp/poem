@@ -9,30 +9,30 @@
   <body>
     <aside class="desktop-sidebar" aria-label="文書一覧" hidden>
       <nav class="desktop-notes" aria-label="文書">
-        <header class="desktop-library-header">
+        <header class="panel-header desktop-library-header">
           <h2>文書</h2>
         </header>
-        <div class="desktop-library"></div>
-        <button type="button" data-sample="long">
-          <span class="desktop-note-icon" aria-hidden="true"></span>
-          <span class="desktop-note-title">川沿いの観察ノート</span>
-          <span class="desktop-note-size">10万行</span>
+        <div class="desktop-library list-view"></div>
+        <button type="button" class="list-row" data-sample="long">
+          <span class="desktop-note-icon list-row-icon" aria-hidden="true"></span>
+          <span class="desktop-note-title list-row-label">川沿いの観察ノート</span>
+          <span class="desktop-note-size list-row-meta">10万行</span>
         </button>
       </nav>
       <div class="desktop-sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="サイドバーの幅" tabindex="0" title="ドラッグで幅を変更（ダブルクリックで元に戻す）"></div>
     </aside>
     <aside class="desktop-right-sidebar" aria-label="アウトライン" hidden>
       <section class="outline-panel" aria-labelledby="outline-title">
-        <header class="desktop-library-header"><h2 id="outline-title">アウトライン</h2></header>
-        <ol class="outline-list"></ol>
+        <header class="panel-header desktop-library-header"><h2 id="outline-title">アウトライン</h2></header>
+        <ol class="outline-list list-view"></ol>
       </section>
       <div class="desktop-sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="右サイドバーの幅" tabindex="0" title="ドラッグで幅を変更（ダブルクリックで元に戻す）"></div>
     </aside>
     <div class="desktop-topbar">
-      <button type="button" class="sidebar-toggle" title="左サイドバーを開閉" aria-label="左サイドバーを開閉" aria-pressed="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
+      <button type="button" class="sidebar-toggle bar-button" title="左サイドバーを開閉" aria-label="左サイドバーを開閉" aria-pressed="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
       <div class="desktop-tabs" role="tablist" aria-label="開いている文書" hidden></div>
-      <button type="button" class="topbar-button" data-new-note title="新規メモ（⌘N）" aria-label="新規メモ"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button>
-      <button type="button" class="sidebar-toggle" data-side="right" title="アウトラインを開閉" aria-label="アウトラインを開閉" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg></button>
+      <button type="button" class="topbar-button bar-button" data-new-note title="新規メモ（⌘N）" aria-label="新規メモ"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button>
+      <button type="button" class="sidebar-toggle bar-button" data-side="right" title="アウトラインを開閉" aria-label="アウトラインを開閉" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg></button>
     </div>
     <header class="toolbar">
       <div class="wordmark"><span class="wordmark-icon" aria-hidden="true">P</span>Poem</div>
@@ -47,16 +47,16 @@
       </div>
       <div class="editor-actions" aria-label="編集操作">
         <div class="desktop-format" role="group" aria-label="文字装飾" hidden>
-          <button type="button" data-action="bold" title="太字（⌘B）" aria-label="太字"><strong>B</strong></button>
-          <button type="button" data-action="italic" title="斜体" aria-label="斜体"><em>I</em></button>
-          <button type="button" data-action="underline" title="下線（⌘U）" aria-label="下線"><u>U</u></button>
-          <button type="button" data-action="strike" title="取り消し線" aria-label="取り消し線"><s>S</s></button>
-          <button type="button" data-action="inline-code" title="インラインコード" aria-label="インラインコード"><code>&lt;/&gt;</code></button>
-          <button type="button" data-action="emphasis" title="強調（傍点）（⇧⌘E）" aria-label="強調（傍点）"><span class="emphasis-icon">強</span></button>
-          <button type="button" data-action="ruby" title="ルビ（⇧⌘R）" aria-label="ルビ"><ruby class="ruby-icon">字<rt>る</rt></ruby></button>
-          <button type="button" data-action="link" title="リンクを追加・編集" aria-label="リンクを追加・編集"><span class="desktop-link-icon" aria-hidden="true"></span></button>
-          <button type="button" data-action="quote" title="引用" aria-label="引用"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/><path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/></svg></button>
-          <button type="button" data-action="code" title="コードブロック" aria-label="コードブロック"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 9-3 3 3 3"/><path d="m14 15 3-3-3-3"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg></button>
+          <button type="button" class="bar-button" data-action="bold" title="太字（⌘B）" aria-label="太字"><strong>B</strong></button>
+          <button type="button" class="bar-button" data-action="italic" title="斜体" aria-label="斜体"><em>I</em></button>
+          <button type="button" class="bar-button" data-action="underline" title="下線（⌘U）" aria-label="下線"><u>U</u></button>
+          <button type="button" class="bar-button" data-action="strike" title="取り消し線" aria-label="取り消し線"><s>S</s></button>
+          <button type="button" class="bar-button" data-action="inline-code" title="インラインコード" aria-label="インラインコード"><code>&lt;/&gt;</code></button>
+          <button type="button" class="bar-button" data-action="emphasis" title="強調（傍点）（⇧⌘E）" aria-label="強調（傍点）"><span class="emphasis-icon">強</span></button>
+          <button type="button" class="bar-button" data-action="ruby" title="ルビ（⇧⌘R）" aria-label="ルビ"><ruby class="ruby-icon">字<rt>る</rt></ruby></button>
+          <button type="button" class="bar-button" data-action="link" title="リンクを追加・編集" aria-label="リンクを追加・編集"><span class="desktop-link-icon" aria-hidden="true"></span></button>
+          <button type="button" class="bar-button" data-action="quote" title="引用" aria-label="引用"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/><path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/></svg></button>
+          <button type="button" class="bar-button" data-action="code" title="コードブロック" aria-label="コードブロック"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 9-3 3 3 3"/><path d="m14 15 3-3-3-3"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg></button>
         </div>
         <details class="browser-format">
           <summary>文字装飾</summary>
@@ -92,16 +92,16 @@
     <main id="editor" aria-label="エディタ"></main>
     <section class="desktop-bottom-panel" aria-label="下部パネル" hidden>
       <section class="notation-panel" aria-labelledby="notation-title">
-        <header class="desktop-library-header"><h2 id="notation-title">校正 <span id="notation-count" class="panel-count"></span></h2></header>
+        <header class="panel-header desktop-library-header"><h2 id="notation-title">校正 <span id="notation-count" class="panel-count"></span></h2></header>
         <p id="notation-status" role="status"></p>
-        <ul id="notation-findings"></ul>
-        <button type="button" id="notation-more" hidden>もっと見る</button>
+        <ul id="notation-findings" class="list-view"></ul>
+        <button type="button" id="notation-more" class="list-row list-row-more" hidden>もっと見る</button>
       </section>
       <div class="desktop-sidebar-resizer" role="separator" aria-orientation="horizontal" aria-label="下部パネルの高さ" tabindex="0" title="ドラッグで高さを変更（ダブルクリックで元に戻す）"></div>
     </section>
     <footer class="status">
       <span class="status-left">
-        <button type="button" class="sidebar-toggle" data-side="bottom" title="下部パネルを開閉" aria-label="下部パネルを開閉" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 15h18"/></svg></button>
+        <button type="button" class="sidebar-toggle bar-button" data-side="bottom" title="下部パネルを開閉" aria-label="下部パネルを開閉" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 15h18"/></svg></button>
         <span id="position"></span>
       </span>
       <span id="save-status" role="status"></span>

@@ -15,7 +15,7 @@
   --sidebar-width: clamp(184px, 21vw, 244px);
   --right-sidebar-default: clamp(184px, 21vw, 244px);
   /* エクスプローラ系UI(サイドバー・下パネル)の余白と枠線。テーマの shape で変える。 */
-  --ex-pad: var(--theme-explorer-padding, 14px);
+  --ex-pad: var(--theme-explorer-padding, 8px);
   --ex-gap: var(--theme-explorer-gap, 16px);
   --ex-border: var(--theme-explorer-border-width, var(--theme-border-width, 1px));
 }
@@ -97,56 +97,14 @@
   pointer-events: none;
 }
 
-.desktop-notes {
-  display: grid;
-  gap: 4px;
-  margin-block-start: 0;
-}
-
-.desktop-notes h2 {
-  margin: 0 0 7px;
-  padding-inline: 9px;
-  color: var(--muted);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.desktop-notes button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-  min-height: 40px;
-  padding-inline: 9px;
-  border: var(--ex-border) solid transparent;
-  border-radius: var(--theme-control-radius, 7px);
-  background: transparent;
-  font-size: 0.875rem;
-  text-align: start;
-}
-
-.desktop-notes button:hover { background: var(--surface); border-color: var(--border); }
-.desktop-notes button[aria-current] { background: var(--selected); color: var(--selected-text); }
-
-.desktop-note-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+/* 一覧の行・見出しの見た目は list.css にまとめてある。ここでは各一覧に固有のものだけを書く。 */
 .desktop-note-icon {
-  flex: none;
   width: 11px;
   height: 14px;
+  box-sizing: border-box;
   border: 1px solid currentColor;
   border-radius: 2px 4px 2px 2px;
-  opacity: 0.72;
 }
-
-.desktop-note-size { flex: none; font-size: 0.75rem; color: var(--muted); }
 
 .desktop .toolbar {
   grid-area: 2 / 2;
@@ -184,8 +142,7 @@
   background: transparent;
 }
 
-.desktop .editor-actions > button:hover, .desktop .editor-actions summary:hover,
-.desktop-format button:hover, .desktop .editor-actions details[open] summary {
+.desktop .editor-actions > button:hover, .desktop .editor-actions summary:hover, .desktop .editor-actions details[open] summary {
   border-color: var(--border);
   background: var(--surface);
 }
@@ -263,43 +220,8 @@
   display: flex;
   flex-direction: column;
 }
-
-.desktop-library {
-  min-height: 0;
-  overflow-y: auto;
-  display: grid;
-  gap: 4px;
-}
-
-.desktop-library-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 28px;
-}
-
-/* 各パネルの h2 の下余白に負けないよう、詳細度を上げる。見出しの文字とボタンは同じ高さの中央に置く。 */
-header.desktop-library-header h2 { flex: 1; min-width: 0; margin: 0; white-space: nowrap; }
-/* パネルの見出しの横に出す件数。 */
-.desktop-library-header .panel-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  min-width: 1.6em;
-  height: 1.6em;
-  margin-inline-start: 0.5em;
-  padding-inline: 0.45em;
-  border-radius: 999px;
-  color: var(--paper);
-  background: var(--accent);
-  font-size: 0.75rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  vertical-align: 0.08em;
-}
-.desktop-library-header .panel-count:empty { display: none; }
+/* 長文サンプルの行も、文書の行と同じ間隔で続ける。 */
+.desktop-notes > .desktop-library + .list-row { margin-block-start: var(--list-row-gap); }
 
 #rename-note {
   width: min(440px, calc(100vw - 32px));
@@ -355,7 +277,6 @@ header.desktop-library-header h2 { flex: 1; min-width: 0; margin: 0; white-space
 /* macOSの信号ボタンは、左のサイドバーを閉じると本文側の最上段に重なる。 */
 .desktop[data-platform="darwin"][data-sidebar-open="false"] .desktop-topbar { padding-inline-start: 84px; }
 .desktop-topbar > .sidebar-toggle[data-side="right"] { margin-inline-start: auto; }
-.sidebar-toggle:hover, .topbar-button:hover { background: var(--surface); color: var(--text); }
 
 .sidebar-toggle, .topbar-button {
   display: none;
@@ -429,95 +350,16 @@ header.desktop-library-header h2 { flex: 1; min-width: 0; margin: 0; white-space
 }
 .desktop-tab-close svg { transform: rotate(45deg); }
 .desktop-tab:hover .desktop-tab-close, .desktop-tab[aria-selected="true"] .desktop-tab-close, .desktop-tab-close:focus-visible { opacity: 1; }
-.desktop-tab-close:hover { border-color: var(--border); background: var(--surface); color: var(--text); }
 
 /* 右サイドバーのアウトライン。 */
 .desktop-right-sidebar { display: flex; flex-direction: column; }
 .outline-panel { display: flex; flex-direction: column; min-height: 0; flex: 1; }
-.outline-panel h2 {
-  margin: 0 0 7px;
-  padding-inline: 9px;
-  color: var(--muted);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-.outline-list { margin: 0; padding: 0; overflow-y: auto; list-style: none; }
-.outline-list button {
-  display: block;
-  width: 100%;
-  padding: 6px 9px;
-  overflow: hidden;
-  border: var(--ex-border) solid transparent;
-  border-radius: var(--theme-control-radius, 7px);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 0.875rem;
-  text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.outline-list button:hover { background: var(--surface); }
-.outline-list button[aria-current] { background: var(--selected); color: var(--selected-text); }
+.outline-list { overflow-y: auto; }
 
 /* 下部パネルの校正結果一覧。 */
 .notation-panel { display: flex; flex-direction: column; min-height: 0; flex: 1; }
-.notation-panel h2 {
-  margin: 0 0 7px;
-  padding-inline: 9px;
-  color: var(--muted);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-#notation-status { margin: 0 0 6px; padding-inline: 9px; color: var(--muted); font-size: 0.75rem; }
-#notation-findings { margin: 0; padding: 0; list-style: none; }
-#notation-findings li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  padding: 5px 9px;
-  border-block-start: var(--theme-border-width, 1px) solid var(--border);
-}
-.notation-jump, .notation-fix, #notation-more {
-  border: 0;
-  border-radius: var(--theme-control-radius, 6px);
-  background: transparent;
-  font: inherit;
-  font-size: 0.75rem;
-  cursor: pointer;
-}
-.notation-jump {
-  flex: 1 1 85px;
-  min-width: 0;
-  padding: 5px 6px;
-  overflow-wrap: anywhere;
-  color: var(--text);
-  text-align: start;
-}
-.notation-jump span { display: block; margin-block-start: 3px; color: var(--muted); }
-.notation-fix, #notation-more { padding: 5px 6px; color: var(--accent); }
-.notation-jump:hover, .notation-fix:hover, #notation-more:hover { background: var(--surface); }
 
 /* 移動できる道具(文書一覧・アウトライン)。置かれた場所ごとに並べ方を変える。 */
-.desktop-tool .tool-move {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 26px;
-  min-width: 0;
-  height: 26px;
-  min-height: 0;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--theme-control-radius, 6px);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-/* ホバー時の枠線は、ツールバーのボタンと同じ色にする。 */
-.desktop-tool .tool-move:hover, .desktop-tool .tool-move[aria-expanded="true"] { border-color: var(--border); background: var(--surface); color: var(--text); }
 .desktop-right-sidebar > .desktop-tool { flex: 1 1 0; min-height: 0; }
 .desktop-right-sidebar > .desktop-tool + .desktop-tool { margin-block-start: var(--ex-gap); }
 .desktop-tool:not([data-panel="left"]) { margin-block-start: 0; }
@@ -529,29 +371,16 @@ header.desktop-library-header h2 { flex: 1; min-width: 0; margin: 0; white-space
 .tool-menu {
   position: fixed;
   z-index: 20;
-  display: grid;
   min-width: 150px;
   padding: 4px;
   border: var(--ex-border) solid var(--border);
-  border-radius: var(--theme-control-radius, 8px);
+  border-radius: var(--theme-panel-radius, 8px);
   background: var(--paper);
   box-shadow: 0 6px 24px color-mix(in srgb, var(--text) 18%, transparent);
 }
 .tool-menu[hidden] { display: none; }
-.tool-menu button {
-  padding: 7px 10px;
-  border: 0;
-  border-radius: calc(var(--theme-control-radius, 8px) - 2px);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 0.875rem;
-  text-align: start;
-  cursor: pointer;
-}
-.tool-menu button:hover, .tool-menu button:focus-visible { background: var(--surface); outline: 0; }
-.tool-menu button[aria-checked="true"]::before { content: "✓ "; }
-.tool-menu button[aria-checked="false"]::before { content: "\00a0\00a0 "; }
+.tool-menu .list-row { padding-inline-start: 6px; }
+.tool-menu .list-row:focus-visible { outline: 0; background: var(--surface); }
 
 /* スクロール: 道具の本体は残りの高さに収め、一覧だけをスクロールさせる。 */
 .desktop-tool { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
@@ -562,22 +391,6 @@ header.desktop-library-header h2 { flex: 1; min-width: 0; margin: 0; white-space
 
 /* 同じパネルに2つ置いたときの折りたたみと境目。 */
 .desktop-tool:not(.shared) .tool-collapse { display: none; }
-.desktop-tool .tool-collapse {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 26px;
-  min-width: 0;
-  height: 26px;
-  min-height: 0;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--theme-control-radius, 6px);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-.desktop-tool .tool-collapse:hover { border-color: var(--border); background: var(--surface); color: var(--text); }
 .desktop-tool.shared .tool-collapse svg { transition: transform 0.12s; }
 .desktop-tool.collapsed .tool-collapse svg { transform: rotate(-90deg); }
 .desktop-tool.collapsed { flex: 0 0 auto !important; }

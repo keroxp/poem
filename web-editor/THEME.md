@@ -77,7 +77,7 @@ VS Code の配色テーマと同じ考え方で、見た目を**テーマ**と**
 | `codeBlockRadius` | 0〜24 | コードブロックの角丸 |
 | `inlineCodeRadius` | 0〜16 | インラインコードの角丸。`decorations.inlineCode.borderRadius` より優先 |
 | `borderWidth` | 1〜4 | パネルや操作部品の枠線の太さ |
-| `explorerPadding` | 0〜32 | サイドバー・下パネルの内側の余白（標準 14） |
+| `explorerPadding` | 0〜32 | サイドバー・下パネルの内側の余白（標準 8） |
 | `explorerGap` | 0〜40 | サイドバー内の道具どうしの間隔（標準 16） |
 | `explorerSplitGap` | 0〜40 | 同じパネルに並べた道具の境目の余白（標準 16）。`0` で境界線が端まで連結し、余白がなくなる |
 | `explorerBorderWidth` | 0〜4 | サイドバーの境界線と項目の枠線の太さ。省略すると `borderWidth`。`0` で消える |
