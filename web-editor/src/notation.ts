@@ -81,19 +81,29 @@ const notation = ViewPlugin.fromClass(class {
   count = document.querySelector<HTMLElement>("#notation-count")!;
   baseline: Baseline | undefined;
   changes: ChangeSet | undefined;
+  shownChanges: ChangeSet | undefined;
   cursor!: ReturnType<DecorationSet["iter"]>;
 
   constructor(view: EditorView) {
     this.view = view;
     this.count.textContent = "";
     this.more.onclick = () => this.appendFindings(true);
+    this.render("確認中…");
     this.schedule();
+  }
+
+  // 編集のたびに指摘を消すとインラインの波線がチラつくので、再検査が終わるまでは
+  // 直前の結果を編集に追従させて表示し続ける。編集された範囲にかかる指摘だけ古いので外す。
+  follow(changes: ChangeSet) {
+    const edited: [number, number][] = [];
+    changes.iterChangedRanges((_fromA, _toA, fromB, toB) => edited.push([fromB, toB]));
+    return this.decorations.map(changes).update({
+      filter: (from, to) => !edited.some(([start, end]) => from < end && to > start),
+    });
   }
 
   schedule() {
     clearTimeout(this.timer);
-    this.decorations = Decoration.none;
-    this.render("確認中…");
     this.timer = setTimeout(() => this.scan(), 180);
   }
 
@@ -125,6 +135,12 @@ const notation = ViewPlugin.fromClass(class {
     const before = update.startState.field(note), after = update.state.field(note);
     if (update.docChanged || before.rows !== after.rows ||
         (["code", "link", "ruby"] as const).some(mark => before.inline[mark] !== after.inline[mark])) {
+      // 表示中の指摘は、編集がどんな取引でも位置を追従させて残す。
+      if (update.docChanged) {
+        this.shownChanges = this.shownChanges ? this.shownChanges.compose(update.changes) : update.changes;
+        this.decorations = this.follow(update.changes);
+      }
+      // 再検査を差分で済ませられるのは、文書の変更だけの取引が続いたときに限る。
       if (this.baseline && update.docChanged && update.transactions.every(tr => !tr.effects.length)) {
         this.changes = this.changes ? this.changes.compose(update.changes) : update.changes;
       } else {
@@ -139,6 +155,7 @@ const notation = ViewPlugin.fromClass(class {
         this.decorations = effect.value;
         this.baseline = { doc: update.state.doc, decorations: this.decorations };
         this.changes = undefined;
+        this.shownChanges = undefined;
         const count = this.decorations.size;
         this.count.textContent = count ? count.toLocaleString("ja") : "";
         this.render(count ? `${count.toLocaleString("ja")}件の指摘` : "指摘はありません");
@@ -148,14 +165,16 @@ const notation = ViewPlugin.fromClass(class {
 
   render(message: string) {
     if (this.status.textContent !== message) this.status.textContent = message;
+    // 再検査のたびに一覧が先頭へ戻らないよう、表示済みの件数まで作り直す。
+    const keep = this.shown;
     this.list.replaceChildren();
     this.shown = 0;
     this.cursor = this.decorations.iter();
-    this.appendFindings();
+    this.appendFindings(false, Math.max(batchSize, keep));
   }
 
-  appendFindings(focus = false) {
-    const end = Math.min(this.shown + batchSize, this.decorations.size);
+  appendFindings(focus = false, count = batchSize) {
+    const end = Math.min(this.shown + count, this.decorations.size);
     const fragment = document.createDocumentFragment();
     while (this.shown < end) {
       const { value, from, to } = this.cursor;
@@ -184,7 +203,10 @@ const notation = ViewPlugin.fromClass(class {
   activate(finding: Finding, replace: boolean) {
     const { view } = this;
     if (view.compositionStarted || view.plugin(notation) !== this) return;
-    const { from, to, replacement } = finding;
+    // 一覧は再検査が終わるまで編集前の位置のままなので、編集に合わせてずらす。
+    const from = this.shownChanges ? this.shownChanges.mapPos(finding.from, 1) : finding.from;
+    const to = this.shownChanges ? this.shownChanges.mapPos(finding.to, -1) : finding.to;
+    const { replacement } = finding;
     let valid = false;
     this.decorations.between(from, to, (start, end, mark) => {
       if (start === from && end === to && mark.spec.rule.actual === finding.actual) valid = true;
