@@ -80,13 +80,13 @@ export function indent(view: EditorView, delta: number, tab = false) {
   return replaceRows(view, first, after, shifted, offsets);
 }
 
-function splitBodyRow(view: EditorView, number: number, atEnd = false) {
+function splitBodyRow(view: EditorView, number: number) {
   const { state } = view;
   const line = state.doc.line(number);
   const { main } = state.selection;
   const row = readRow(state, number);
-  const from = atEnd ? line.length : main.from - line.from;
-  const to = atEnd ? line.length : main.to - line.from;
+  const from = main.from - line.from;
+  const to = main.to - line.from;
   const before = sliceRow(row, 0, from);
   const following = sliceRow(row, to);
   if (row.style.kind === "text" && row.style.depth === 0 && row.text.length) {
@@ -125,6 +125,17 @@ function afterBlock(view: EditorView, first: number) {
     if (next.kind === "text" && next.depth === depth && next.number === undefined) return placeCursor(view, after);
   }
   return replaceRows(view, after, after, [emptyRow({ ...plain, depth })]);
+}
+
+export function insertLineBelow(view: EditorView) {
+  if (!single(view)) return !view.compositionStarted;
+  const { state } = view;
+  const [, last] = lineSelection(state);
+  const style = styleAt(state, last);
+  if (style.kind !== "text") return afterBlock(view, last);
+  const after = last === 1 ? 2 : subtreeEnd(state, last);
+  const number = style.number === undefined ? undefined : style.number + 1;
+  return replaceRows(view, after, after, [emptyRow({ ...style, number })]);
 }
 
 export function backspace(view: EditorView) {

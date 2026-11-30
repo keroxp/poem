@@ -76,7 +76,6 @@ const viewItems = [
   ["sidebar-right", "右サイドバー"],
   ["bottom-panel", "下パネル"],
   ["format-bar", "文字装飾バー"],
-  ["zen", "ZEN"],
 ];
 let viewState = { checked: { "sidebar-left": true, "format-bar": true }, shortcuts: {} };
 function registerViewMenu() {
@@ -240,13 +239,13 @@ function setMenu() {
     },
     {
       label: "表示",
-      submenu: viewItems.flatMap(([id, label]) => [...(id === "zen" ? [{ type: "separator" }] : []), {
+      submenu: viewItems.map(([id, label]) => ({
         label,
         type: "checkbox",
         checked: viewState.checked[id] ?? false,
         ...(viewState.shortcuts[id] ? { accelerator: viewState.shortcuts[id], registerAccelerator: false } : {}),
         click: () => editorWindow?.webContents.send("editor-command", `view:${id}`),
-      }]),
+      })),
     },
     { role: "windowMenu", label: "ウィンドウ" },
   ]));

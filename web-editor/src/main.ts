@@ -12,7 +12,7 @@ import { handleLinkClick, noteDecorations } from "./decorations.ts";
 import { format, linkAddress, linkContext, markActive, rubyContext, saveLink, saveRuby, serializeRange } from "./inline.ts";
 import { createNote, note, noteHistory } from "./note.ts";
 import {
-  arrange, backspace, cycleKind, enter, indent, insertCode,
+  arrange, backspace, cycleKind, enter, indent, insertCode, insertLineBelow,
   activeBlock, selectAllMatches, stepLine, stepWord, toggleBlock,
 } from "./outline.ts";
 import { notationCheck } from "./notation.ts";
@@ -23,7 +23,7 @@ import { installEditorSettings } from "./settings.ts";
 import { installLibrary } from "./library.ts";
 import { wordMouseSelection } from "./words.ts";
 import { installOutlineView } from "./outline-view.ts";
-import { acceleratorFor, createBindings } from "./keybindings.ts";
+import { acceleratorFor, createBindings, formatKey } from "./keybindings.ts";
 import { installTools } from "./tools.ts";
 import type { PoemDesktop } from "./types.ts";
 
@@ -86,6 +86,14 @@ function installSidebarLayout() {
     right: { aside: $(".desktop-right-sidebar"), toggle: '.sidebar-toggle[data-side="right"]', min: 160, max: 480, open: "rightOpen", openDefault: false, variable: "--right-sidebar-width", width: "rightWidth", edge: (event: PointerEvent) => innerWidth - event.clientX, sign: -1, keys: ["ArrowLeft", "ArrowRight"], measure: (box: DOMRect) => box.width },
     bottom: { aside: $(".desktop-bottom-panel"), toggle: '.sidebar-toggle[data-side="bottom"]', min: 80, max: 520, open: "bottomOpen", openDefault: false, variable: "--bottom-panel-height", width: "bottomHeight", edge: (event: PointerEvent) => innerHeight - event.clientY - 32, sign: -1, keys: ["ArrowUp", "ArrowDown"], measure: (box: DOMRect) => box.height },
   };
+  if (layout.zenRestore) {
+    // ZENで隠したまま終了した場合は、隠す前の表示に戻す。
+    if (layout.formatOpen === false && Object.values(sides).every(side => layout[side.open] === false)) {
+      for (const side of Object.values(sides)) layout[side.open] = layout.zenRestore[side.open] === true;
+      layout.formatOpen = layout.zenRestore.formatOpen === true;
+    }
+    delete layout.zenRestore;
+  }
   const apply = (persist = true) => {
     for (const side of Object.values(sides)) {
       const open = layout[side.open] ?? side.openDefault;
@@ -102,7 +110,7 @@ function installSidebarLayout() {
     }
   };
   // OSの表示メニューに、開閉の状態と現在のショートカットを伝える。変わったときだけ送る。
-  const viewIds = ["sidebar-left", "sidebar-right", "bottom-panel", "zen"];
+  const viewIds = ["sidebar-left", "sidebar-right", "bottom-panel"];
   let sentMenu = "";
   function sendViewMenu() {
     if (!desktop?.setViewMenu) return;
@@ -111,7 +119,6 @@ function installSidebarLayout() {
       "sidebar-right": layout[sides.right.open] ?? sides.right.openDefault,
       "bottom-panel": layout[sides.bottom.open] ?? sides.bottom.openDefault,
       "format-bar": layout.formatOpen ?? true,
-      zen: !anyOpen(),
     };
     const shortcuts: Record<string, string> = {};
     for (const id of viewIds) {
@@ -135,35 +142,26 @@ function installSidebarLayout() {
     apply();
   };
   const toggle = (side: SideSpec) => { layout[side.open] = !(layout[side.open] ?? side.openDefault); apply(); };
-  // ZEN: バーとパネルをすべて隠し、もう一度で元の開閉に戻す。すべて閉じているときは、直前の状態か、既定(左サイドバーと文字装飾バー)に戻す。
-  const anyOpen = () => Object.values(sides).some(side => layout[side.open] ?? side.openDefault) || (layout.formatOpen ?? true);
-  function zen() {
-    if (anyOpen()) {
-      layout.zenRestore = Object.fromEntries([
-        ...Object.values(sides).map(side => [side.open, layout[side.open] ?? side.openDefault]),
-        ["formatOpen", layout.formatOpen ?? true],
-      ]);
-      for (const side of Object.values(sides)) layout[side.open] = false;
-      layout.formatOpen = false;
-    } else {
-      const back = layout.zenRestore ?? { [sides.left.open]: true, formatOpen: true };
-      for (const side of Object.values(sides)) layout[side.open] = back[side.open] === true;
-      layout.formatOpen = back.formatOpen === true;
-      delete layout.zenRestore;
-    }
-    apply();
-  }
   for (const side of Object.values(sides)) $(side.toggle).addEventListener("click", () => toggle(side));
   const toggles: Record<string, SideSpec> = { "sidebar-left": sides.left, "sidebar-right": sides.right, "bottom-panel": sides.bottom };
+  function updateToggleTitles() {
+    for (const [id, side] of Object.entries(toggles)) {
+      const button = $(side.toggle);
+      const label = button.getAttribute("aria-label")!;
+      const key = bindings.keys(id)[0];
+      button.title = key ? `${label}（${formatKey(key)}）` : label;
+    }
+  }
+  updateToggleTitles();
+  bindings.subscribe(updateToggleTitles);
   window.addEventListener("keydown", event => {
     if (event.isComposing || document.querySelector("dialog[open]")) return;
     const id = bindings.match(event);
     const side = id ? toggles[id] : undefined;
-    if (!side && id !== "zen") return;
+    if (!side) return;
     event.preventDefault();
     event.stopPropagation();
-    if (side) toggle(side);
-    else zen();
+    toggle(side);
   }, true);
   for (const side of Object.values(sides)) {
     const resizer = $(".desktop-sidebar-resizer", side.aside);
@@ -199,8 +197,7 @@ function installSidebarLayout() {
       if (id === "format-bar") {
         layout.formatOpen = !(layout.formatOpen ?? true);
         apply();
-      } else if (id === "zen") zen();
-      else if (toggles[id]) toggle(toggles[id]);
+      } else if (toggles[id]) toggle(toggles[id]);
     },
     isOpen: (name: Side) => layout[sides[name].open] ?? sides[name].openDefault,
     setOpen(name: Side, open: boolean) {
@@ -349,8 +346,7 @@ const actions: Record<string, Command> = {
 // 固定のキー。設定画面では変更できない。
 const fixedKeys: { key: string; run: Command; shift?: Command }[] = [
   { key: "Enter", run: enter },
-  // 標準の「下に空行を挿入」は、行の階層や装飾を置き去りにするので使わない。
-  { key: "Mod-Enter", run: () => true },
+  { key: "Mod-Enter", run: insertLineBelow },
   { key: "Backspace", run: backspace },
   { key: "Tab", run: view => indent(view, 1, true), shift: view => indent(view, -1, true) },
   { key: "Escape", run: view => simplifySelection(view) || temporarilySetTabFocusMode(view) },
@@ -367,6 +363,7 @@ const commandRuns: Record<string, Command> = {
   kind: cycleKind,
   "kind-back": view => cycleKind(view, true),
   "insert-code": insertCode,
+  bold: actions.bold,
   italic: actions.italic,
   underline: actions.underline,
   emphasis: actions.emphasis,
