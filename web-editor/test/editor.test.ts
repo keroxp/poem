@@ -9,7 +9,7 @@ import { automaticLinks, format, markActive, rubyContext, saveRuby, serializeRan
 import type { Row, Span } from "../src/note.ts";
 import { createNote, inlineAt, note, noteHistory, plain, readRow, styleAt } from "../src/note.ts";
 import { wordAt } from "../src/words.ts";
-import { activeBlock, arrange, toggleBlock, backspace, cycleKind, enter, indent, insertCode, selectAllMatches, stepLine, stepWord } from "../src/outline.ts";
+import { activeBlock, arrange, toggleBlock, backspace, cycleKind, enter, indent, insertCode, insertLineBelow, selectAllMatches, stepLine, stepWord } from "../src/outline.ts";
 
 const text = (text: string, depth = 0, spans?: Span[]): Row => ({ text, style: { ...plain, depth }, spans: spans as Span[] });
 
@@ -61,6 +61,36 @@ test("Enter moves from title to body, splits root headings and exits empty list 
   enter(view);
   assert.deepEqual(rows(view).slice(3), [["", 0, "text"], ["", 0, "text"]]);
   assert.equal(view.state.selection.main.head, view.state.doc.length);
+});
+
+test("Command+Enter inserts a sibling after descendants without splitting the current line", () => {
+  const view = editor([text("Title"), text("Heading"), text("Child", 1), text("Next")]);
+  view.at(2, 3);
+  insertLineBelow(view);
+  assert.deepEqual(rows(view), [
+    ["Title", 0, "text"], ["Heading", 0, "text"], ["Child", 1, "text"], ["", 0, "text"], ["Next", 0, "text"],
+  ]);
+  assert.equal(view.state.selection.main.head, view.state.doc.line(4).from);
+  undo(view);
+  assert.equal(view.state.doc.lines, 4);
+});
+
+test("Command+Enter exits code and quote blocks at their depth", () => {
+  for (const kind of ["code", "quote"] as const) {
+    const view = editor([text("Title"), text("Heading"),
+      { text: "first", style: { kind, depth: 1 } }, { text: "second", style: { kind, depth: 1 } },
+      text("Next", 1)]);
+    view.at(3, 2);
+    insertLineBelow(view);
+    assert.deepEqual(rows(view).slice(2), [
+      ["first", 1, kind], ["second", 1, kind], ["", 1, "text"], ["Next", 1, "text"],
+    ]);
+    assert.equal(view.state.selection.main.head, view.state.doc.line(5).from);
+    view.at(3, 2);
+    insertLineBelow(view);
+    assert.equal(view.state.doc.lines, 6);
+    assert.equal(view.state.selection.main.head, view.state.doc.line(5).from);
+  }
 });
 
 test("outdenting to a parent level preserves siblings, and move/duplicate carry descendants and marks", () => {

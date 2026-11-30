@@ -17,6 +17,7 @@ export const commands: Command[] = [
   { id: "kind", group: "ブロック", label: "種類を切り替える", keys: ["Alt-Tab"] },
   { id: "kind-back", group: "ブロック", label: "種類を逆順に切り替える", keys: ["Alt-Shift-Tab"] },
   { id: "insert-code", group: "ブロック", label: "コードブロックを挿入", keys: ["Ctrl-Meta-c", "Ctrl-Alt-c"] },
+  { id: "bold", group: "文字装飾", label: "太字", keys: ["Mod-b"] },
   { id: "italic", group: "文字装飾", label: "斜体", keys: ["Mod-i"] },
   { id: "underline", group: "文字装飾", label: "下線", keys: ["Mod-u"] },
   { id: "emphasis", group: "文字装飾", label: "傍点", keys: ["Mod-Shift-e"] },
@@ -26,10 +27,9 @@ export const commands: Command[] = [
   { id: "grow-back", group: "選択", label: "単語の選択を縮める", keys: ["Mod-Shift-d"] },
   { id: "line", group: "選択", label: "行を選択・広げる", keys: ["Mod-l"] },
   { id: "line-back", group: "選択", label: "行の選択を縮める", keys: ["Mod-Shift-l"] },
-  { id: "sidebar-left", group: "表示", label: "左サイドバーを開閉", keys: ["Mod-b"] },
-  { id: "sidebar-right", group: "表示", label: "右サイドバーを開閉", keys: ["Mod-Alt-b"] },
+  { id: "sidebar-left", group: "表示", label: "左サイドバーを開閉", keys: ["Mod-Shift-s"] },
+  { id: "sidebar-right", group: "表示", label: "右サイドバーを開閉", keys: ["Mod-Shift-b"] },
   { id: "bottom-panel", group: "表示", label: "下パネルを開閉", keys: ["Mod-j"] },
-  { id: "zen", group: "表示", label: "ZEN（バーとパネルをすべて隠す・戻す）", keys: ["Mod-Enter"] },
 ];
 
 export const groupNames = [...new Set(commands.map(command => command.group))];
