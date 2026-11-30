@@ -160,6 +160,7 @@ select:focus-visible {
 }
 
 #editor .note-heading {
+  padding-bottom: 0.25rem;
   font-size: 1.125rem;
   font-weight: 650;
 }
