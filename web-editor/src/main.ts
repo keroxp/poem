@@ -6,7 +6,7 @@ import type { Extension } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder, scrollPastEnd } from "@codemirror/view";
 import { $, $$ } from "./dom.ts";
 import type { Mark, Row } from "./note.ts";
-import { forgetCopy, pasteRich, rememberCopy } from "./clipboard.ts";
+import { copiedRows, forgetCopy, pasteRich, rememberCopy, toHtml } from "./clipboard.ts";
 import { searchExtension, searchKeymap } from "./search.ts";
 import { handleLinkClick, noteDecorations } from "./decorations.ts";
 import { format, linkAddress, linkContext, markActive, rubyContext, saveLink, saveRuby, serializeRange } from "./inline.ts";
@@ -292,9 +292,12 @@ function editRuby(view: EditorView) {
 function copySelection(event: ClipboardEvent, view: EditorView, cut: boolean) {
   const { state } = view;
   if (state.selection.ranges.every(range => range.empty) || view.compositionStarted) return false;
-  const text = state.selection.ranges.filter(range => !range.empty)
-    .map(range => serializeRange(state, range.from, range.to)).join("\n");
+  const ranges = state.selection.ranges.filter(range => !range.empty);
+  const text = ranges.map(range => serializeRange(state, range.from, range.to)).join("\n");
   event.clipboardData!.setData("text/plain", text);
+  // リッチテキストを読む貼り付け先(テキストエディットなど)で、リスト・引用・コードの見栄えを保つ。
+  event.clipboardData!.setData("text/html", ranges
+    .map(range => toHtml(copiedRows(state, range.from, range.to), state.doc.lineAt(range.from).number === 1)).join(""));
   const { main } = state.selection;
   if (state.selection.ranges.length === 1) rememberCopy(state, main.from, main.to, text);
   else forgetCopy();

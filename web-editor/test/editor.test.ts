@@ -4,7 +4,7 @@ import { history, redo, undo } from "@codemirror/commands";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import type { TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { insertRows, parseNotation, pasteRich } from "../src/clipboard.ts";
+import { insertRows, parseNotation, pasteRich, toHtml } from "../src/clipboard.ts";
 import { automaticLinks, format, markActive, rubyContext, saveRuby, serializeRange, linkAddress, linkContext, saveLink } from "../src/inline.ts";
 import type { Row, Span } from "../src/note.ts";
 import { createNote, inlineAt, note, noteHistory, plain, readRow, styleAt } from "../src/note.ts";
@@ -387,6 +387,29 @@ test("pasting 《》 notation restores ruby and emphasis dots", () => {
   assert.equal(view.state.doc.toString(), "Title\na漢字\n次b");
   assert.deepEqual(view.row(2).spans, [{ mark: "ruby", from: 1, to: 3, value: "かんじ" }]);
   assert.deepEqual(view.row(3).spans, [{ mark: "ruby", from: 0, to: 1, value: "つぎ" }]);
+});
+
+test("toHtml keeps the title, decorations, nested lists, quotes and code", () => {
+  const rows = [
+    { text: "題", style: { kind: "text", depth: 0 } },
+    { text: "a<b", style: { kind: "text", depth: 0 }, spans: [{ mark: "bold" as const, from: 0, to: 1, value: true }, { mark: "link" as const, from: 2, to: 3, value: "https://x.test" }] },
+    { text: "漢字", style: { kind: "text", depth: 1 }, spans: [{ mark: "ruby" as const, from: 0, to: 2, value: "かんじ" }] },
+    { text: "子", style: { kind: "text", depth: 2 } },
+    { text: "番号", style: { kind: "text", depth: 1, number: 3 } },
+    { text: "引用", style: { kind: "quote", depth: 1 } },
+    { text: "x = 1", style: { kind: "code", depth: 0 } },
+    { text: "y = 2", style: { kind: "code", depth: 0 } },
+    { text: "項目", style: { kind: "text", depth: 1 } },
+    { text: "z", style: { kind: "code", depth: 1 } },
+  ];
+  assert.equal(toHtml(rows, true), [
+    "<h1>題</h1>",
+    '<p><b>a</b>&lt;<a href="https://x.test">b</a></p>',
+    "<ul><li><ruby>漢字<rt>かんじ</rt></ruby><ul><li>子</li></ul></li>",
+    '</ul><ol start="3"><li>番号</li></ol><ul><li><blockquote>引用</blockquote></li></ul>',
+    "<pre><code>x = 1\ny = 2</code></pre>",
+    "<ul><li>項目<pre><code>z</code></pre></li></ul>",
+  ].join(""));
 });
 
 test("undo and redo restore the formatting of an entire typing group", () => {
