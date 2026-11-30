@@ -3,12 +3,11 @@ import type { ChangeSet, EditorState, Range, Text } from "@codemirror/state";
 import { StateEffect, Transaction } from "@codemirror/state";
 import type { DecorationSet, EditorView, ViewUpdate } from "@codemirror/view";
 import { Decoration, ViewPlugin, hoverTooltip } from "@codemirror/view";
-import { automaticLinks } from "./inline.ts";
-import { lineStyle, note } from "./note.ts";
+import { note } from "./note.ts";
+import type { Finding, Rule } from "./notation-findings.ts";
+import { checkable, checkableLine, followFindings, isShown, listedFinding, recheckFindings, urlsIn } from "./notation-findings.ts";
 import ruleSource from "./notation-rules.tsv?raw";
 
-interface Rule { actual: string; replacement: string }
-interface Finding extends Rule { from: number; to: number }
 interface Baseline { doc: Text; decorations: DecorationSet }
 interface Line { text: string; from: number; to: number }
 
@@ -25,19 +24,12 @@ function inspectLine(state: EditorState, line: Line, findings: Range<Decoration>
   variants.lastIndex = 0;
   let match = variants.exec(line.text);
   if (!match) return;
-  const { rows, inline } = state.field(note);
-  if (lineStyle(rows, line.from).kind !== "text") return;
-  const urls = [...automaticLinks(state, line)];
+  if (!checkableLine(state, line)) return;
+  const urls = urlsIn(state, line);
   do {
     const [actual] = match;
     const from = line.from + match.index, to = from + actual.length;
-    let protectedText = urls.some(url => url.from < to && url.to > from);
-    for (const name of ["code", "link", "ruby"] as const) {
-      inline[name].between(from, to, (markFrom, markTo) => {
-        if (markFrom < to && markTo > from) protectedText = true;
-      });
-    }
-    if (!protectedText) findings.push(byActual.get(actual)!.range(from, to));
+    if (checkable(state, urls, from, to)) findings.push(byActual.get(actual)!.range(from, to));
   } while ((match = variants.exec(line.text)));
 }
 
@@ -60,13 +52,13 @@ function scanRange(doc: Text, baseline: Baseline | undefined, changes: ChangeSet
   return { from: Math.max(from, doc.line(1).to + 1), to, retained };
 }
 
-function fixButton(plugin: { activate(finding: Finding, replace: boolean): void }, finding: Finding) {
+function fixButton(finding: Finding, fix: () => void) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "notation-fix";
   button.textContent = "修正";
   button.setAttribute("aria-label", `「${finding.actual}」を「${finding.replacement}」に修正`);
-  button.addEventListener("click", () => plugin.activate(finding, true));
+  button.addEventListener("click", fix);
   return button;
 }
 
@@ -81,6 +73,8 @@ const notation = ViewPlugin.fromClass(class {
   count = document.querySelector<HTMLElement>("#notation-count")!;
   baseline: Baseline | undefined;
   changes: ChangeSet | undefined;
+  // 一覧を作った時点の指摘と、それ以降の編集。一覧の項目はその時点の位置を持つ。
+  listed: DecorationSet = Decoration.none;
   shownChanges: ChangeSet | undefined;
   cursor!: ReturnType<DecorationSet["iter"]>;
 
@@ -90,16 +84,6 @@ const notation = ViewPlugin.fromClass(class {
     this.more.onclick = () => this.appendFindings(true);
     this.render("確認中…");
     this.schedule();
-  }
-
-  // 編集のたびに指摘を消すとインラインの波線がチラつくので、再検査が終わるまでは
-  // 直前の結果を編集に追従させて表示し続ける。編集された範囲にかかる指摘だけ古いので外す。
-  follow(changes: ChangeSet) {
-    const edited: [number, number][] = [];
-    changes.iterChangedRanges((_fromA, _toA, fromB, toB) => edited.push([fromB, toB]));
-    return this.decorations.map(changes).update({
-      filter: (from, to) => !edited.some(([start, end]) => from < end && to > start),
-    });
   }
 
   schedule() {
@@ -135,10 +119,15 @@ const notation = ViewPlugin.fromClass(class {
     const before = update.startState.field(note), after = update.state.field(note);
     if (update.docChanged || before.rows !== after.rows ||
         (["code", "link", "ruby"] as const).some(mark => before.inline[mark] !== after.inline[mark])) {
-      // 表示中の指摘は、編集がどんな取引でも位置を追従させて残す。
+      // 編集のたびに指摘を消すと波線がチラつくので、再検査が終わるまでは
+      // 直前の結果を編集に追従させて表示し続ける。
       if (update.docChanged) {
         this.shownChanges = this.shownChanges ? this.shownChanges.compose(update.changes) : update.changes;
-        this.decorations = this.follow(update.changes);
+        this.decorations = followFindings(this.decorations, update.changes);
+      }
+      // 行の種類やインラインの装飾が変わったら、もう対象でない指摘をすぐ外す。
+      if (!update.docChanged || update.transactions.some(tr => tr.effects.length)) {
+        this.decorations = recheckFindings(this.decorations, update.state);
       }
       // 再検査を差分で済ませられるのは、文書の変更だけの取引が続いたときに限る。
       if (this.baseline && update.docChanged && update.transactions.every(tr => !tr.effects.length)) {
@@ -147,6 +136,7 @@ const notation = ViewPlugin.fromClass(class {
         this.baseline = undefined;
         this.changes = undefined;
       }
+      this.setStatus("確認中…");
       this.schedule();
     }
     for (const transaction of update.transactions) {
@@ -155,7 +145,6 @@ const notation = ViewPlugin.fromClass(class {
         this.decorations = effect.value;
         this.baseline = { doc: update.state.doc, decorations: this.decorations };
         this.changes = undefined;
-        this.shownChanges = undefined;
         const count = this.decorations.size;
         this.count.textContent = count ? count.toLocaleString("ja") : "";
         this.render(count ? `${count.toLocaleString("ja")}件の指摘` : "指摘はありません");
@@ -163,18 +152,25 @@ const notation = ViewPlugin.fromClass(class {
     }
   }
 
-  render(message: string) {
+  setStatus(message: string) {
     if (this.status.textContent !== message) this.status.textContent = message;
+  }
+
+  render(message: string) {
+    this.setStatus(message);
     // 再検査のたびに一覧が先頭へ戻らないよう、表示済みの件数まで作り直す。
-    const keep = this.shown;
+    // 広げた件数が多いと入力が止まるたびに重くなるので、作り直すのは一定の件数までにする。
+    const keep = Math.min(this.shown, batchSize * 5);
     this.list.replaceChildren();
     this.shown = 0;
-    this.cursor = this.decorations.iter();
+    this.listed = this.decorations;
+    this.shownChanges = undefined;
+    this.cursor = this.listed.iter();
     this.appendFindings(false, Math.max(batchSize, keep));
   }
 
   appendFindings(focus = false, count = batchSize) {
-    const end = Math.min(this.shown + count, this.decorations.size);
+    const end = Math.min(this.shown + count, this.listed.size);
     const fragment = document.createDocumentFragment();
     while (this.shown < end) {
       const { value, from, to } = this.cursor;
@@ -183,35 +179,29 @@ const notation = ViewPlugin.fromClass(class {
       this.shown++;
       const item = document.createElement("li");
       const jump = document.createElement("button");
-      const line = this.view.state.doc.lineAt(finding.from).number;
+      const line = this.view.state.doc.lineAt(listedFinding(finding, this.shownChanges).from).number;
       jump.type = "button";
       jump.className = "notation-jump";
       jump.textContent = `${finding.actual} → ${finding.replacement}`;
       const location = document.createElement("span");
       location.textContent = `${line}行`;
       jump.append(location);
-      jump.addEventListener("click", () => this.activate(finding, false));
-      item.append(jump, fixButton(this, finding));
+      jump.addEventListener("click", () => this.activate(listedFinding(finding, this.shownChanges), false));
+      item.append(jump, fixButton(finding, () => this.activate(listedFinding(finding, this.shownChanges), true)));
       fragment.append(item);
     }
     const first = fragment.firstElementChild;
     this.list.append(fragment);
-    this.more.hidden = this.shown >= this.decorations.size;
+    this.more.hidden = this.shown >= this.listed.size;
     if (focus) (first?.firstElementChild as HTMLElement | undefined)?.focus();
   }
 
+  /** finding は現在の文書の位置で渡す。 */
   activate(finding: Finding, replace: boolean) {
     const { view } = this;
     if (view.compositionStarted || view.plugin(notation) !== this) return;
-    // 一覧は再検査が終わるまで編集前の位置のままなので、編集に合わせてずらす。
-    const from = this.shownChanges ? this.shownChanges.mapPos(finding.from, 1) : finding.from;
-    const to = this.shownChanges ? this.shownChanges.mapPos(finding.to, -1) : finding.to;
-    const { replacement } = finding;
-    let valid = false;
-    this.decorations.between(from, to, (start, end, mark) => {
-      if (start === from && end === to && mark.spec.rule.actual === finding.actual) valid = true;
-    });
-    if (!valid) return;
+    if (!isShown(this.decorations, finding)) return;
+    const { from, to, replacement } = finding;
     const range = { anchor: from, head: replace ? from + replacement.length : to };
     view.dispatch({
       selection: range,
@@ -254,7 +244,7 @@ export const notationCheck = [
       create() {
         const dom = document.createElement("div");
         dom.className = "notation-tooltip";
-        dom.append(`${found.actual} → ${found.replacement}`, fixButton(plugin!, found));
+        dom.append(`${found.actual} → ${found.replacement}`, fixButton(found, () => plugin!.activate(found, true)));
         return { dom };
       },
     };

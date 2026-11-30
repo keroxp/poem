@@ -239,6 +239,9 @@ export function selectionOffsets(state: EditorState, first: number): [number, nu
   return [state.selection.main.anchor - start, state.selection.main.head - start];
 }
 
+const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff;
+const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
+
 export function replaceRows(view: EditorView, first: number, after: number, replacement: Row[], offsets: [number, number] = [0, 0]) {
   const { state } = view;
   const { doc } = state;
@@ -258,6 +261,9 @@ export function replaceRows(view: EditorView, first: number, after: number, repl
   let prefix = 0, suffix = 0;
   while (prefix < shorter && current[prefix] === insert[prefix]) prefix++;
   while (suffix < shorter - prefix && current[current.length - 1 - suffix] === insert[insert.length - 1 - suffix]) suffix++;
+  // サロゲートペアの途中で変更範囲を切らない。
+  if (prefix && isHighSurrogate(current.charCodeAt(prefix - 1))) prefix--;
+  if (suffix && isLowSurrogate(current.charCodeAt(current.length - suffix))) suffix--;
   const changes = state.changes(current === insert ? [] : {
     from: from + prefix,
     to: end - suffix,
