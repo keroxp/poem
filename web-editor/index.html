@@ -9,22 +9,22 @@
   <body>
     <aside class="desktop-sidebar" aria-label="文書一覧" hidden>
       <nav class="desktop-notes" aria-label="文書">
-        <header class="desktop-library-header">
+        <header class="panel-header desktop-library-header">
           <h2>文書</h2>
         </header>
-        <div class="desktop-library"></div>
-        <button type="button" data-sample="long">
-          <span class="desktop-note-icon" aria-hidden="true"></span>
-          <span class="desktop-note-title">川沿いの観察ノート</span>
-          <span class="desktop-note-size">10万行</span>
+        <div class="desktop-library list-view"></div>
+        <button type="button" class="list-row" data-sample="long">
+          <span class="desktop-note-icon list-row-icon" aria-hidden="true"></span>
+          <span class="desktop-note-title list-row-label">川沿いの観察ノート</span>
+          <span class="desktop-note-size list-row-meta">10万行</span>
         </button>
       </nav>
       <div class="desktop-sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="サイドバーの幅" tabindex="0" title="ドラッグで幅を変更（ダブルクリックで元に戻す）"></div>
     </aside>
     <aside class="desktop-right-sidebar" aria-label="アウトライン" hidden>
       <section class="outline-panel" aria-labelledby="outline-title">
-        <header class="desktop-library-header"><h2 id="outline-title">アウトライン</h2></header>
-        <ol class="outline-list"></ol>
+        <header class="panel-header desktop-library-header"><h2 id="outline-title">アウトライン</h2></header>
+        <ol class="outline-list list-view"></ol>
       </section>
       <div class="desktop-sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="右サイドバーの幅" tabindex="0" title="ドラッグで幅を変更（ダブルクリックで元に戻す）"></div>
     </aside>
@@ -92,10 +92,10 @@
     <main id="editor" aria-label="エディタ"></main>
     <section class="desktop-bottom-panel" aria-label="下部パネル" hidden>
       <section class="notation-panel" aria-labelledby="notation-title">
-        <header class="desktop-library-header"><h2 id="notation-title">校正 <span id="notation-count" class="panel-count"></span></h2></header>
+        <header class="panel-header desktop-library-header"><h2 id="notation-title">校正 <span id="notation-count" class="panel-count"></span></h2></header>
         <p id="notation-status" role="status"></p>
-        <ul id="notation-findings"></ul>
-        <button type="button" id="notation-more" hidden>もっと見る</button>
+        <ul id="notation-findings" class="list-view"></ul>
+        <button type="button" id="notation-more" class="list-row list-row-more" hidden>もっと見る</button>
       </section>
       <div class="desktop-sidebar-resizer" role="separator" aria-orientation="horizontal" aria-label="下部パネルの高さ" tabindex="0" title="ドラッグで高さを変更（ダブルクリックで元に戻す）"></div>
     </section>

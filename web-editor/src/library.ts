@@ -126,11 +126,12 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     for (const record of notes.values()) {
       const button = document.createElement("button");
       button.type = "button";
+      button.className = "list-row";
       const icon = document.createElement("span");
-      icon.className = "desktop-note-icon";
+      icon.className = "desktop-note-icon list-row-icon";
       icon.setAttribute("aria-hidden", "true");
       const title = document.createElement("span");
-      title.className = "desktop-note-title";
+      title.className = "desktop-note-title list-row-label";
       title.textContent = displayTitle(record);
       button.append(icon, title);
       button.addEventListener("click", () => { open(record.id).catch(report); });

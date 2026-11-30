@@ -1,0 +1,183 @@
+/*
+ * 一覧(リストビュー)の共通スタイル。
+ * 文書一覧・アウトライン・校正結果・道具のメニューなど、エディタ以外の一覧はすべてこれを使う。
+ *
+ *   .panel-header > h2      パネルの見出し(横に件数 .panel-count と操作ボタンを置ける)
+ *   .list-view              一覧の入れ物(ul / ol / div)。行の間隔をそろえる
+ *   .list-row               1行。ボタンそのもの、またはボタンを含む li
+ *     .list-row-icon        先頭のアイコン(任意)
+ *     .list-row-label       行の本文。1行に収め、はみ出しは省略する
+ *     .list-row-meta        末尾の補足(行番号、件数など)
+ *     .list-row-action      末尾の操作ボタン(「修正」など)
+ *   .list-row-main          行に操作ボタンがあるときの、行の主ボタン(li.list-row の中に置く)
+ *   .list-row-more          一覧の最後の「もっと見る」
+ *
+ * 状態: ホバーは --surface、選択中(aria-current / aria-checked="true" のメニュー以外)は --selected。
+ * 寸法は下の変数で決まる。テーマの角丸は --theme-control-radius から受け取る。
+ */
+.desktop {
+  --list-row-height: 34px;
+  --list-row-pad: 9px;
+  --list-row-gap: 2px;
+  --list-row-radius: var(--theme-control-radius, 6px);
+  --list-font-size: 0.875rem;
+  --list-meta-font-size: 0.75rem;
+  --list-icon-gap: 8px;
+}
+
+/* 見出し。文字とボタンを同じ高さの中央にそろえ、文字の左端を行の本文にそろえる。 */
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  min-height: 28px;
+  margin-block-end: 4px;
+}
+.panel-header h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding-inline: var(--list-row-pad);
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--list-font-size);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 見出しの横に出す件数。 */
+.panel-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 1.6em;
+  height: 1.6em;
+  margin-inline-start: 0.5em;
+  padding-inline: 0.45em;
+  border-radius: 999px;
+  color: var(--paper);
+  background: var(--accent);
+  font-size: var(--list-meta-font-size);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  vertical-align: 0.08em;
+}
+.panel-count:empty { display: none; }
+
+/* 見出しの横の小さな操作ボタン(折りたたみ・場所の変更)。 */
+.panel-header-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  min-width: 0;
+  height: 26px;
+  min-height: 0;
+  padding: 0;
+  border: var(--theme-border-width, 1px) solid transparent;
+  border-radius: var(--list-row-radius);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.panel-header-button:hover, .panel-header-button[aria-expanded="true"][aria-haspopup] {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.list-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--list-row-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: var(--list-icon-gap);
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--list-row-height);
+  margin: 0;
+  padding: 0 var(--list-row-pad);
+  border: 0;
+  border-radius: var(--list-row-radius);
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  font-size: var(--list-font-size);
+  line-height: 1.3;
+  text-align: start;
+  cursor: pointer;
+}
+.list-row:hover { background: var(--surface); }
+.list-row[aria-current] { color: var(--selected-text); background: var(--selected); }
+.list-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.list-row-icon { flex: none; opacity: 0.72; }
+.list-row-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.list-row-meta {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--list-meta-font-size);
+  font-variant-numeric: tabular-nums;
+}
+.list-row[aria-current] .list-row-meta { color: inherit; opacity: 0.8; }
+
+/* 操作ボタンを持つ行。行全体がホバーの対象になり、主ボタンは行いっぱいに広がる。 */
+li.list-row { cursor: default; padding-inline-end: 3px; }
+.list-row-main {
+  display: flex;
+  align-items: center;
+  gap: var(--list-icon-gap);
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.list-row-main:hover { border-color: transparent; }
+.list-row-main:focus-visible { outline: 0; }
+.list-row:has(> .list-row-main:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.list-row-action {
+  flex: none;
+  min-height: 0;
+  padding: 3px 7px;
+  border: 0;
+  border-radius: calc(var(--list-row-radius) - 2px);
+  color: var(--accent);
+  background: transparent;
+  font: inherit;
+  font-size: var(--list-meta-font-size);
+  cursor: pointer;
+}
+.list-row-action:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+.list-row-more { flex: none; justify-content: center; color: var(--accent); font-size: var(--list-meta-font-size); }
+.list-row-more[hidden] { display: none; }
+
+/* メニューの行。選択中は背景ではなく先頭の印で示す。 */
+.list-row[role^="menuitem"]::before { flex: none; width: 1em; text-align: center; }
+.list-row[role^="menuitem"][aria-checked="true"]::before { content: "✓"; }
+.list-row[role^="menuitem"][aria-checked="false"]::before { content: ""; }

@@ -55,7 +55,7 @@ function scanRange(doc: Text, baseline: Baseline | undefined, changes: ChangeSet
 function fixButton(finding: Finding, fix: () => void) {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "notation-fix";
+  button.className = "notation-fix list-row-action";
   button.textContent = "修正";
   button.setAttribute("aria-label", `「${finding.actual}」を「${finding.replacement}」に修正`);
   button.addEventListener("click", fix);
@@ -178,14 +178,19 @@ const notation = ViewPlugin.fromClass(class {
       this.cursor.next();
       this.shown++;
       const item = document.createElement("li");
+      item.className = "list-row";
       const jump = document.createElement("button");
       const line = this.view.state.doc.lineAt(listedFinding(finding, this.shownChanges).from).number;
       jump.type = "button";
-      jump.className = "notation-jump";
-      jump.textContent = `${finding.actual} → ${finding.replacement}`;
+      jump.className = "notation-jump list-row-main";
+      const label = document.createElement("span");
+      label.className = "list-row-label";
+      label.textContent = `${finding.actual} → ${finding.replacement}`;
+      jump.title = label.textContent;
       const location = document.createElement("span");
+      location.className = "list-row-meta";
       location.textContent = `${line}行`;
-      jump.append(location);
+      jump.append(label, location);
       jump.addEventListener("click", () => this.activate(listedFinding(finding, this.shownChanges), false));
       item.append(jump, fixButton(finding, () => this.activate(listedFinding(finding, this.shownChanges), true)));
       fragment.append(item);
