@@ -1,0 +1,90 @@
+{
+  "fill": {
+    "solid": "srgb:0.22353,0.17255,0.34902,1.00000"
+  },
+  "groups": [
+    {
+      "name": "ペン先",
+      "layers": [
+        {
+          "name": "ペン先",
+          "image-name": "04-nib.png",
+          "glass": false
+        }
+      ],
+      "lighting": "individual",
+      "specular": false,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.3
+      }
+    },
+    {
+      "name": "手前の弧",
+      "layers": [
+        {
+          "name": "手前の弧",
+          "image-name": "03-front-arc.png",
+          "glass": false
+        }
+      ],
+      "lighting": "individual",
+      "specular": false,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.3
+      }
+    },
+    {
+      "name": "外側の弧",
+      "layers": [
+        {
+          "name": "外側の弧",
+          "image-name": "02-outer-arc.png",
+          "glass": false
+        }
+      ],
+      "lighting": "individual",
+      "specular": false,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.3
+      }
+    },
+    {
+      "name": "背面の弧",
+      "layers": [
+        {
+          "name": "背面の弧",
+          "image-name": "01-rear-arc.png",
+          "glass": false
+        }
+      ],
+      "lighting": "individual",
+      "specular": false,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.3
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

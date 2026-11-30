@@ -1,6 +1,7 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { release } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { packager } from "@electron/packager";
@@ -27,6 +28,29 @@ if (!args.length) {
   iconLabel = worktreeId.slice(0, 4).toUpperCase();
 }
 
+function prepareMacIcon(staging) {
+  const icon = path.join(staging, "Poem.icns");
+  if (worktreeId) {
+    const iconSet = path.join(staging, "Poem.iconset");
+    execFileSync(path.join(root, "scripts", "macos-tools.sh"), ["icon", iconSet, worktreeId, iconLabel],
+      { stdio: "inherit" });
+    execFileSync("iconutil", ["-c", "icns", iconSet, "-o", icon], { stdio: "inherit" });
+    return icon;
+  }
+
+  const assets = path.join(here, "assets");
+  cpSync(path.join(assets, "Poem.icns"), icon);
+  const sdk = spawnSync("xcrun", ["--sdk", "macosx", "--show-sdk-version"], { encoding: "utf8" });
+  const hasComposerSupport = Number.parseInt(release(), 10) >= 25
+    && sdk.status === 0 && Number.parseInt(sdk.stdout, 10) >= 26
+    && spawnSync("xcrun", ["--find", "actool"]).status === 0;
+  if (hasComposerSupport) {
+    // Electron Packager picks up the .icon alongside the .icns and compiles Assets.car.
+    cpSync(path.join(assets, "Poem-AppIcon.icon"), path.join(staging, "Poem.icon"), { recursive: true });
+  }
+  return icon;
+}
+
 execFileSync(process.execPath, [process.env.npm_execpath, "--prefix", web, "run", "build"], { stdio: "inherit" });
 mkdirSync(destination, { recursive: true });
 const staging = mkdtempSync(path.join(destination, ".staging-"));
@@ -44,14 +68,6 @@ try {
     name, worktreeId, branch, commit, dirty: dirty === "true",
   }));
 
-  const icon = path.join(staging, "Poem.icns");
-  if (mac) {
-    const iconSet = path.join(staging, "Poem.iconset");
-    execFileSync(path.join(root, "scripts", "macos-tools.sh"), ["icon", iconSet, worktreeId, iconLabel],
-      { stdio: "inherit" });
-    execFileSync("iconutil", ["-c", "icns", iconSet, "-o", icon], { stdio: "inherit" });
-  }
-
   const [packed] = await packager({
     dir: appDir,
     out: path.join(staging, "output"),
@@ -64,7 +80,7 @@ try {
     quiet: true,
     prune: false,
     ...(mac ? {
-      icon,
+      icon: prepareMacIcon(staging),
       osxSign: {
         identity: "-",
         identityValidation: false,
