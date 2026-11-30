@@ -142,8 +142,7 @@
   background: transparent;
 }
 
-.desktop .editor-actions > button:hover, .desktop .editor-actions summary:hover,
-.desktop-format button:hover, .desktop .editor-actions details[open] summary {
+.desktop .editor-actions > button:hover, .desktop .editor-actions summary:hover, .desktop .editor-actions details[open] summary {
   border-color: var(--border);
   background: var(--surface);
 }
@@ -278,7 +277,6 @@
 /* macOSの信号ボタンは、左のサイドバーを閉じると本文側の最上段に重なる。 */
 .desktop[data-platform="darwin"][data-sidebar-open="false"] .desktop-topbar { padding-inline-start: 84px; }
 .desktop-topbar > .sidebar-toggle[data-side="right"] { margin-inline-start: auto; }
-.sidebar-toggle:hover, .topbar-button:hover { background: var(--surface); color: var(--text); }
 
 .sidebar-toggle, .topbar-button {
   display: none;
@@ -352,7 +350,6 @@
 }
 .desktop-tab-close svg { transform: rotate(45deg); }
 .desktop-tab:hover .desktop-tab-close, .desktop-tab[aria-selected="true"] .desktop-tab-close, .desktop-tab-close:focus-visible { opacity: 1; }
-.desktop-tab-close:hover { border-color: var(--border); background: var(--surface); color: var(--text); }
 
 /* 右サイドバーのアウトライン。 */
 .desktop-right-sidebar { display: flex; flex-direction: column; }

@@ -69,7 +69,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
       title.addEventListener("click", () => { open(id).catch(report); });
       const close = document.createElement("button");
       close.type = "button";
-      close.className = "desktop-tab-close";
+      close.className = "desktop-tab-close bar-button";
       close.title = "タブを閉じる";
       close.setAttribute("aria-label", "タブを閉じる");
       // 「+」ボタンのアイコンと同じ図形(CSSで45度回して×にする)。

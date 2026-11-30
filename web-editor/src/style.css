@@ -280,6 +280,17 @@ button, .editor-actions summary {
 }
 
 button:hover, .editor-actions summary:hover { border-color: var(--markup); }
+
+/*
+ * バーのボタン(.bar-button): 上端バー・ステータスバー・文字装飾バー・タブの閉じる・パネル見出し・検索バー。
+ * ふだんの見た目は各バーで決め、ホバーと開いているメニューのボタンはここでそろえる。
+ * 押した状態(aria-pressed)の色は各バーの指定が優先する。
+ */
+.bar-button:hover, .bar-button[aria-haspopup][aria-expanded="true"] {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
 button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--accent); }
 
 .editor-actions {
@@ -422,7 +433,6 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px 
   line-height: 1.2;
   cursor: pointer;
 }
-.find-bar button:hover { border-color: var(--border); background: var(--surface); }
 .find-bar button:focus-visible { outline: 2px solid var(--accent); }
 .find-bar .find-option[aria-pressed="true"] {
   border-color: var(--accent);

@@ -208,7 +208,7 @@ export function installTools(panels: Panels) {
 
     const collapse = document.createElement("button");
     collapse.type = "button";
-    collapse.className = "tool-collapse panel-header-button";
+    collapse.className = "tool-collapse panel-header-button bar-button";
     collapse.title = `「${tool.label}」を折りたたむ・開く`;
     collapse.setAttribute("aria-label", `「${tool.label}」を折りたたむ・開く`);
     collapse.innerHTML = chevron;
@@ -222,7 +222,7 @@ export function installTools(panels: Panels) {
 
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "tool-move panel-header-button";
+    button.className = "tool-move panel-header-button bar-button";
     button.title = `「${tool.label}」の場所を変更`;
     button.setAttribute("aria-label", `「${tool.label}」の場所を変更`);
     button.setAttribute("aria-haspopup", "menu");

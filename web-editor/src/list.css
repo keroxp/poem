@@ -2,7 +2,7 @@
  * 一覧(リストビュー)の共通スタイル。
  * 文書一覧・アウトライン・校正結果・道具のメニューなど、エディタ以外の一覧はすべてこれを使う。
  *
- *   .panel-header > h2      パネルの見出し(横に件数 .panel-count と操作ボタンを置ける)
+ *   .panel-header > h2      パネルの見出し(横に件数 .panel-count と操作ボタン .panel-header-button.bar-button を置ける)
  *   .list-view              一覧の入れ物(ul / ol / div)。行の間隔をそろえる
  *   .list-row               1行。ボタンそのもの、またはボタンを含む li
  *     .list-row-icon        先頭のアイコン(任意)
@@ -82,11 +82,6 @@
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-}
-.panel-header-button:hover, .panel-header-button[aria-expanded="true"][aria-haspopup] {
-  border-color: var(--border);
-  background: var(--surface);
-  color: var(--text);
 }
 
 .list-view {
