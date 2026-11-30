@@ -10,6 +10,8 @@ const formatted = (value: string, ...marks: [Mark, string, MarkValue?][]): Row =
     to: value.indexOf(excerpt) + excerpt.length, value: data })),
 });
 
+// 校正の動作確認のため、表記ゆれ（notation-rules.tsv の語）をわざと含める。
+// 本文の行では指摘され、ルビ・コード・リンク・引用の中では指摘されない。
 export const shortSample = [
   text("朝の散歩"),
   text(""),
@@ -19,15 +21,21 @@ export const shortSample = [
   formatted("橋の下で羽を休めていた白鷺", ["ruby", "白鷺", "しらさぎ"]),
   formatted("開店前のパン屋から流れてきた、焼きたての匂い", ["underline", "焼きたての匂い"]),
   text("次は、店が開く時間に合わせて歩いてみよう。", 2),
-  text("水たまりをよけずに歩いていった子ども", 1),
+  text("水たまりをよけずに歩いていった子供", 1),
   text(""),
   block("いつもの道でも、歩く時間を少し変えると、見慣れた景色に新しいものが混じる。", "quote"),
+  block("子供の足でも、橋まではすぐだった。", "quote"),
   text(""),
   text("次の散歩"),
   formatted("次はカメラを持たずに歩いてみる。目に留まったものを、その場で写真にする代わりに、家に帰ってから一文だけ書いてみたい。", ["bold", "一文だけ"]),
+  text("子供のころに通った道も、ヴィデオに撮って子供たちに見せたい。", 1),
+  formatted("駄菓子屋の前で、子供が手を振っていた。", ["ruby", "子供", "こども"]),
+  formatted("地図アプリのヴァージョンは、設定の ヴァージョン情報 で確かめる。", ["code", "ヴァージョン情報"]),
   formatted("持ち物は地図とメモ帳。カメラは置いていく。", ["strike", "カメラ"]),
   formatted("散歩の経路は walk.txt に残す。", ["code", "walk.txt"]),
   formatted("川の水位は川の防災情報で確かめてから出る。", ["link", "川の防災情報", "https://www.river.go.jp/"]),
+  formatted("公園のウェブサイトと、川の防災情報のウェブサイトを見比べる。",
+    ["link", "川の防災情報のウェブサイト", "https://www.river.go.jp/"]),
   block("home → riverside → bakery → home", "code", 1),
   text(""),
   text("明日はもう一本、川下の橋まで。"),
