@@ -239,6 +239,9 @@ export function selectionOffsets(state: EditorState, first: number): [number, nu
   return [state.selection.main.anchor - start, state.selection.main.head - start];
 }
 
+const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff;
+const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
+
 export function replaceRows(view: EditorView, first: number, after: number, replacement: Row[], offsets: [number, number] = [0, 0]) {
   const { state } = view;
   const { doc } = state;
@@ -250,7 +253,22 @@ export function replaceRows(view: EditorView, first: number, after: number, repl
   const from = removeLastBreak ? start - 1 : start;
   const insert = (prependBreak ? "\n" : "") + replacement.map(row => row.text).join("\n") +
     (after <= doc.lines && replacement.length ? "\n" : "");
-  const changes = state.changes(doc.sliceString(from, end) === insert ? [] : { from, to: end, insert });
+  // 行全体を置き換えず、前後の一致部分を除いた差分だけを変更にする。行全体を置き換えると、
+  // 範囲内の位置がすべて「編集された」扱いになり、校正の指摘などが改行のたびに付け直されてチラつく。
+  // 行の種類とインライン装飾は範囲内を消してから付け直すので、差分を小さくしても結果は変わらない。
+  const current = doc.sliceString(from, end);
+  const shorter = Math.min(current.length, insert.length);
+  let prefix = 0, suffix = 0;
+  while (prefix < shorter && current[prefix] === insert[prefix]) prefix++;
+  while (suffix < shorter - prefix && current[current.length - 1 - suffix] === insert[insert.length - 1 - suffix]) suffix++;
+  // サロゲートペアの途中で変更範囲を切らない。
+  if (prefix && isHighSurrogate(current.charCodeAt(prefix - 1))) prefix--;
+  if (suffix && isLowSurrogate(current.charCodeAt(current.length - suffix))) suffix--;
+  const changes = state.changes(current === insert ? [] : {
+    from: from + prefix,
+    to: end - suffix,
+    insert: insert.slice(prefix, insert.length - suffix),
+  });
   let rows = metadata.rows.update({
     filterFrom: start,
     filterTo: end,
