@@ -77,13 +77,18 @@ const viewItems = [
   ["bottom-panel", "下パネル"],
   ["format-bar", "文字装飾バー"],
 ];
+// エディタの分割。チェックはなく、ショートカットだけをエディタから受け取る。
+const splitItems = [
+  ["split-right", "エディタを右に分割"],
+  ["split-down", "エディタを下に分割"],
+];
 let viewState = { checked: { "sidebar-left": true, "format-bar": true }, shortcuts: {} };
 function registerViewMenu() {
   ipcMain.on("set-view-menu", (event, state) => {
     if (!fromEditor(event) || !state || typeof state !== "object") return;
     const next = { checked: {}, shortcuts: {} };
-    for (const [id] of viewItems) {
-      next.checked[id] = state.checked?.[id] === true;
+    for (const [id] of [...viewItems, ...splitItems]) {
+      if (viewItems.some(([item]) => item === id)) next.checked[id] = state.checked?.[id] === true;
       const accelerator = state.shortcuts?.[id];
       if (mac && typeof accelerator === "string" && /^(?:(?:Ctrl|Alt|Shift|Cmd)\+)*[^+\s]+$/.test(accelerator)) next.shortcuts[id] = accelerator;
     }
@@ -271,13 +276,21 @@ function setMenu() {
     },
     {
       label: "表示",
-      submenu: viewItems.map(([id, label]) => ({
-        label,
-        type: "checkbox",
-        checked: viewState.checked[id] ?? false,
-        ...(viewState.shortcuts[id] ? { accelerator: viewState.shortcuts[id], registerAccelerator: false } : {}),
-        click: () => editorWindow?.webContents.send("editor-command", `view:${id}`),
-      })),
+      submenu: [
+        ...viewItems.map(([id, label]) => ({
+          label,
+          type: "checkbox",
+          checked: viewState.checked[id] ?? false,
+          ...(viewState.shortcuts[id] ? { accelerator: viewState.shortcuts[id], registerAccelerator: false } : {}),
+          click: () => editorWindow?.webContents.send("editor-command", `view:${id}`),
+        })),
+        { type: "separator" },
+        ...splitItems.map(([id, label]) => ({
+          label,
+          ...(viewState.shortcuts[id] ? { accelerator: viewState.shortcuts[id], registerAccelerator: false } : {}),
+          click: () => editorWindow?.webContents.send("editor-command", `view:${id}`),
+        })),
+      ],
     },
     { role: "windowMenu", label: "ウィンドウ" },
   ]));
