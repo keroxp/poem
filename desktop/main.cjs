@@ -77,13 +77,18 @@ const viewItems = [
   ["bottom-panel", "下パネル"],
   ["format-bar", "文字装飾バー"],
 ];
+// エディタの分割。チェックはなく、ショートカットだけをエディタから受け取る。
+const splitItems = [
+  ["split-right", "エディタを右に分割"],
+  ["split-down", "エディタを下に分割"],
+];
 let viewState = { checked: { "sidebar-left": true, "format-bar": true }, shortcuts: {} };
 function registerViewMenu() {
   ipcMain.on("set-view-menu", (event, state) => {
     if (!fromEditor(event) || !state || typeof state !== "object") return;
     const next = { checked: {}, shortcuts: {} };
-    for (const [id] of viewItems) {
-      next.checked[id] = state.checked?.[id] === true;
+    for (const [id] of [...viewItems, ...splitItems]) {
+      if (viewItems.some(([item]) => item === id)) next.checked[id] = state.checked?.[id] === true;
       const accelerator = state.shortcuts?.[id];
       if (mac && typeof accelerator === "string" && /^(?:(?:Ctrl|Alt|Shift|Cmd)\+)*[^+\s]+$/.test(accelerator)) next.shortcuts[id] = accelerator;
     }
@@ -116,10 +121,14 @@ function registerNotes() {
   const operations = {
     list: seed => notes.list(seed),
     open: id => notes.open(id),
-    create: () => notes.create(),
+    create: group => notes.create(group),
+    createGroup: name => notes.createGroup(name),
+    renameGroup: (name, next) => notes.renameGroup(name, next),
+    deleteGroup: name => notes.deleteGroup(name),
+    move: (id, group) => notes.move(id, group),
     save: file => notes.save(file),
     trash: id => notes.trash(id),
-    restore: (id, token) => notes.restore(id, token),
+    restore: (id, token, group) => notes.restore(id, token, group),
     reveal: async id => {
       if (id) {
         const file = await notes.existingPath(id);
@@ -135,16 +144,44 @@ function registerNotes() {
     if (!fromEditor(event) || !Object.hasOwn(operations, command)) throw new Error("Invalid note operation");
     return notes.run(() => operations[command](...args));
   });
-  ipcMain.on("note-menu", (event, id) => {
+  // context: { group } でグループの行、{ groups, group } でメモの行のメニューを出す。
+  ipcMain.on("note-menu", (event, id, context = {}) => {
     if (!fromEditor(event)) return;
-    const command = (label, action) => ({ label, click: () => editorWindow?.webContents.send("editor-command", action, id) });
+    const command = (label, action, arg) => ({
+      label, click: () => editorWindow?.webContents.send("editor-command", action, id, arg),
+    });
+    const groupCommand = (label, action, name, arg) => ({
+      label, click: () => editorWindow?.webContents.send("editor-command", action, name, arg),
+    });
+    const groups = Array.isArray(context.groups) ? context.groups.filter(name => typeof name === "string") : [];
+    if (typeof context.group === "string" && id === undefined) {
+      const name = context.group;
+      Menu.buildFromTemplate([
+        groupCommand("新規メモ", "new-note-in-group", name),
+        groupCommand("名前を変更…", "rename-group", name),
+        { type: "separator" },
+        groupCommand("グループを削除", "delete-group", name),
+      ]).popup({ window: editorWindow });
+      return;
+    }
     if (id === undefined) {
-      Menu.buildFromTemplate([command("Finderで表示", "reveal-library")]).popup({ window: editorWindow });
+      Menu.buildFromTemplate([
+        command("新規グループ…", "new-group"),
+        command("Finderで表示", "reveal-library"),
+      ]).popup({ window: editorWindow });
       return;
     }
     try { notes.path(id); } catch { return; }
+    const current = typeof context.group === "string" ? context.group : "";
+    const targets = [{ label: "(グループなし)", group: "" }, ...groups.map(name => ({ label: name, group: name }))]
+      .filter(target => target.group !== current);
     Menu.buildFromTemplate([
       command("名前を変更…", "rename-note"),
+      { label: "グループへ移動", submenu: [
+        ...targets.map(target => command(target.label, "move-note", target.group)),
+        ...(targets.length ? [{ type: "separator" }] : []),
+        command("新規グループ…", "move-note-new-group"),
+      ] },
       command("Finderで表示", "reveal-note"),
       { type: "separator" },
       command("ゴミ箱に入れる", "trash-note"),
@@ -239,13 +276,21 @@ function setMenu() {
     },
     {
       label: "表示",
-      submenu: viewItems.map(([id, label]) => ({
-        label,
-        type: "checkbox",
-        checked: viewState.checked[id] ?? false,
-        ...(viewState.shortcuts[id] ? { accelerator: viewState.shortcuts[id], registerAccelerator: false } : {}),
-        click: () => editorWindow?.webContents.send("editor-command", `view:${id}`),
-      })),
+      submenu: [
+        ...viewItems.map(([id, label]) => ({
+          label,
+          type: "checkbox",
+          checked: viewState.checked[id] ?? false,
+          ...(viewState.shortcuts[id] ? { accelerator: viewState.shortcuts[id], registerAccelerator: false } : {}),
+          click: () => editorWindow?.webContents.send("editor-command", `view:${id}`),
+        })),
+        { type: "separator" },
+        ...splitItems.map(([id, label]) => ({
+          label,
+          ...(viewState.shortcuts[id] ? { accelerator: viewState.shortcuts[id], registerAccelerator: false } : {}),
+          click: () => editorWindow?.webContents.send("editor-command", `view:${id}`),
+        })),
+      ],
     },
     { role: "windowMenu", label: "ウィンドウ" },
   ]));

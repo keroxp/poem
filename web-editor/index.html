@@ -11,10 +11,12 @@
       <nav class="desktop-notes" aria-label="文書">
         <header class="panel-header desktop-library-header">
           <h2>文書</h2>
+          <button type="button" class="panel-header-button bar-button" data-new-group title="新規グループ" aria-label="新規グループ"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5"/><path d="M9.5 13.5h5"/></svg></button>
+          <button type="button" class="panel-header-button bar-button" data-new-note-list title="新規メモ（⌘N）" aria-label="新規メモ"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 11v6"/><path d="M9 14h6"/></svg></button>
         </header>
         <div class="desktop-library list-view"></div>
         <button type="button" class="list-row" data-sample="long">
-          <span class="desktop-note-icon list-row-icon" aria-hidden="true"></span>
+          <span class="desktop-note-icon list-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg></span>
           <span class="desktop-note-title list-row-label">川沿いの観察ノート</span>
           <span class="desktop-note-size list-row-meta">10万行</span>
         </button>
@@ -30,8 +32,6 @@
     </aside>
     <div class="desktop-topbar">
       <button type="button" class="sidebar-toggle bar-button" title="左サイドバーを開閉" aria-label="左サイドバーを開閉" aria-pressed="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
-      <div class="desktop-tabs" role="tablist" aria-label="開いている文書" hidden></div>
-      <button type="button" class="topbar-button bar-button" data-new-note title="新規メモ（⌘N）" aria-label="新規メモ"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button>
       <button type="button" class="sidebar-toggle bar-button" data-side="right" title="アウトラインを開閉" aria-label="アウトラインを開閉" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg></button>
     </div>
     <header class="toolbar">
@@ -113,6 +113,14 @@
       <div class="dialog-actions">
         <button type="button" data-rename-cancel>キャンセル</button>
         <button type="button" data-rename-confirm>変更</button>
+      </div>
+    </dialog>
+    <dialog id="group-name" aria-labelledby="group-name-title">
+      <h2 id="group-name-title">新規グループ</h2>
+      <label>グループ名 <input type="text"></label>
+      <div class="dialog-actions">
+        <button type="button" data-group-cancel>キャンセル</button>
+        <button type="button" data-group-confirm>決定</button>
       </div>
     </dialog>
     <dialog id="link-dialog" aria-labelledby="link-title">

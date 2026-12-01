@@ -1,9 +1,10 @@
 // Electronなしのブラウザ確認用に、preloadが公開する window.poemDesktop を代替する。
 // 開発サーバー(import.meta.env.DEV)だけで読み込まれ、本番ビルドには含まれない。
 // メモはlocalStorageに保存する。URLに ?desktop=off を付けるとWeb単体の表示になる。
-import type { NoteBody, NoteFile, NoteNode, NoteSummary, PoemDesktop } from "./types.ts";
+import type { NoteBody, NoteFile, NoteNode, NoteMenuContext, NoteSummary, PoemDesktop } from "./types.ts";
 
-interface Store { notes: Record<string, NoteBody>; trash: Record<string, NoteBody> }
+type StoredNote = NoteBody & { group?: string };
+interface Store { notes: Record<string, StoredNote>; trash: Record<string, StoredNote>; groups?: string[] }
 
 const storeKey = "poem-dev-desktop";
 const referenceEpoch = Date.UTC(2001, 0, 1);
@@ -28,10 +29,10 @@ export function installDevDesktop() {
     }
     return "";
   };
-  const summary = ({ id, title, modified, content }: NoteBody): NoteSummary => ({ id, title, modified, preview: title.trim() ? "" : preview(content?.roots ?? []) });
+  const summary = ({ id, title, modified, content, group }: StoredNote): NoteSummary => ({ id, title, modified, preview: title.trim() ? "" : preview(content?.roots ?? []), group: group ?? "" });
 
-  const editListeners: ((command: string, id?: string) => void)[] = [];
-  const emit = (command: string, id?: string) => editListeners.forEach(listener => listener(command, id));
+  const editListeners: ((command: string, id?: string, arg?: string) => void)[] = [];
+  const emit = (command: string, id?: string, arg?: string) => editListeners.forEach(listener => listener(command, id, arg));
 
   const notes: Record<string, (...args: any[]) => unknown> = {
     list(seed: NoteFile) {
@@ -40,13 +41,15 @@ export function installDevDesktop() {
         persist();
       }
       const list = Object.values(store.notes).sort((a, b) => b.modified - a.modified);
-      return { notes: list.map(summary), skipped: 0 };
+      const groups = [...new Set([...(store.groups ?? []), ...list.map(item => item.group ?? "").filter(Boolean)])]
+        .sort((a, b) => a.localeCompare(b, "ja"));
+      return { notes: list.map(summary), groups, skipped: 0 };
     },
     open: (id: string) => structuredClone(store.notes[id]),
-    create() {
-      const item: NoteBody = {
+    create(group?: string) {
+      const item: StoredNote = {
         id: crypto.randomUUID(), title: "無題のメモ", content: { roots: [{ runs: [], children: [] }] },
-        modified: (Date.now() - referenceEpoch) / 1000,
+        modified: (Date.now() - referenceEpoch) / 1000, group: group ?? "",
       };
       store.notes[item.id] = item;
       persist();
@@ -55,7 +58,7 @@ export function installDevDesktop() {
     save({ note }: NoteFile) {
       const id = note.id.toLowerCase();
       if (!store.notes[id]) throw new Error("Note not found");
-      store.notes[id] = { ...note, id };
+      store.notes[id] = { ...note, id, group: store.notes[id]!.group ?? "" };
       persist();
       return summary(store.notes[id]!);
     },
@@ -66,9 +69,36 @@ export function installDevDesktop() {
       persist();
       return token;
     },
-    restore(id: string, token: string) {
+    createGroup(name: string) {
+      if (!name || /[/\\:]/.test(name) || name.startsWith(".")) throw new Error("Invalid group name");
+      if ((store.groups ?? []).includes(name)) throw Object.assign(new Error("Group already exists"), { code: "EEXIST" });
+      store.groups = [...new Set([...(store.groups ?? []), name])];
+      persist();
+      return name;
+    },
+    renameGroup(name: string, next: string) {
+      if (!next || /[/\\:]/.test(next) || next.startsWith(".")) throw new Error("Invalid group name");
+      if (next !== name && (store.groups ?? []).includes(next)) throw Object.assign(new Error("Group already exists"), { code: "EEXIST" });
+      store.groups = (store.groups ?? []).map(group => group === name ? next : group);
+      for (const item of Object.values(store.notes)) if (item.group === name) item.group = next;
+      persist();
+      return next;
+    },
+    deleteGroup(name: string) {
+      if (Object.values(store.notes).some(item => item.group === name)) throw new Error("Group is not empty");
+      store.groups = (store.groups ?? []).filter(group => group !== name);
+      persist();
+    },
+    move(id: string, group?: string) {
+      if (!store.notes[id]) throw Object.assign(new Error("Note not found"), { code: "ENOENT" });
+      store.notes[id]!.group = group ?? "";
+      persist();
+    },
+    restore(id: string, token: string, group?: string) {
       const item = store.trash[token];
       if (!item || item.id !== id) throw new Error("Trash entry does not match note");
+      const known = new Set([...(store.groups ?? []), ...Object.values(store.notes).map(note => note.group ?? "")]);
+      item.group = group && known.has(group) ? group : "";
       store.notes[id] = item;
       delete store.trash[token];
       persist();
@@ -77,7 +107,7 @@ export function installDevDesktop() {
     reveal: () => console.info("[dev-desktop] reveal: ブラウザ確認ではFinderを開きません"),
   };
 
-  function showNoteMenu(id?: string) {
+  function showNoteMenu(id?: string, context: NoteMenuContext = {}) {
     document.querySelector(".dev-note-menu")?.remove();
     const menu = document.createElement("div");
     menu.className = "dev-note-menu";
@@ -87,9 +117,17 @@ export function installDevDesktop() {
       minWidth: "180px", padding: "4px", background: "Canvas", color: "CanvasText",
       border: "1px solid GrayText", borderRadius: "6px", boxShadow: "0 6px 20px #0004", font: "13px system-ui",
     });
-    const items: ([string, string] | null)[] = [
-      ["名前を変更…", "rename-note"], ["Finderで表示", "reveal-note"], null, ["ゴミ箱に入れる", "trash-note"],
-    ];
+    type Item = [string, string, string?] | null;
+    const groups = context.groups ?? [];
+    const targets = ["", ...groups].filter(group => group !== (context.group ?? ""));
+    const items: Item[] = id !== undefined ? [
+      ["名前を変更…", "rename-note"],
+      ...targets.map((group): Item => [`グループへ移動: ${group || "(グループなし)"}`, "move-note", group]),
+      ["新規グループへ移動…", "move-note-new-group"],
+      ["Finderで表示", "reveal-note"], null, ["ゴミ箱に入れる", "trash-note"],
+    ] : context.group !== undefined ? [
+      ["新規メモ", "new-note-in-group"], ["名前を変更…", "rename-group"], null, ["グループを削除", "delete-group"],
+    ] : [["新規グループ…", "new-group"], ["Finderで表示", "reveal-library"]];
     for (const item of items) {
       if (!item) {
         const rule = document.createElement("hr");
@@ -103,7 +141,7 @@ export function installDevDesktop() {
       button.textContent = item[0];
       Object.assign(button.style, { display: "block", width: "100%", padding: "6px 10px", textAlign: "left",
         border: 0, background: "transparent", color: "inherit", font: "inherit", cursor: "default" });
-      button.addEventListener("click", () => { menu.remove(); emit(item[1], id); });
+      button.addEventListener("click", () => { menu.remove(); emit(item[1], id ?? context.group, item[2]); });
       menu.append(button);
     }
     document.body.append(menu);

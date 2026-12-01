@@ -1,6 +1,4 @@
-import {
-  defaultKeymap, history, historyKeymap, redo, simplifySelection, temporarilySetTabFocusMode, undo,
-} from "@codemirror/commands";
+import { defaultKeymap, simplifySelection, temporarilySetTabFocusMode } from "@codemirror/commands";
 import { EditorState, Prec } from "@codemirror/state";
 import type { Extension } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder, scrollPastEnd } from "@codemirror/view";
@@ -10,7 +8,7 @@ import { copiedRows, forgetCopy, pasteRich, rememberCopy, toHtml } from "./clipb
 import { searchExtension, searchKeymap } from "./search.ts";
 import { handleLinkClick, noteDecorations } from "./decorations.ts";
 import { format, linkAddress, linkContext, markActive, rubyContext, saveLink, saveRuby, serializeRange } from "./inline.ts";
-import { createNote, note, noteHistory } from "./note.ts";
+import { note } from "./note.ts";
 import {
   arrange, backspace, cycleKind, enter, indent, insertCode, insertLineBelow,
   activeBlock, selectAllMatches, stepLine, stepWord, toggleBlock,
@@ -27,6 +25,9 @@ import { installOutlineView } from "./outline-view.ts";
 import { acceleratorFor, createBindings, formatKey } from "./keybindings.ts";
 import { installTools } from "./tools.ts";
 import type { PoemDesktop } from "./types.ts";
+import { activeEditor } from "./active-editor.ts";
+import type { Group, SplitDirection } from "./workspace.ts";
+import { createWorkspace, emptyDoc } from "./workspace.ts";
 
 type Side = "left" | "right" | "bottom";
 interface SideSpec {
@@ -111,7 +112,7 @@ function installSidebarLayout() {
     }
   };
   // OSの表示メニューに、開閉の状態と現在のショートカットを伝える。変わったときだけ送る。
-  const viewIds = ["sidebar-left", "sidebar-right", "bottom-panel"];
+  const viewIds = ["sidebar-left", "sidebar-right", "bottom-panel", "split-right", "split-down"];
   let sentMenu = "";
   function sendViewMenu() {
     if (!desktop?.setViewMenu) return;
@@ -217,9 +218,7 @@ const addressInput = $<HTMLInputElement>("#link-address");
 const linkError = $("#link-error");
 const linkRemove = $("#link-remove");
 const formatNumber = new Intl.NumberFormat("ja");
-interface Saved { state: EditorState; scroll: ReturnType<EditorView["scrollSnapshot"]> }
-interface Context { from: number; to: number; doc: EditorState["doc"] }
-const documents = new Map<string, Saved>();
+interface Context { from: number; to: number; doc: EditorState["doc"]; view: EditorView }
 let activeLink: (ReturnType<typeof linkContext> & Context) | undefined;
 let outlineView: ReturnType<typeof installOutlineView> | null | undefined;
 let library: ReturnType<typeof installLibrary> | undefined;
@@ -241,12 +240,36 @@ const toolbarMarks: Record<string, Mark> = {
 const toolbarButtons = $$<HTMLButtonElement>(".editor-actions button[data-action]")
   .filter(button => button.dataset.action! in toolbarMarks || ["quote", "code"].includes(button.dataset.action!));
 
+// デスクトップ版では、文字装飾バーをペインごとに置く(ペインの文書にくっつける)。
+const paneToolbars = new WeakMap<EditorView, HTMLButtonElement[]>();
+const formatTemplate = $(".desktop-format");
+function createPaneToolbar(group: Group) {
+  const bar = document.createElement("div");
+  bar.className = "pane-toolbar";
+  const format = formatTemplate.cloneNode(true) as HTMLElement;
+  format.hidden = false;
+  bar.append(format);
+  bar.addEventListener("mousedown", event => {
+    if ((event.target as Element).closest("button[data-action]")) event.preventDefault();
+  });
+  bar.addEventListener("click", event => {
+    const button = (event.target as Element).closest<HTMLElement>("button[data-action]");
+    if (!button) return;
+    group.view.focus();
+    actions[button.dataset.action!]!(group.view);
+  });
+  paneToolbars.set(group.view, $$<HTMLButtonElement>("button[data-action]", format));
+  return bar;
+}
+
 // 文字装飾とブロックの適用状態をツールバーのボタンに反映する。
 function updateToolbar(view: EditorView) {
   const { state } = view;
+  const buttons = paneToolbars.get(view) ?? (view === activeEditor() ? toolbarButtons : []);
+  if (!buttons.length) return;
   const block = activeBlock(state);
   const active: Record<string, boolean> = {};
-  for (const button of toolbarButtons) {
+  for (const button of buttons) {
     const action = button.dataset.action!;
     if (!(action in active)) {
       active[action] = action in toolbarMarks
@@ -260,23 +283,26 @@ function updateToolbar(view: EditorView) {
 
 // カーソル移動や入力が続くあいだは、ツールバーの更新を描画フレームごとに1回にまとめる。
 let toolbarFrame = 0;
+const toolbarViews = new Set<EditorView>();
 function scheduleToolbar(view: EditorView) {
+  toolbarViews.add(view);
   if (toolbarFrame) return;
   toolbarFrame = requestAnimationFrame(() => {
     toolbarFrame = 0;
-    updateToolbar(view);
+    for (const target of toolbarViews) updateToolbar(target);
+    toolbarViews.clear();
   });
 }
 
 const rubyDialog = $<HTMLDialogElement>("#ruby-dialog");
 const rubyReading = $<HTMLInputElement>("#ruby-reading");
 const rubyRemove = $("#ruby-remove");
-let activeRuby: (NonNullable<ReturnType<typeof rubyContext>> & { doc: EditorState["doc"] }) | undefined;
+let activeRuby: (NonNullable<ReturnType<typeof rubyContext>> & { doc: EditorState["doc"]; view: EditorView }) | undefined;
 
 function editRuby(view: EditorView) {
   const context = rubyContext(view);
   if (!context || rubyDialog.open || dialog.open) return true;
-  activeRuby = { ...context, doc: view.state.doc };
+  activeRuby = { ...context, doc: view.state.doc, view };
   $("#ruby-base").textContent = `対象: ${context.base}`;
   rubyReading.value = context.reading;
   rubyRemove.hidden = !context.reading;
@@ -307,7 +333,7 @@ function copySelection(event: ClipboardEvent, view: EditorView, cut: boolean) {
 function editLink(view: EditorView) {
   const context = linkContext(view);
   if (!context || dialog.open) return true;
-  activeLink = { ...context, doc: view.state.doc };
+  activeLink = { ...context, doc: view.state.doc, view };
   linkLabel.value = context.label;
   addressInput.value = context.address;
   linkError.hidden = true;
@@ -376,6 +402,13 @@ const commandRuns: Record<string, Command> = {
   "line-back": actions["line-back"],
 };
 
+// エディタは履歴を持たない。取り消し・やり直しは文書の正本で行い、同じ文書を開いているペインすべてに反映する。
+const historyKeys = [
+  { key: "Mod-z", run: (view: EditorView) => workspace.undo(view), preventDefault: true },
+  { key: "Mod-y", run: (view: EditorView) => workspace.redo(view), preventDefault: true },
+  { key: "Mod-Shift-z", run: (view: EditorView) => workspace.redo(view), preventDefault: true },
+];
+
 // 割り当ては保存のたびに変わるので、文書ごとの状態を作り直さずキー入力時に引く。
 const customKeys = EditorView.domEventHandlers({
   keydown(event, view) {
@@ -397,12 +430,10 @@ const extensions: Extension[] = [
     spellcheck: "false",
   }),
   drawSelection(),
-  noteHistory,
-  history(),
   searchExtension,
   Prec.high(customKeys),
   Prec.high(keymap.of([...searchKeymap, ...fixedKeys])),
-  keymap.of([...defaultKeymap, ...historyKeymap]),
+  keymap.of([...defaultKeymap, ...historyKeys]),
   placeholder("タイトルを入力"),
   noteDecorations,
   notationCheck,
@@ -421,6 +452,14 @@ const extensions: Extension[] = [
     cut(event, view) {
       return copySelection(event, view, true);
     },
+    // OSの取り消し(コンテキストメニューなど)も、文書の履歴で行う。
+    beforeinput(event, view) {
+      const run = event.inputType === "historyUndo" ? workspace.undo : event.inputType === "historyRedo" ? workspace.redo : null;
+      if (!run) return false;
+      event.preventDefault();
+      run(view);
+      return true;
+    },
     click(event) {
       return handleLinkClick(event, openInternal);
     },
@@ -435,45 +474,72 @@ const extensions: Extension[] = [
       return editLink(view);
     },
   }),
+  // 状況表示・ツールバー・アウトラインは、操作中のペインのエディタだけを映す。
+  // 文字装飾バーはペインごとにあるので、どのエディタの更新でも反映する。
   EditorView.updateListener.of(update => {
+    if (update.docChanged || update.selectionSet || update.transactions.some(tr => tr.effects.length)) scheduleToolbar(update.view);
+    if (update.view !== activeEditor()) return;
     outlineView?.update(update);
     if (update.docChanged || update.selectionSet) updateStatus(update.view);
-    if (update.docChanged || update.selectionSet || update.transactions.some(tr => tr.effects.length)) scheduleToolbar(update.view);
-    if (library && (update.docChanged || update.transactions.length)) {
-      const before = update.startState.field(note);
-      const current = update.state.field(note);
-      if (update.docChanged || before.rows !== current.rows || before.inline !== current.inline) {
-        library.changed(currentSample, update.state);
-      }
-    }
-    if (desktop && update.docChanged && update.changes.touchesRange(0, update.startState.doc.line(1).to)) {
-      updateSidebar();
-    }
   }),
 ];
 
-function createDocument(sample: string, rows?: Row[]) {
-  const { doc, extension } = createNote(rows ?? (sample === "long" ? makeLongSample() : shortSample));
-  return EditorState.create({ doc, extensions: [extension, ...extensions] });
-}
-
-const view = new EditorView({
-  state: createDocument("short"),
-  parent: $("#editor"),
+const splitIds: Record<string, SplitDirection> = { "split-right": "right", "split-down": "down" };
+const workspace = createWorkspace({
+  root: $("#editor"),
+  ...(desktop ? {
+    toolbar: createPaneToolbar,
+    corners: {
+      start: [$(".desktop-topbar > .sidebar-toggle:not([data-side])")],
+      end: [$('.desktop-topbar > .sidebar-toggle[data-side="right"]')],
+    },
+  } : {}),
+  extensions,
+  rows: id => id === "long" ? makeLongSample() : id === emptyDoc ? [{ text: "" }, { text: "" }] : shortSample,
+  splitTitle(direction) {
+    const id = direction === "right" ? "split-right" : "split-down";
+    const label = direction === "right" ? "エディタを右に分割" : "エディタを下に分割";
+    const key = bindings.keys(id)[0];
+    return key ? `${label}（${formatKey(key)}）` : label;
+  },
 });
-let currentSample = "short";
+const view = () => workspace.activeView();
+workspace.show(workspace.activeGroup(), "short");
 outlineView = desktop ? installOutlineView(view) : null;
 const noteButtons = desktop ? $$<HTMLButtonElement>("[data-sample]") : [];
-updateStatus(view);
+updateStatus(view());
 updateSidebar();
 
+// 本文の変更は文書ごとに1回だけ届く(同じ文書を複数のペインで開いていても)。
+workspace.onModelChange((id, state, tr) => {
+  if (library) {
+    const before = tr.startState.field(note), current = state.field(note);
+    if (tr.docChanged || before.rows !== current.rows || before.inline !== current.inline) library.changed(id, state);
+  }
+  if (desktop && tr.docChanged && tr.changes.touchesRange(0, tr.startState.doc.line(1).to)) updateSidebar();
+});
+
+// 操作中のペイン、またはそのペインで表示する文書が変わったとき。
+workspace.onActive(() => {
+  const current = view();
+  const doc = workspace.activeGroup().doc;
+  if (doc === "short" || doc === "long") picker.value = doc;
+  // 文書を開いていないとき(空の状態)は、文字装飾バーを出さない。
+  document.documentElement.dataset.noDocument = String(doc === emptyDoc);
+  updateStatus(current);
+  scheduleToolbar(current);
+  updateSidebar();
+  outlineView?.refresh();
+});
+
 function updateSidebar() {
+  const currentSample = workspace.activeGroup().doc;
   for (const button of noteButtons) {
     const sample = button.dataset.sample;
     const active = currentSample === sample;
     if (active) button.setAttribute("aria-current", "true");
     else button.removeAttribute("aria-current");
-    const state = active ? view.state : documents.get(sample!)?.state;
+    const state = workspace.model(sample!);
     if (state) button.querySelector(".desktop-note-title")!.textContent = state.doc.line(1).text || "無題";
   }
 }
@@ -485,25 +551,47 @@ for (const button of noteButtons) {
       return;
     }
     selectSample(button.dataset.sample!);
-    view.focus();
+    view().focus();
   });
 }
 
-const settings = desktop ? installEditorSettings(view, desktop, bindings) : null;
+const settings = desktop ? installEditorSettings(workspace, desktop, bindings) : null;
 if (desktop?.notes) {
   library = installLibrary({
-    desktop: desktop as PoemDesktop & Required<Pick<PoemDesktop, "notes">>, view, selectDocument: selectSample,
-    hasDocument: id => id === currentSample || documents.has(id),
-    currentDocument: () => currentSample,
+    desktop: desktop as PoemDesktop & Required<Pick<PoemDesktop, "notes">>, workspace,
+    seed: workspace.model("short")!,
   });
 }
 
-desktop?.onEditCommand((command, id) => {
+function split(direction: SplitDirection) {
+  if (document.querySelector("dialog[open]")) return;
+  workspace.split(direction);
+}
+
+// 分割のキーは、フォーカスがエディタの外(一覧など)にあっても効かせる。
+if (desktop) {
+  window.addEventListener("keydown", event => {
+    if (event.isComposing || document.querySelector("dialog[open]")) return;
+    const id = bindings.match(event);
+    const direction = id ? splitIds[id] : undefined;
+    if (!direction) return;
+    event.preventDefault();
+    event.stopPropagation();
+    split(direction);
+  }, true);
+}
+
+desktop?.onEditCommand((command, id, arg) => {
+  const direction = splitIds[command.slice("view:".length)];
+  if (command.startsWith("view:") && direction) {
+    split(direction);
+    return;
+  }
   if (command.startsWith("view:")) {
     layoutApi?.toggleView(command.slice("view:".length));
     return;
   }
-  if (library?.command(command, id)) return;
+  if (library?.command(command, id, arg)) return;
   if (command === "settings") {
     if (!dialog.open) settings!.open();
     return;
@@ -511,8 +599,8 @@ desktop?.onEditCommand((command, id) => {
   if (command.startsWith("outline:")) {
     const action = actions[command.slice("outline:".length)];
     if (action && !document.querySelector("dialog[open]")) {
-      view.focus();
-      action(view);
+      view().focus();
+      action(view());
     }
     return;
   }
@@ -522,27 +610,13 @@ desktop?.onEditCommand((command, id) => {
     return;
   }
   if (library?.history(command)) return;
-  view.focus();
-  (command === "undo" ? undo : redo)(view);
+  view().focus();
+  (command === "undo" ? workspace.undo : workspace.redo)(view());
 });
 
-function selectSample(sample: string, rows?: Row[]) {
-  if (currentSample === sample) return;
-  library?.invalidateSelection();
-  documents.set(currentSample, { state: view.state, scroll: view.scrollSnapshot() });
-  currentSample = sample;
-  if (sample === "short" || sample === "long") picker.value = sample;
-  const saved = documents.get(sample);
-  view.setState(saved?.state ?? createDocument(sample, rows));
-  view.contentDOM.inert = sample === "empty";
-  // 文書を開いていないとき(空の状態)は、文字装飾バーを出さない。
-  document.documentElement.dataset.noDocument = String(sample === "empty");
-  view.scrollDOM.scrollTop = 0;
-  if (saved) view.dispatch({ effects: saved.scroll });
-  updateStatus(view);
-  updateSidebar();
-  outlineView?.refresh();
-  library?.updateSelection();
+// Web版の「文書」の切り替え(デスクトップ版では長文サンプルの一覧項目)。操作中のペインに表示する。
+function selectSample(sample: string) {
+  workspace.show(workspace.activeGroup(), sample);
 }
 
 function openInternal(title: string | null) {
@@ -550,10 +624,10 @@ function openInternal(title: string | null) {
   if (library?.openTitle(title)) return;
   for (const [sample, original] of [["short", shortSample[0]!.text], ["long", "川沿いの観察ノート"]]) {
     if (library && sample === "short") continue;
-    const loaded = sample === currentSample ? view.state : documents.get(sample!)?.state;
+    const loaded = workspace.model(sample!);
     if ((loaded?.doc.line(1).text ?? original) === title) {
-      selectSample(sample);
-      view.focus();
+      selectSample(sample!);
+      view().focus();
       return;
     }
   }
@@ -571,8 +645,8 @@ editorActions.addEventListener("click", event => {
   const menu = button.closest("details");
   if (menu) menu.open = false;
   const action = actions[button.dataset.action!]!;
-  view.focus();
-  action(view);
+  view().focus();
+  action(view());
 });
 document.addEventListener("click", event => {
   for (const menu of $$<HTMLDetailsElement>("details[open]", editorActions)) {
@@ -597,29 +671,29 @@ $("#link-form").addEventListener("submit", event => {
     addressInput.focus();
     return;
   }
-  if (activeLink?.doc === view.state.doc) saveLink(view, activeLink, linkLabel.value || url.href, url);
+  if (activeLink && activeLink.doc === activeLink.view.state.doc) saveLink(activeLink.view, activeLink, linkLabel.value || url.href, url);
   dialog.close();
 });
 linkRemove.addEventListener("click", () => {
-  if (activeLink?.doc === view.state.doc) saveLink(view, activeLink, activeLink.label, null);
+  if (activeLink && activeLink.doc === activeLink.view.state.doc) saveLink(activeLink.view, activeLink, activeLink.label, null);
   dialog.close();
 });
 $("#link-cancel").addEventListener("click", () => dialog.close());
 $("#ruby-form").addEventListener("submit", event => {
   event.preventDefault();
-  if (activeRuby?.doc === view.state.doc) saveRuby(view, activeRuby, rubyReading.value.trim());
+  if (activeRuby && activeRuby.doc === activeRuby.view.state.doc) saveRuby(activeRuby.view, activeRuby, rubyReading.value.trim());
   rubyDialog.close();
 });
 rubyRemove.addEventListener("click", () => {
-  if (activeRuby?.doc === view.state.doc) saveRuby(view, activeRuby, "");
+  if (activeRuby && activeRuby.doc === activeRuby.view.state.doc) saveRuby(activeRuby.view, activeRuby, "");
   rubyDialog.close();
 });
 $("#ruby-cancel").addEventListener("click", () => rubyDialog.close());
 rubyDialog.addEventListener("close", () => {
+  (activeRuby?.view ?? view()).focus();
   activeRuby = undefined;
-  view.focus();
 });
 dialog.addEventListener("close", () => {
+  (activeLink?.view ?? view()).focus();
   activeLink = undefined;
-  view.focus();
 });

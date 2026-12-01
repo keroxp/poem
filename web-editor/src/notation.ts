@@ -3,6 +3,7 @@ import type { ChangeSet, EditorState, Range, Text } from "@codemirror/state";
 import { StateEffect, Transaction } from "@codemirror/state";
 import type { DecorationSet, EditorView, ViewUpdate } from "@codemirror/view";
 import { Decoration, ViewPlugin, hoverTooltip } from "@codemirror/view";
+import { isActiveEditor, onActiveEditor } from "./active-editor.ts";
 import { note } from "./note.ts";
 import type { Finding, Rule } from "./notation-findings.ts";
 import { checkable, checkableLine, followFindings, isShown, listedFinding, recheckFindings, urlsIn } from "./notation-findings.ts";
@@ -85,9 +86,13 @@ const notation = ViewPlugin.fromClass(class {
   cursor!: ReturnType<DecorationSet["iter"]>;
   matcher = buildMatcher(notationRules.rules);
   unsubscribe: () => void;
+  // 分割したペインでは、校正パネルには操作中のエディタの結果だけを出す。ほかのエディタは状況だけ覚えておく。
+  message = "確認中…";
+  stopListening: () => void;
 
   constructor(view: EditorView) {
     this.view = view;
+    this.stopListening = onActiveEditor(active => { if (active === this.view) this.show(); });
     // 設定でルールが変わったら、文書全体を新しいルールで検査し直す。
     this.unsubscribe = notationRules.subscribe(() => {
       this.matcher = buildMatcher(notationRules.rules);
@@ -102,10 +107,23 @@ const notation = ViewPlugin.fromClass(class {
       this.view.dispatch({});
       this.schedule();
     });
-    this.count.textContent = "";
-    this.more.onclick = () => this.appendFindings(true);
-    this.render("確認中…");
+    if (isActiveEditor(view)) this.show();
     this.schedule();
+    this.schedule();
+  }
+
+  get active() { return isActiveEditor(this.view); }
+
+  // パネルをこのエディタの内容で描き直す。
+  show() {
+    this.more.onclick = () => this.appendFindings(true);
+    this.updateCount();
+    this.render(this.message);
+  }
+
+  updateCount() {
+    const count = this.decorations.size;
+    this.count.textContent = count ? count.toLocaleString("ja") : "";
   }
 
   schedule() {
@@ -169,18 +187,20 @@ const notation = ViewPlugin.fromClass(class {
         this.baseline = { doc: update.state.doc, decorations: this.decorations };
         this.changes = undefined;
         const count = this.decorations.size;
-        this.count.textContent = count ? count.toLocaleString("ja") : "";
+        if (this.active) this.updateCount();
         this.render(count ? `${count.toLocaleString("ja")}件の指摘` : "指摘はありません");
       }
     }
   }
 
   setStatus(message: string) {
-    if (this.status.textContent !== message) this.status.textContent = message;
+    this.message = message;
+    if (this.active && this.status.textContent !== message) this.status.textContent = message;
   }
 
   render(message: string) {
     this.setStatus(message);
+    if (!this.active) return;
     // 再検査のたびに一覧が先頭へ戻らないよう、表示済みの件数まで作り直す。
     // 広げた件数が多いと入力が止まるたびに重くなるので、作り直すのは一定の件数までにする。
     const keep = Math.min(this.shown, batchSize * 5);
@@ -193,6 +213,7 @@ const notation = ViewPlugin.fromClass(class {
   }
 
   appendFindings(focus = false, count = batchSize) {
+    if (!this.active) return;
     const end = Math.min(this.shown + count, this.listed.size);
     const fragment = document.createDocumentFragment();
     while (this.shown < end) {
@@ -245,7 +266,7 @@ const notation = ViewPlugin.fromClass(class {
   destroy() {
     clearTimeout(this.timer);
     this.unsubscribe();
-    this.more.onclick = null;
+    this.stopListening();
   }
 }, {
   decorations: plugin => plugin.decorations,

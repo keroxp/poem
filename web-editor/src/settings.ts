@@ -76,7 +76,7 @@ function newThemeId() {
   return "user-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
 }
 
-export function installEditorSettings(view: EditorView, desktop: PoemDesktop, bindings: ReturnType<typeof createBindings>) {
+export function installEditorSettings(view: Pick<EditorView, "focus" | "requestMeasure">, desktop: PoemDesktop, bindings: ReturnType<typeof createBindings>) {
   let userThemes = readUserThemes(readJson(userThemesKey) ?? readJson("narrative-editor-themes-v2"));
   let themes = themeList(builtinThemes, userThemes);
   let settings = loadSettings(themes.map(theme => theme.id));

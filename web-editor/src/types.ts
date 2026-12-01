@@ -23,8 +23,10 @@ export interface NoteBody { id: string; title: string; content: NoteContent; mod
 export interface NoteFile { version: number; note: NoteBody }
 
 // 一覧用の要約。
-export interface NoteSummary { id: string; title: string; modified: number; preview: string }
-export interface NoteListResult { notes: NoteSummary[]; skipped: number }
+// group は所属するグループ(ディレクトリ)名。最上位は空文字。
+export interface NoteSummary { id: string; title: string; modified: number; preview: string; group: string }
+export interface NoteListResult { notes: NoteSummary[]; groups: string[]; skipped: number }
+export interface NoteMenuContext { group?: string; groups?: string[] }
 
 export interface ViewMenuState { checked: Record<string, boolean>; shortcuts: Record<string, string> }
 
@@ -34,8 +36,8 @@ export interface PoemDesktop {
   setOutlineShortcuts?(shortcuts: unknown): void;
   setViewMenu?(state: ViewMenuState): void;
   notes?(command: string, ...args: any[]): Promise<any>;
-  showNoteMenu(id?: string): void;
-  onEditCommand(listener: (command: string, id?: string) => void): void;
+  showNoteMenu(id?: string, context?: NoteMenuContext): void;
+  onEditCommand(listener: (command: string, id?: string, arg?: string) => void): void;
   onFlushNotes(listener: () => unknown): void;
 }
 

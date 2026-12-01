@@ -27,6 +27,12 @@ const summary = ({ id, title, modified, content }) => ({
   id: id.toLowerCase(), title, modified, preview: title.trim() ? "" : preview(content?.roots ?? []),
 });
 const missing = error => error.code === "ENOENT";
+// グループは Notes 直下のディレクトリ。名前はそのままディレクトリ名になる。
+const groupName = name => {
+  if (typeof name !== "string" || name !== name.trim() || !name || Buffer.byteLength(name) > 255 ||
+      /[\/\\:\0]/.test(name) || name.startsWith(".") || isNoteFile(name)) throw new Error("Invalid group name");
+  return name.normalize("NFC");
+};
 
 function validate({ version, note }) {
   if (version !== 1 || !note || typeof note.title !== "string" || !Number.isFinite(note.modified) ||
@@ -58,19 +64,35 @@ class Notes {
     this.library = path.join(profile, "Notes");
     this.trashFolder = path.join(profile, "Trash");
     this.tail = Promise.resolve();
+    // ID → 所属グループ。list() で作り、移動や作成で更新する。
+    this.groupOf = new Map();
   }
 
-  path(id) { return path.join(this.library, filename(id)); }
+  groupDirectory(group = "") { return group ? path.join(this.library, groupName(group)) : this.library; }
 
-  async existingPath(id, directory = this.library) {
-    const current = path.join(directory, filename(id));
-    try {
-      await fs.lstat(current);
-      return current;
-    } catch (error) {
-      if (!missing(error)) throw error;
+  path(id, group = this.groupOf.get(String(id).toLowerCase()) ?? "") {
+    return path.join(this.groupDirectory(group), filename(id));
+  }
+
+  async existingPath(id, directory) {
+    const directories = directory ? [directory] : [this.groupDirectory(this.groupOf.get(String(id).toLowerCase()) ?? ""), this.library];
+    for (const dir of new Set(directories)) {
+      const current = path.join(dir, filename(id));
+      try {
+        await fs.lstat(current);
+        return current;
+      } catch (error) {
+        if (!missing(error)) throw error;
+      }
+      const legacy = path.join(dir, filename(id, legacyExtension));
+      try {
+        await fs.lstat(legacy);
+        return legacy;
+      } catch (error) {
+        if (!missing(error)) throw error;
+      }
     }
-    return path.join(directory, filename(id, legacyExtension));
+    return path.join(directories[0], filename(id, legacyExtension));
   }
 
   run(action) {
@@ -130,22 +152,37 @@ class Notes {
     }
 
     const notes = [];
-    const filenames = new Set(entries.map(entry => entry.name));
+    const groups = [];
     let skipped = 0;
-    for (const entry of entries) {
-      if (!isNoteFile(entry.name)) continue;
-      try {
-        const item = await read(path.join(this.library, entry.name));
-        const extension = path.extname(entry.name);
-        if (filename(item.id, extension) !== entry.name) throw new Error("Note filename and ID differ");
-        if (extension === legacyExtension && filenames.has(filename(item.id))) continue;
-        notes.push(summary(item));
-      } catch {
-        skipped++;
+    const scan = async (directory, group, entries) => {
+      const filenames = new Set(entries.map(entry => entry.name));
+      for (const entry of entries) {
+        if (!isNoteFile(entry.name)) continue;
+        try {
+          const item = await read(path.join(directory, entry.name));
+          const extension = path.extname(entry.name);
+          if (filename(item.id, extension) !== entry.name) throw new Error("Note filename and ID differ");
+          if (extension === legacyExtension && filenames.has(filename(item.id))) continue;
+          notes.push({ ...summary(item), group });
+        } catch {
+          skipped++;
+        }
       }
+    };
+    await scan(this.library, "", entries);
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+      try { groupName(entry.name); } catch { continue; }
+      groups.push(entry.name);
+      let inner;
+      try { inner = await fs.readdir(path.join(this.library, entry.name), { withFileTypes: true }); }
+      catch { skipped++; continue; }
+      await scan(path.join(this.library, entry.name), entry.name, inner);
     }
     notes.sort((a, b) => b.modified - a.modified);
-    return { notes, skipped };
+    groups.sort((a, b) => a.localeCompare(b, "ja"));
+    this.groupOf = new Map(notes.map(item => [item.id, item.group]));
+    return { notes, groups, skipped };
   }
 
   async open(id) {
@@ -155,13 +192,16 @@ class Notes {
     return item;
   }
 
-  async create() {
+  async create(group = "") {
+    const directory = this.groupDirectory(group);
+    if (group) await fs.mkdir(directory, { recursive: true });
     const item = {
       id: randomUUID(), title: "無題のメモ", content: { roots: [{ runs: [], children: [] }] },
       modified: (Date.now() - referenceEpoch) / 1000,
     };
-    await write(this.path(item.id), item, false);
-    return item;
+    await write(path.join(directory, filename(item.id)), item, false);
+    this.groupOf.set(item.id, group);
+    return { ...item, group };
   }
 
   async save(file) {
@@ -169,7 +209,7 @@ class Notes {
     const target = await this.existingPath(item.id);
     if (!(await fs.lstat(target)).isFile()) throw new Error("Expected a regular note file");
     await write(target, item);
-    return summary(item);
+    return { ...summary(item), group: path.dirname(target) === this.library ? "" : path.basename(path.dirname(target)) };
   }
 
   async trash(id) {
@@ -178,16 +218,77 @@ class Notes {
     const token = randomUUID();
     await fs.mkdir(this.trashFolder, { recursive: true });
     await fs.rename(source, path.join(this.trashFolder, filename(token, path.extname(source))));
+    this.groupOf.delete(String(id).toLowerCase());
     return token;
   }
 
-  async restore(id, token) {
+  async createGroup(name) {
+    const normalized = groupName(name);
+    await fs.mkdir(this.groupDirectory(normalized));
+    return normalized;
+  }
+
+  async renameGroup(name, next) {
+    const source = this.groupDirectory(name), target = this.groupDirectory(next);
+    if (!name || !next) throw new Error("Invalid group name");
+    if (!(await fs.lstat(source)).isDirectory()) throw new Error("Expected a group directory");
+    // 大文字小文字だけの違いは同じ場所を指すので許す。それ以外で既にあれば上書きしない。
+    const [from, to] = [await fs.lstat(source), await fs.lstat(target).catch(error => { if (!missing(error)) throw error; })];
+    if (to && !(to.ino === from.ino && to.dev === from.dev)) {
+      throw Object.assign(new Error("Group already exists"), { code: "EEXIST" });
+    }
+    await fs.rename(source, target);
+    const renamed = path.basename(target);
+    for (const [id, group] of this.groupOf) if (group === name) this.groupOf.set(id, renamed);
+    return renamed;
+  }
+
+  // 空のグループだけ消せる。中身があるときは何も変えない。
+  async deleteGroup(name) {
+    const directory = this.groupDirectory(groupName(name));
+    await fs.rmdir(directory);
+    for (const [id, group] of this.groupOf) if (group === name) this.groupOf.delete(id);
+  }
+
+  // メモを別のグループ(空文字は最上位)へ移す。
+  async move(id, group = "") {
+    const source = await this.existingPath(id);
+    if (!(await fs.lstat(source)).isFile()) throw new Error("Expected a regular note file");
+    const directory = this.groupDirectory(group);
+    if (path.dirname(source) === directory) return group;
+    if (group && !(await fs.lstat(directory)).isDirectory()) throw new Error("Expected a group directory");
+    const target = path.join(directory, path.basename(source));
+    // 別の拡張子の同じ ID が移動先にあっても上書きしない。
+    const existing = await this.existingPath(id, directory);
+    if (await fs.lstat(existing).catch(error => { if (!missing(error)) throw error; })) {
+      throw Object.assign(new Error("Note already exists"), { code: "EEXIST" });
+    }
+    try {
+      await fs.link(source, target);
+      try { await fs.unlink(source); } catch (error) { await fs.unlink(target); throw error; }
+    } catch (error) {
+      // ハードリンクできないボリュームでは、移動先が空であることを確かめてから rename する。
+      if (!["ENOTSUP", "EPERM", "EXDEV"].includes(error.code)) throw error;
+      await fs.rename(source, target);
+    }
+    this.groupOf.set(String(id).toLowerCase(), group);
+    return group;
+  }
+
+  async restore(id, token, group = "") {
     const source = await this.existingPath(token, this.trashFolder);
     const item = await read(source);
     if (filename(item.id) !== filename(id)) throw new Error("Trash entry does not match note");
-    const target = path.join(this.library, filename(id, path.extname(source)));
+    // 元のグループが無くなっていれば最上位へ戻す。
+    let directory = this.library;
+    if (group) {
+      const dir = this.groupDirectory(group);
+      if ((await fs.lstat(dir).catch(error => { if (!missing(error)) throw error; }))?.isDirectory()) directory = dir;
+      else group = "";
+    }
+    const target = path.join(directory, filename(id, path.extname(source)));
     // 同じ ID のメモが別の拡張子で存在する場合も上書きしない。
-    const existing = await this.existingPath(id);
+    const existing = await this.existingPath(id, directory);
     if (existing !== target) {
       const present = await fs.lstat(existing).catch(error => {
         if (!missing(error)) throw error;
@@ -201,7 +302,8 @@ class Notes {
       await fs.unlink(target);
       throw error;
     }
-    return item;
+    this.groupOf.set(item.id.toLowerCase(), group);
+    return { ...item, group };
   }
 }
 
