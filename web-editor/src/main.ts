@@ -545,9 +545,9 @@ function updateSidebar() {
 }
 
 for (const button of noteButtons) {
-  button.addEventListener("click", () => {
+  button.addEventListener("click", event => {
     if (library && button.dataset.sample === "long") {
-      library.openSample();
+      library.openSample(event.detail < 2 ? "preview" : "pin");
       return;
     }
     selectSample(button.dataset.sample!);
