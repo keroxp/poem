@@ -11,7 +11,7 @@ import type { Row } from "./note.ts";
 export type SplitDirection = "right" | "down";
 type Direction = "row" | "column";
 type Tree = { group: Group } | { direction: Direction; ratio: number; children: [Tree, Tree] };
-type SavedTree = { tabs: string[]; doc?: string | undefined } | { direction: Direction; ratio: number; children: [SavedTree, SavedTree] };
+type SavedTree = { tabs: string[]; doc?: string | undefined; preview?: string | undefined } | { direction: Direction; ratio: number; children: [SavedTree, SavedTree] };
 interface Saved { state: EditorState; scroll: StateEffect<unknown> }
 
 export interface Group {
@@ -22,6 +22,8 @@ export interface Group {
   /** 表示中の文書。開いていないときは "empty"。 */
   doc: string;
   tabs: string[];
+  /** プレビュー中のタブ(tabs のうち最大1つ)。次のプレビューで差し替わり、編集やダブルクリックで固定される。 */
+  preview?: string | undefined;
   /** タブで開いているが表示していない文書の、このペインでの状態(選択範囲・スクロール)。 */
   saved: Map<string, Saved>;
 }
@@ -94,6 +96,7 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
       const saved = group.saved.get(id);
       if (saved) saved.state = saved.state.update(mirrorSpec(tr, saved.state)).state;
     }
+    if (tr.docChanged) for (const group of leaves()) if (group.preview === id) pin(group, id);
     for (const listener of modelListeners) listener(id, state, tr);
   }
 
@@ -198,6 +201,7 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
       tab.className = "desktop-tab";
       tab.setAttribute("role", "tab");
       tab.setAttribute("aria-selected", String(group.doc === id));
+      tab.dataset.preview = String(group.preview === id);
       const title = document.createElement("button");
       title.type = "button";
       title.className = "desktop-tab-title";
@@ -206,6 +210,7 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
         setActive(group);
         source?.open(group, id, true);
       });
+      tab.addEventListener("dblclick", () => pin(group, id));
       const close = button("desktop-tab-close bar-button", "タブを閉じる", plusIcon);
       close.addEventListener("click", () => closeTab(group, id));
       tab.addEventListener("auxclick", event => { if (event.button === 1) closeTab(group, id); });
@@ -231,6 +236,7 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
     const next = showing ? neighbour(group, id) : undefined;
     group.tabs = group.tabs.filter(tab => tab !== id);
     group.saved.delete(id);
+    if (group.preview === id) group.preview = undefined;
     if (showing) {
       if (next) open(group, next, false);
       else if (leaves().length > 1) closeGroup(group);
@@ -238,6 +244,14 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
     }
     renderTabs(group);
     return next;
+  }
+
+  // プレビューを固定タブにする。
+  function pin(group: Group, id: string) {
+    if (group.preview !== id) return;
+    group.preview = undefined;
+    renderTabs(group);
+    save();
   }
 
   function closeTab(group: Group, id: string) {
@@ -257,7 +271,7 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
 
   // ---- 表示 ----
 
-  function show(group: Group, id: string, initial?: Row[]) {
+  function show(group: Group, id: string, initial?: Row[], preview = false) {
     if (!leaves().includes(group)) return;
     if (group.doc !== id) {
       const view = group.view;
@@ -274,10 +288,24 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
     }
     group.view.contentDOM.inert = id === emptyDoc;
     group.element.dataset.empty = String(id === emptyDoc);
-    if (source && id !== emptyDoc && !group.tabs.includes(id)) group.tabs.push(id);
+    let replaced: string | undefined;
+    if (source && id !== emptyDoc) {
+      if (!group.tabs.includes(id)) {
+        // プレビューで開くときは、既存のプレビューを同じ位置で差し替える。
+        const old = preview ? group.preview : undefined;
+        const at = old ? group.tabs.indexOf(old) : -1;
+        if (at >= 0) {
+          group.tabs[at] = id;
+          group.saved.delete(old!);
+          replaced = old;
+        } else group.tabs.push(id);
+        group.preview = preview ? id : group.preview;
+      } else if (!preview && group.preview === id) group.preview = undefined;
+    }
     renderTabs(group);
     save();
     if (group === active) notifyActive();
+    if (replaced && !isOpen(replaced)) source?.closed(replaced);
   }
 
   // ---- 分割 ----
@@ -424,7 +452,11 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
   function save() {
     if (restoring || !source) return;
     const serialize = (node: Tree): SavedTree => "group" in node
-      ? { tabs: node.group.tabs, doc: node.group.tabs.includes(node.group.doc) ? node.group.doc : undefined }
+      ? {
+        tabs: node.group.tabs,
+        doc: node.group.tabs.includes(node.group.doc) ? node.group.doc : undefined,
+        preview: node.group.preview && node.group.tabs.includes(node.group.preview) ? node.group.preview : undefined,
+      }
       : { direction: node.direction, ratio: node.ratio, children: node.children.map(serialize) as [SavedTree, SavedTree] };
     try {
       localStorage.setItem(storageKey, JSON.stringify({ tree: serialize(tree), active: leaves().indexOf(active) }));
@@ -445,6 +477,7 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
         if (!tabs.length) return null;
         const group = createGroup();
         group.tabs = tabs;
+        group.preview = typeof node.preview === "string" && tabs.includes(node.preview) ? node.preview : undefined;
         targets.set(group, node.doc && tabs.includes(node.doc) ? node.doc : tabs[0]);
         return { group };
       }
@@ -505,7 +538,7 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
     viewsOf: (id: string) => leaves().filter(group => group.doc === id).map(group => group.view),
     undo: (view: EditorView) => runHistory(view, undo),
     redo: (view: EditorView) => runHistory(view, redo),
-    setTabs(group: Group, tabs: string[]) { group.tabs = [...new Set(tabs)]; renderTabs(group); save(); },
+    setTabs(group: Group, tabs: string[]) { group.tabs = [...new Set(tabs)]; group.preview = undefined; renderTabs(group); save(); },
     enableTabs(tabSource: TabSource) { source = tabSource; renderAllTabs(); },
     renderTabs: renderAllTabs,
     refreshInert() { for (const group of leaves()) group.view.contentDOM.inert = group.doc === emptyDoc; },
