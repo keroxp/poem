@@ -1,16 +1,15 @@
 import type { EditorState } from "@codemirror/state";
-import type { EditorView } from "@codemirror/view";
 import { $ } from "./dom.ts";
 import { bodyIsEmpty, bodyPreview, decodeRows, encodeNote, fileBodyIsEmpty } from "./note-file.ts";
-import type { Row } from "./note.ts";
 import type { NoteBody, NoteListResult, NoteSummary, PoemDesktop } from "./types.ts";
+import type { Group, Workspace } from "./workspace.ts";
+import { emptyDoc } from "./workspace.ts";
 
 interface LibraryOptions {
   desktop: PoemDesktop & Required<Pick<PoemDesktop, "notes">>;
-  view: EditorView;
-  selectDocument(id: string, rows?: Row[]): void;
-  hasDocument(id: string): boolean;
-  currentDocument(): string;
+  workspace: Workspace;
+  /** 一覧を読み込む前に表示している文書。一覧が空のときの最初のメモにする。 */
+  seed: EditorState;
 }
 interface TrashEntry { id: string; token: string }
 type NoteRecord = { title: string; preview?: string };
@@ -18,25 +17,25 @@ type NoteItem = NoteSummary & Partial<Pick<NoteBody, "content">>;
 
 const seedId = "f3bf0ad0-360e-42a0-818a-1285687fc62e";
 const lastNote = "poem-selected-note";
-const tabsKey = "poem-open-tabs";
+// 分割を入れる前のタブの保存先。ペインの並びが保存されていないときだけ読む。
+const legacyTabsKey = "poem-open-tabs";
 // 一覧に固定で並ぶ長文サンプルも、メモと同じようにタブで開く。
 const sampleId = "long";
 
-export function installLibrary({ desktop, view, selectDocument, hasDocument, currentDocument }: LibraryOptions) {
+export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
   const list = $(".desktop-library");
   const status = $("#save-status");
   const renameDialog = $<HTMLDialogElement>("#rename-note");
   const renameInput = $<HTMLInputElement>("input", renameDialog);
-  const tabBar = $(".desktop-tabs");
   const notes = new Map<string, NoteItem>();
   const buttons = new Map<string, HTMLButtonElement>();
   const pending = new Map<string, EditorState>();
   const undoTrash: TrashEntry[] = [], redoTrash: TrashEntry[] = [];
-  let requested: symbol | undefined;
+  // ペインごとの、最後に要求した読み込み。遅れて届いた古い読み込みは捨てる。
+  const requested = new WeakMap<Group, symbol>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let saving = Promise.resolve(true);
   let skipped = 0;
-  let tabIds: string[] = [];
 
   const message = (text: string) => { if (status.textContent !== text) status.textContent = text; };
   const displayTitle = (note: NoteRecord) => note.title.trim() || note.preview || "無題のメモ";
@@ -46,78 +45,25 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     message("ファイルを操作できませんでした");
   }
 
-  function saveTabs() {
-    localStorage.setItem(tabsKey, JSON.stringify({ tabs: tabIds }));
-  }
+  const currentDocument = () => workspace.activeGroup().doc;
 
   const exists = (id: string) => notes.has(id) || id === sampleId;
   const tabTitle = (id: string) => id === sampleId
     ? document.querySelector(`[data-sample="${sampleId}"] .desktop-note-title`)?.textContent ?? "長文サンプル"
     : displayTitle(notes.get(id)!);
 
-  function renderTabs() {
-    tabBar.hidden = !tabIds.length;
-    tabBar.replaceChildren(...tabIds.filter(exists).map(id => {
-      const tab = document.createElement("div");
-      tab.className = "desktop-tab";
-      tab.setAttribute("role", "tab");
-      tab.setAttribute("aria-selected", String(currentDocument() === id));
-      const title = document.createElement("button");
-      title.type = "button";
-      title.className = "desktop-tab-title";
-      title.textContent = tabTitle(id);
-      title.addEventListener("click", () => { open(id).catch(report); });
-      const close = document.createElement("button");
-      close.type = "button";
-      close.className = "desktop-tab-close bar-button";
-      close.title = "タブを閉じる";
-      close.setAttribute("aria-label", "タブを閉じる");
-      // 「+」ボタンのアイコンと同じ図形(CSSで45度回して×にする)。
-      close.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>';
-      close.addEventListener("click", () => closeTab(id));
-      tab.addEventListener("auxclick", event => { if (event.button === 1) closeTab(id); });
-      tab.append(title, close);
-      return tab;
-    }));
-  }
-
-  // 文書を開いたときにタブへ登録する。
-  function track(id: string) {
-    if (!tabIds.includes(id)) tabIds.push(id);
-    saveTabs();
-    renderTabs();
-  }
-
-  function neighbour(id: string) {
-    const at = tabIds.indexOf(id);
-    const rest = tabIds.filter(tab => tab !== id && exists(tab));
-    return rest[Math.min(Math.max(at, 0), rest.length - 1)];
-  }
-
-  function dropTab(id: string) {
-    tabIds = tabIds.filter(tab => tab !== id);
-    saveTabs();
-  }
-
   // タブを閉じたとき、本文が空のメモは、ゴミ箱へ移す(取り消しで戻せる)。
   // 開いている文書と未保存の内容は、いまの内容で調べ、それ以外は保存ファイルを読んで調べる。
-  async function discardIfEmpty(id: string, state: EditorState | undefined) {
-    if (!notes.has(id)) return;
+  // どのペインのタブにも残っていないメモだけを調べる。
+  async function discardIfEmpty(id: string) {
+    if (!notes.has(id) || workspace.isOpen(id)) return;
+    const state = workspace.model(id) ?? pending.get(id);
     const empty = state ? bodyIsEmpty(state.doc) : fileBodyIsEmpty(await desktop.notes("open", id));
-    if (empty) await trash(id);
+    if (empty && !workspace.isOpen(id)) await trash(id);
   }
 
-  function closeTab(id: string) {
-    if (!tabIds.includes(id)) return;
-    const state = currentDocument() === id ? view.state : pending.get(id);
-    const next = currentDocument() === id ? neighbour(id) : undefined;
-    dropTab(id);
-    if (currentDocument() === id) {
-      if (next) open(next, undefined, false).catch(report);
-      else blank();
-    }
-    renderTabs();
-    discardIfEmpty(id, state).catch(report);
+  function closeTab(id: string, group = workspace.activeGroup()) {
+    workspace.closeTab(group, id);
   }
 
   function render() {
@@ -151,37 +97,35 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     updateSelection();
   }
 
+  // 一覧では、操作中のペインで表示している文書を選択中にする。
   function updateSelection() {
     for (const [id, button] of buttons) {
       if (currentDocument() === id) button.setAttribute("aria-current", "page");
       else button.removeAttribute("aria-current");
     }
-    renderTabs();
   }
 
-  function blank() {
-    selectDocument("empty", [{ text: "" }, { text: "" }]);
-    view.contentDOM.inert = true;
+  function blank(group = workspace.activeGroup()) {
+    requested.delete(group);
+    workspace.show(group, emptyDoc);
   }
 
-  async function open(id: string, file?: NoteBody, focus = true): Promise<boolean> {
+  // 文書を読み込んで、ペイン(指定がなければ操作中のペイン)に表示する。
+  async function open(id: string, file?: NoteBody, focus = true, group = workspace.activeGroup()): Promise<boolean> {
     if (id === sampleId) {
-      requested = undefined;
-      selectDocument(id);
-      track(id);
-      view.contentDOM.inert = false;
-      if (focus) view.focus();
+      requested.delete(group);
+      workspace.show(group, id);
+      if (focus) group.view.focus();
       return true;
     }
     if (!notes.has(id)) return false;
     const ticket = Symbol();
-    requested = ticket;
-    const rows = hasDocument(id) ? undefined : decodeRows(file ?? await desktop.notes("open", id));
-    if (requested !== ticket || !notes.has(id)) return false;
-    selectDocument(id, rows);
-    track(id);
-    view.contentDOM.inert = false;
-    if (focus) view.focus();
+    requested.set(group, ticket);
+    const rows = workspace.hasModel(id) ? undefined : decodeRows(file ?? await desktop.notes("open", id));
+    if (requested.get(group) !== ticket || !notes.has(id) || !workspace.contains(group)) return false;
+    requested.delete(group);
+    workspace.show(group, id, rows);
+    if (focus) group.view.focus();
     localStorage.setItem(lastNote, id);
     return true;
   }
@@ -210,7 +154,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
   function scheduleSave() {
     clearTimeout(timer);
     timer = setTimeout(() => {
-      if (view.compositionStarted) scheduleSave();
+      if (workspace.composing()) scheduleSave();
       else flush();
     }, 700);
   }
@@ -224,7 +168,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
       item.title = title;
       item.preview = preview;
       buttons.get(id)!.querySelector(".desktop-note-title")!.textContent = displayTitle(item);
-      renderTabs();
+      workspace.renderTabs();
     }
     pending.set(id, state);
     message("保存待ち");
@@ -240,7 +184,9 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     for (const [key, item] of previous) notes.set(key, item);
     render();
     // タイトルは入力させず、すぐ本文から書き始められるようにする。
-    if (await open(id, file)) {
+    const group = workspace.activeGroup();
+    if (await open(id, file, true, group)) {
+      const { view } = group;
       view.dispatch({ selection: { anchor: view.state.doc.line(Math.min(2, view.state.doc.lines)).from }, scrollIntoView: true });
     }
   }
@@ -254,6 +200,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
 
   $("[data-rename-confirm]", renameDialog).addEventListener("click", () => {
     if (!notes.has(currentDocument())) return;
+    const view = workspace.activeView();
     const first = view.state.doc.line(1);
     view.dispatch({ changes: { from: first.from, to: first.to, insert: renameInput.value } });
     renameDialog.close();
@@ -267,30 +214,34 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     }
   });
   $("[data-rename-cancel]", renameDialog).addEventListener("click", () => renameDialog.close());
-  renameDialog.addEventListener("close", () => view.focus());
+  renameDialog.addEventListener("close", () => workspace.focus());
 
   let acting = false;
   async function archive(id: string) {
-    if (view.compositionStarted) return;
+    if (workspace.composing()) return;
     const active = currentDocument() === id;
-    if (active) view.contentDOM.inert = true;
+    // 保存とゴミ箱への移動が終わるまで、このメモを開いているペインでは入力させない。
+    for (const view of workspace.viewsOf(id)) view.contentDOM.inert = true;
     try {
       if (!await flush() || pending.has(id)) return;
       const token = await desktop.notes("trash", id);
-      const near = neighbour(id);
       notes.delete(id);
       pending.delete(id);
-      dropTab(id);
       render();
-      if (active && currentDocument() === id) {
-        const next = near ?? notes.keys().next().value;
-        if (next) await open(next, undefined, false);
-        else blank();
-        (buttons.get(next) ?? $("[data-new-note]")).focus();
+      // 開いていたペインでは隣のタブへ移る。タブがなくなったペインは閉じる(最後の1つは空にする)。
+      const near = workspace.forget(id);
+      if (active) {
+        const group = workspace.activeGroup();
+        if (!near && workspace.groups().length === 1 && group.doc === emptyDoc) {
+          const next = notes.keys().next().value;
+          if (next) await open(next, undefined, false, group);
+        }
+        const focusId = near ?? workspace.activeGroup().doc;
+        (buttons.get(focusId) ?? document.querySelector<HTMLElement>("[data-new-note]"))?.focus();
       }
       return token;
     } finally {
-      if (currentDocument() !== "empty") view.contentDOM.inert = false;
+      workspace.refreshInert();
     }
   }
 
@@ -344,7 +295,6 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     return true;
   }
 
-  $("[data-new-note]").addEventListener("click", () => command("new-note"));
   // 一覧の余白を右クリックしたときは、保存先(文書フォルダ)のメニューを出す。
 $(".desktop-sidebar").addEventListener("contextmenu", event => {
     if ((event.target as Element).closest("button, input, dialog")) return;
@@ -356,29 +306,50 @@ $(".desktop-sidebar").addEventListener("contextmenu", event => {
     return true;
   });
 
-  view.contentDOM.inert = true;
-  desktop.notes("list", encodeNote(view.state, seedId)).then(async (result: NoteListResult) => {
+  workspace.enableTabs({
+    title: tabTitle,
+    exists,
+    open: (group, id, focus) => { open(id, undefined, focus, group).catch(report); },
+    closed: id => { discardIfEmpty(id).catch(report); },
+    newNote: () => command("new-note"),
+  });
+  workspace.onActive(updateSelection);
+  workspace.activeView().contentDOM.inert = true;
+  desktop.notes("list", encodeNote(seed, seedId)).then(async (result: NoteListResult) => {
     skipped = result.skipped;
     for (const item of result.notes) notes.set(item.id, item);
-    try {
-      const saved = JSON.parse(localStorage.getItem(tabsKey) ?? "null");
-      tabIds = (saved?.tabs ?? []).filter(exists);
-    } catch {}
     render();
     const saved = localStorage.getItem(lastNote) ?? localStorage.getItem("narrative-selected-note");
-    const first = saved && notes.has(saved) ? saved : notes.keys().next().value;
-    if (first) await open(first, undefined, false);
-    else blank();
+    const restored = workspace.restore(exists);
+    if (restored) {
+      // ペインごとに、前回表示していた文書を開く。
+      for (const { group, doc } of restored) {
+        if (doc) await open(doc, undefined, false, group);
+        else blank(group);
+      }
+      if (restored.every(({ doc }) => !doc)) {
+        const first = saved && notes.has(saved) ? saved : notes.keys().next().value;
+        if (first) await open(first, undefined, false);
+      }
+    } else {
+      try {
+        const legacy = JSON.parse(localStorage.getItem(legacyTabsKey) ?? "null");
+        workspace.setTabs(workspace.activeGroup(), (legacy?.tabs ?? []).filter(exists));
+      } catch {}
+      const first = saved && notes.has(saved) ? saved : notes.keys().next().value;
+      if (first) await open(first, undefined, false);
+      else blank();
+    }
+    workspace.refreshInert();
     if (skipped) message(`${skipped}件のファイルを開けませんでした`);
   }).catch((error: unknown) => {
-    view.contentDOM.inert = false;
+    workspace.refreshInert();
     report(error);
   });
 
   return {
     command, changed, updateSelection,
     openSample: () => open(sampleId).catch(report),
-    invalidateSelection() { requested = undefined; },
     openTitle(title: string) {
       const candidate = [...notes.values()].find(item => displayTitle(item) === title);
       if (!candidate) return false;
@@ -388,7 +359,7 @@ $(".desktop-sidebar").addEventListener("contextmenu", event => {
     history(action: string) {
       const restoring = action === "undo";
       const source = restoring ? undoTrash : redoTrash;
-      if (view.hasFocus || !source.length || acting) return false;
+      if (workspace.hasFocus() || !source.length || acting) return false;
       moveHistory(source, restoring ? redoTrash : undoTrash, restoring).catch(report);
       return true;
     },

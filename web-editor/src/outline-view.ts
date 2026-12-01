@@ -56,7 +56,8 @@ export function patchHeadings(headings: Heading[], changes: ChangeSet, state: Ed
   return merged;
 }
 
-export function installOutlineView(view: EditorView) {
+// current は操作中のエディタ。分割したペインを切り替えたら refresh を呼ぶ。
+export function installOutlineView(editor: () => EditorView) {
   const root = document.documentElement;
   const list = document.querySelector<HTMLElement>(".outline-list")!;
   // null は「数え直しが必要」。通常の編集では patchHeadings で更新する。
@@ -75,7 +76,7 @@ export function installOutlineView(view: EditorView) {
   };
 
   function mark() {
-    const head = view.state.selection.main.head;
+    const head = editor().state.selection.main.head;
     const items = headings!;
     let low = 0, high = items.length - 1, current = -1;
     while (low <= high) {
@@ -89,7 +90,7 @@ export function installOutlineView(view: EditorView) {
   function render() {
     frame = 0;
     if (!open()) return;
-    headings ??= collectHeadings(view.state);
+    headings ??= collectHeadings(editor().state);
     const shown = headings.slice(0, itemLimit);
     // 見出しの文字が変わらない編集では、ボタンを作り直さない。
     const key = shown.map(heading => heading.text).join("\n");
@@ -105,6 +106,7 @@ export function installOutlineView(view: EditorView) {
         button.append(label);
         button.title = heading.text;
         button.addEventListener("click", () => {
+          const view = editor();
           const at = Math.min(headings?.[index]?.from ?? heading.from, view.state.doc.length);
           view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "start", yMargin: 24 }) });
           view.focus();

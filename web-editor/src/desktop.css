@@ -106,6 +106,8 @@
   border-radius: 2px 4px 2px 2px;
 }
 
+/* デスクトップ版の文字装飾バーはペインごとに置く(.pane-toolbar)。共通のバーは使わない。 */
+.desktop .toolbar { display: none !important; }
 .desktop .toolbar {
   grid-area: 2 / 2;
   min-height: 0;
@@ -178,7 +180,7 @@
 .desktop-link-icon::before { left: 0; }
 .desktop-link-icon::after { right: 0; }
 
-.desktop #editor { grid-area: 3 / 2; }
+.desktop #editor { grid-area: 1 / 2 / 4 / 3; }
 .desktop .status { grid-area: 5 / 2; min-height: 0; padding-inline: 17px; }
 .desktop .toolbar, .desktop .status { background: var(--paper); }
 
@@ -262,21 +264,9 @@
 .desktop-sidebar-resizer:focus-visible { outline: 0; }
 /* 最上段: サイドバーの開閉とタブ。文字装飾のツールバーはその下に置く。 */
 .desktop-topbar { display: none; }
-.desktop .desktop-topbar {
-  grid-area: 1 / 2;
-  display: flex;
-  align-items: stretch;
-  min-width: 0;
-  height: 38px;
-  padding-inline: 8px;
-  border-bottom: var(--theme-border-width, 1px) solid var(--border);
-  background: var(--paper);
-  -webkit-app-region: drag;
-}
-.desktop .desktop-topbar > .sidebar-toggle, .desktop .desktop-topbar > .topbar-button { align-self: center; flex: none; -webkit-app-region: no-drag; }
-/* macOSの信号ボタンは、左のサイドバーを閉じると本文側の最上段に重なる。 */
-.desktop[data-platform="darwin"][data-sidebar-open="false"] .desktop-topbar { padding-inline-start: 84px; }
-.desktop-topbar > .sidebar-toggle[data-side="right"] { margin-inline-start: auto; }
+/* デスクトップ版では、開閉ボタンを角のペインの見出しへ移す(workspace.ts)。最上段そのものは使わない。 */
+.desktop .desktop-topbar { display: none; }
+.desktop .editor-group-header > .sidebar-toggle, .desktop .editor-group-header > .topbar-button { align-self: center; flex: none; -webkit-app-region: no-drag; }
 
 .sidebar-toggle, .topbar-button {
   display: none;
@@ -439,3 +429,52 @@
 
 /* 文書を開いていないときは、文字装飾バーも隠す。 */
 .desktop[data-no-document="true"] .toolbar { display: none; }
+
+/* エディタの分割。ペイン(グループ)ごとに見出し(タブ・新規メモ・分割)、文字装飾バー、本文を縦に並べる。
+   エディタ部は最上段の帯から始まり、上端に接するペインの見出しが帯に入る(分割していないときも同じ)。
+   左上・右上の角のペインの見出しには、サイドバーの開閉ボタンも入る。 */
+.editor-group-header { display: none; }
+.desktop .editor-group-header {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  min-width: 0;
+  height: 34px;
+  padding-inline: 2px 6px;
+  border-bottom: var(--theme-border-width, 1px) solid var(--border);
+  background: var(--paper);
+}
+.desktop .editor-group-header .desktop-tabs { margin-inline-start: 0; }
+.editor-group-header > .editor-split-button { margin-inline-start: auto; }
+.desktop .editor-group:not(.edge-top) > .editor-group-header > .topbar-button { width: 26px; height: 26px; }
+.desktop .editor-group:not(.edge-top) > .editor-group-header > .topbar-button svg { width: 15px; height: 15px; }
+.desktop .editor-group.edge-top > .editor-group-header { height: var(--top-band); -webkit-app-region: drag; }
+/* 角のペインの見出しには、端から8pxの位置にサイドバーの開閉ボタンが入る。 */
+.desktop .editor-group.corner-start > .editor-group-header { padding-inline-start: 8px; }
+.desktop .editor-group.corner-end > .editor-group-header { padding-inline-end: 8px; }
+.editor-group-header > .sidebar-toggle:first-child { margin-inline-end: 6px; }
+.editor-group-header > .editor-split-button:has(+ .sidebar-toggle) { margin-inline-end: 6px; }
+/* macOSの信号ボタンは、左のサイドバーを閉じると本文側の最上段に重なる。 */
+.desktop[data-platform="darwin"][data-sidebar-open="false"] .editor-group.corner-start > .editor-group-header { padding-inline-start: 84px; }
+
+.pane-toolbar { display: none; }
+.desktop .pane-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: safe center;
+  height: 44px;
+  padding-inline: 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: var(--theme-border-width, 1px) solid var(--border);
+  background: var(--paper);
+  -webkit-app-region: no-drag;
+}
+.pane-toolbar .desktop-format { flex: none; padding-inline-end: 0; border-inline-end: 0; }
+.desktop[data-format-open="false"] .pane-toolbar, .editor-group[data-empty="true"] .pane-toolbar { display: none; }
+/* 操作中でないペインでは、開いているタブの下線を控えめにする。 */
+#editor[data-split="true"] .editor-group:not(.active) .desktop-tab[aria-selected="true"] {
+  background: transparent;
+  box-shadow: inset 0 -2px 0 var(--border);
+}

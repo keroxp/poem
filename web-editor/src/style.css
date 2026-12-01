@@ -118,8 +118,25 @@ select:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-#editor { min-width: 0; }
+#editor { display: flex; min-width: 0; min-height: 0; }
 #editor .cm-editor { height: 100%; }
+/* 分割したペイン。比率は flex で指定する(workspace.ts)。 */
+.editor-split { display: flex; min-width: 0; min-height: 0; }
+.editor-split[data-direction="column"] { flex-direction: column; }
+.editor-group { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.editor-group-body { flex: 1 1 0; min-width: 0; min-height: 0; }
+.editor-divider {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  background: var(--border);
+}
+.editor-divider::before { content: ""; position: absolute; }
+.editor-split[data-direction="row"] > .editor-divider { width: max(1px, var(--theme-border-width, 1px)); cursor: col-resize; }
+.editor-split[data-direction="row"] > .editor-divider::before { inset: 0 -3px; }
+.editor-split[data-direction="column"] > .editor-divider { height: max(1px, var(--theme-border-width, 1px)); cursor: row-resize; }
+.editor-split[data-direction="column"] > .editor-divider::before { inset: -3px 0; }
+.editor-divider:hover, .editor-divider:focus-visible, .editor-divider.dragging { background: var(--accent); outline: 0; }
 #editor .cm-editor.cm-focused { outline: none; }
 
 #editor .cm-scroller {
@@ -379,7 +396,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px 
   #editor .cm-content { padding-top: 24px; }
 }
 
-.editor-actions button[aria-pressed="true"] {
+.editor-actions button[aria-pressed="true"], .pane-toolbar button[aria-pressed="true"] {
   border-color: var(--accent);
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, var(--surface));
