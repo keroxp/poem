@@ -6,21 +6,27 @@ import { Decoration, ViewPlugin, hoverTooltip } from "@codemirror/view";
 import { note } from "./note.ts";
 import type { Finding, Rule } from "./notation-findings.ts";
 import { checkable, checkableLine, followFindings, isShown, listedFinding, recheckFindings, urlsIn } from "./notation-findings.ts";
-import ruleSource from "./notation-rules.tsv?raw";
+import { notationRules } from "./notation-config.ts";
+import { ruleMatcher } from "./notation-rules.ts";
 
 interface Baseline { doc: Text; decorations: DecorationSet }
 interface Line { text: string; from: number; to: number }
 
-const byActual = new Map<string, Decoration>(ruleSource.trimEnd().split("\n").map(line => {
-  const [actual, replacement] = line.split("\t") as [string, string];
-  const rule: Rule = { actual, replacement };
-  return [actual, Decoration.mark({ class: "notation-warning", rule })];
-}));
-const variants = new RegExp([...byActual.keys()].map(RegExp.escape).join("|"), "gu");
+interface Matcher { pattern: RegExp; marks: Map<string, Decoration> }
+
+function buildMatcher(rules: Rule[]): Matcher | null {
+  const matcher = ruleMatcher(rules);
+  if (!matcher) return null;
+  const marks = new Map([...matcher.rules].map(([actual, rule]) =>
+    [actual, Decoration.mark({ class: "notation-warning", rule })]));
+  return { pattern: matcher.pattern, marks };
+}
+
 const showFindings = StateEffect.define<DecorationSet>();
 const batchSize = 100;
 
-function inspectLine(state: EditorState, line: Line, findings: Range<Decoration>[]) {
+function inspectLine(matcher: Matcher, state: EditorState, line: Line, findings: Range<Decoration>[]) {
+  const variants = matcher.pattern;
   variants.lastIndex = 0;
   let match = variants.exec(line.text);
   if (!match) return;
@@ -29,7 +35,7 @@ function inspectLine(state: EditorState, line: Line, findings: Range<Decoration>
   do {
     const [actual] = match;
     const from = line.from + match.index, to = from + actual.length;
-    if (checkable(state, urls, from, to)) findings.push(byActual.get(actual)!.range(from, to));
+    if (checkable(state, urls, from, to)) findings.push(matcher.marks.get(actual)!.range(from, to));
   } while ((match = variants.exec(line.text)));
 }
 
@@ -77,9 +83,19 @@ const notation = ViewPlugin.fromClass(class {
   listed: DecorationSet = Decoration.none;
   shownChanges: ChangeSet | undefined;
   cursor!: ReturnType<DecorationSet["iter"]>;
+  matcher = buildMatcher(notationRules.rules);
+  unsubscribe: () => void;
 
   constructor(view: EditorView) {
     this.view = view;
+    // 設定でルールが変わったら、文書全体を新しいルールで検査し直す。
+    this.unsubscribe = notationRules.subscribe(() => {
+      this.matcher = buildMatcher(notationRules.rules);
+      this.baseline = undefined;
+      this.changes = undefined;
+      this.setStatus("確認中…");
+      this.schedule();
+    });
     this.count.textContent = "";
     this.more.onclick = () => this.appendFindings(true);
     this.render("確認中…");
@@ -96,14 +112,15 @@ const notation = ViewPlugin.fromClass(class {
     const state = this.view.state;
     const { from, to, retained } = scanRange(state.doc, this.baseline, this.changes);
     const findings: Range<Decoration>[] = [];
-    const lines = from < to ? state.doc.iterRange(from, to) : null;
+    const { matcher } = this;
+    const lines = matcher && from < to ? state.doc.iterRange(from, to) : null;
     let offset = from;
     const run = () => {
       if (this.view.compositionStarted) return;
       const deadline = performance.now() + 6;
       for (let part = lines?.next(); part && !part.done; part = lines!.next()) {
         const end = offset + part.value.length;
-        if (!part.lineBreak) inspectLine(state, { text: part.value, from: offset, to: end }, findings);
+        if (!part.lineBreak) inspectLine(matcher!, state, { text: part.value, from: offset, to: end }, findings);
         offset = end;
         if (performance.now() >= deadline) {
           this.timer = setTimeout(run, 0);
@@ -221,6 +238,7 @@ const notation = ViewPlugin.fromClass(class {
 
   destroy() {
     clearTimeout(this.timer);
+    this.unsubscribe();
     this.more.onclick = null;
   }
 }, {

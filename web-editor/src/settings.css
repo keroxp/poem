@@ -240,5 +240,46 @@
 .shortcut-keys[data-empty="true"] { color: var(--muted); font-family: inherit; }
 .shortcut-row[data-customized="true"] .shortcut-keys { font-weight: 650; }
 
+.settings-proofreading { display: grid; gap: 12px; padding: 14px 20px 22px; font-size: 0.875rem; }
+.settings-proofreading button { justify-self: start; font-size: 0.8125rem; }
+.settings-proofreading button:disabled { opacity: 0.52; cursor: default; }
+.settings-proofreading input[type="text"], .settings-proofreading input[type="search"] {
+  min-width: 0;
+  min-height: 29px;
+  border: var(--theme-border-width, 1px) solid var(--border);
+  border-radius: var(--theme-control-radius, 5px);
+  padding: 3px 6px;
+  color: var(--text);
+  background: var(--surface);
+  font: inherit;
+}
+.proofreading-help, .proofreading-hint, .proofreading-status, .proofreading-count, .proofreading-empty { margin: 0; color: var(--muted); font-size: 0.8125rem; }
+.proofreading-status { white-space: pre-wrap; overflow-wrap: anywhere; }
+.proofreading-status[data-failed="true"] { color: var(--error); }
+.proofreading-status[hidden], .proofreading-empty[hidden] { display: none; }
+.proofreading-add { display: flex; align-items: end; gap: 8px; }
+.proofreading-add label { display: grid; flex: 1; min-width: 0; gap: 3px; font-size: 0.8125rem; }
+.proofreading-import { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.proofreading-list { display: grid; gap: 8px; }
+.proofreading-toolbar { display: flex; align-items: center; gap: 10px; }
+.proofreading-toolbar input { flex: 1; }
+.proofreading-list ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  max-height: 320px;
+  overflow-y: auto;
+  border: var(--theme-border-width, 1px) solid var(--border);
+  border-radius: var(--theme-panel-radius, 8px);
+  list-style: none;
+}
+.proofreading-list li { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 10px; }
+.proofreading-list li + li { border-top: var(--theme-border-width, 1px) solid var(--border); }
+.proofreading-list li > label { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; cursor: pointer; }
+.proofreading-list li > label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proofreading-list li[data-enabled="false"] > label > span { color: var(--muted); text-decoration: line-through; }
+.proofreading-list li > small { color: var(--muted); }
+.proofreading-footer { display: flex; flex-wrap: wrap; gap: 8px; }
+
 /* モーダルの設定画面はウィンドウ上端のドラッグ領域と重なっても操作できるようにする。 */
 #editor-settings, #editor-settings * { -webkit-app-region: no-drag; }
