@@ -43,6 +43,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
   const pending = new Map<string, EditorState>();
   const undoTrash: TrashEntry[] = [], redoTrash: TrashEntry[] = [];
   const trashed = new Map<string, string>();
+  const takeGroup = (token: string) => { const group = trashed.get(token) ?? ""; trashed.delete(token); return group; };
   let requested: symbol | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let saving = Promise.resolve(true);
@@ -160,6 +161,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
       event.dataTransfer?.setData(dragType, record.id);
       if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
     });
+    button.dataset.noteId = record.id;
     buttons.set(record.id, button);
     return button;
   }
@@ -180,6 +182,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     const row = document.createElement("button");
     row.type = "button";
     row.className = "list-row desktop-group-row";
+    row.dataset.groupRow = name;
     const chevron = document.createElement("span");
     chevron.className = "desktop-group-icon list-row-icon";
     chevron.setAttribute("aria-hidden", "true");
@@ -217,12 +220,17 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
   }
 
   function render() {
+    // 作り直しで行が置き換わっても、フォーカスは同じ行に戻す。
+    const active = document.activeElement as HTMLElement | null;
+    const focused = active && list.contains(active) ? { note: active.dataset.noteId, group: active.dataset.groupRow } : undefined;
     list.replaceChildren();
     buttons.clear();
     groupItems.clear();
     for (const name of groups) list.append(groupRow(name));
     for (const record of notes.values()) if (!record.group) list.append(noteRow(record));
     updateSelection();
+    if (focused?.note) buttons.get(focused.note)?.focus();
+    else if (focused?.group) groupItems.get(focused.group)?.row.focus();
   }
 
   // ドロップ先のグループ。グループの行・中身の上ならそのグループ、それ以外の余白やグループ外のメモの上は最上位。
@@ -241,7 +249,8 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     markDrop((event.target as Element).closest("[data-group]") ?? list);
   });
   list.addEventListener("dragleave", event => {
-    if (!list.contains(event.relatedTarget as Node | null)) markDrop(undefined);
+    // 子要素の間を移るときは relatedTarget が空になることがあるので、枠は drop / dragend で消す。
+    if (event.relatedTarget && !list.contains(event.relatedTarget as Node)) markDrop(undefined);
   });
   list.addEventListener("drop", event => {
     const id = event.dataTransfer?.getData(dragType);
@@ -399,7 +408,8 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
   $("[data-group-cancel]", groupDialog).addEventListener("click", () => groupDialog.close());
 
   const invalidGroupName = (name: string) =>
-    /[/\\:]/.test(name) || name.startsWith(".") ? "グループ名に / \\ : や先頭の . は使えません" : "";
+    /[/\\:]/.test(name) || name.startsWith(".") || /\.(poem|narrative)$/.test(name) ? "グループ名に / \\ : 、先頭の . 、拡張子 .poem は使えません"
+      : new TextEncoder().encode(name).length > 255 ? "グループ名が長すぎます" : "";
   const hasGroup = (name: string, except?: string) =>
     groups.some(group => group !== except && group.toLowerCase() === name.toLowerCase());
 
@@ -408,20 +418,21 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     if (!name) return;
     const problem = invalidGroupName(name) || (hasGroup(name) ? "同じ名前のグループがあります" : "");
     if (problem) { message(problem); return; }
-    await desktop.notes("createGroup", name);
-    groups.push(name);
+    const created: string = await desktop.notes("createGroup", name);
+    groups.push(created);
     groups.sort((a, b) => a.localeCompare(b, "ja"));
     render();
-    return name;
+    return created;
   }
 
   async function renameGroup(name: string) {
     if (!groups.includes(name)) return;
-    const next = await askGroupName("グループ名を変更", name);
-    if (!next || next === name) return;
-    const problem = invalidGroupName(next) || (hasGroup(next, name) ? "同じ名前のグループがあります" : "");
+    const entered = await askGroupName("グループ名を変更", name);
+    if (!entered || entered === name) return;
+    const problem = invalidGroupName(entered) || (hasGroup(entered, name) ? "同じ名前のグループがあります" : "");
     if (problem) { message(problem); return; }
-    await desktop.notes("renameGroup", name, next);
+    if (!groups.includes(name)) return;
+    const next: string = await desktop.notes("renameGroup", name, entered);
     groups[groups.indexOf(name)] = next;
     groups.sort((a, b) => a.localeCompare(b, "ja"));
     for (const item of notes.values()) if (item.group === name) item.group = next;
@@ -450,7 +461,6 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     item.group = group;
     if (group) setCollapsed(group, false);
     render();
-    buttons.get(id)?.focus({ preventScroll: false });
   }
 
   async function moveToNewGroup(id: string) {
@@ -490,7 +500,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
     try {
       const token = await archive(id);
       if (!token) return;
-      undoTrash.push({ id, token, group: trashed.get(token) ?? "" });
+      undoTrash.push({ id, token, group: takeGroup(token) });
       redoTrash.length = 0;
     } finally {
       acting = false;
@@ -512,7 +522,7 @@ export function installLibrary({ desktop, view, selectDocument, hasDocument, cur
         const token = await archive(entry.id);
         if (!token) return;
         entry.token = token;
-        entry.group = trashed.get(token) ?? "";
+        entry.group = takeGroup(token);
       }
       source.pop();
       destination.push(entry);

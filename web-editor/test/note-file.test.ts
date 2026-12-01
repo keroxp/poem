@@ -201,3 +201,19 @@ test("groups are directories holding note files, and notes move between them", a
   await restarted.deleteGroup("記録");
   assert.deepEqual((await restarted.list()).groups, []);
 });
+
+test("group names are validated, and renaming never overwrites another group", async t => {
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), "poem-group-name-"));
+  t.after(() => fs.rm(profile, { recursive: true, force: true }));
+  const notes = new storage.Notes(profile);
+  await notes.list(encodeNote(makeState([{ text: "最初" }, { text: "本文" }]), id));
+  for (const bad of ["x.poem", "y.narrative", "あ".repeat(86), "a\0b"]) await assert.rejects(() => notes.createGroup(bad), { message: "Invalid group name" });
+  assert.equal(await notes.createGroup("が".normalize("NFD")), "が".normalize("NFC"));
+  await notes.createGroup("b");
+  await assert.rejects(() => notes.renameGroup("b", "が"), { code: "EEXIST" });
+  assert.equal(await notes.renameGroup("b", "B"), "B");
+  await notes.move(id, "B");
+  assert.equal((await notes.open(id)).id, id);
+  const token = await notes.trash(id);
+  assert.equal((await notes.restore(id, token, "B")).group, "B");
+});

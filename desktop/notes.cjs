@@ -29,9 +29,9 @@ const summary = ({ id, title, modified, content }) => ({
 const missing = error => error.code === "ENOENT";
 // グループは Notes 直下のディレクトリ。名前はそのままディレクトリ名になる。
 const groupName = name => {
-  if (typeof name !== "string" || name !== name.trim() || !name || name.length > 100 ||
-      /[\/\\:\0]/.test(name) || name.startsWith(".") || name === "..") throw new Error("Invalid group name");
-  return name;
+  if (typeof name !== "string" || name !== name.trim() || !name || Buffer.byteLength(name) > 255 ||
+      /[\/\\:\0]/.test(name) || name.startsWith(".") || isNoteFile(name)) throw new Error("Invalid group name");
+  return name.normalize("NFC");
 };
 
 function validate({ version, note }) {
@@ -174,8 +174,10 @@ class Notes {
       if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
       try { groupName(entry.name); } catch { continue; }
       groups.push(entry.name);
-      await scan(path.join(this.library, entry.name), entry.name,
-        await fs.readdir(path.join(this.library, entry.name), { withFileTypes: true }));
+      let inner;
+      try { inner = await fs.readdir(path.join(this.library, entry.name), { withFileTypes: true }); }
+      catch { skipped++; continue; }
+      await scan(path.join(this.library, entry.name), entry.name, inner);
     }
     notes.sort((a, b) => b.modified - a.modified);
     groups.sort((a, b) => a.localeCompare(b, "ja"));
@@ -216,13 +218,14 @@ class Notes {
     const token = randomUUID();
     await fs.mkdir(this.trashFolder, { recursive: true });
     await fs.rename(source, path.join(this.trashFolder, filename(token, path.extname(source))));
+    this.groupOf.delete(String(id).toLowerCase());
     return token;
   }
 
   async createGroup(name) {
-    const directory = this.groupDirectory(groupName(name));
-    await fs.mkdir(directory);
-    return name;
+    const normalized = groupName(name);
+    await fs.mkdir(this.groupDirectory(normalized));
+    return normalized;
   }
 
   async renameGroup(name, next) {
@@ -230,19 +233,21 @@ class Notes {
     if (!name || !next) throw new Error("Invalid group name");
     if (!(await fs.lstat(source)).isDirectory()) throw new Error("Expected a group directory");
     // 大文字小文字だけの違いは同じ場所を指すので許す。それ以外で既にあれば上書きしない。
-    if (source.toLowerCase() !== target.toLowerCase()) {
-      const present = await fs.lstat(target).catch(error => { if (!missing(error)) throw error; });
-      if (present) throw Object.assign(new Error("Group already exists"), { code: "EEXIST" });
+    const [from, to] = [await fs.lstat(source), await fs.lstat(target).catch(error => { if (!missing(error)) throw error; })];
+    if (to && !(to.ino === from.ino && to.dev === from.dev)) {
+      throw Object.assign(new Error("Group already exists"), { code: "EEXIST" });
     }
     await fs.rename(source, target);
-    for (const [id, group] of this.groupOf) if (group === name) this.groupOf.set(id, next);
-    return next;
+    const renamed = path.basename(target);
+    for (const [id, group] of this.groupOf) if (group === name) this.groupOf.set(id, renamed);
+    return renamed;
   }
 
   // 空のグループだけ消せる。中身があるときは何も変えない。
   async deleteGroup(name) {
     const directory = this.groupDirectory(groupName(name));
     await fs.rmdir(directory);
+    for (const [id, group] of this.groupOf) if (group === name) this.groupOf.delete(id);
   }
 
   // メモを別のグループ(空文字は最上位)へ移す。
@@ -258,8 +263,14 @@ class Notes {
     if (await fs.lstat(existing).catch(error => { if (!missing(error)) throw error; })) {
       throw Object.assign(new Error("Note already exists"), { code: "EEXIST" });
     }
-    await fs.link(source, target);
-    try { await fs.unlink(source); } catch (error) { await fs.unlink(target); throw error; }
+    try {
+      await fs.link(source, target);
+      try { await fs.unlink(source); } catch (error) { await fs.unlink(target); throw error; }
+    } catch (error) {
+      // ハードリンクできないボリュームでは、移動先が空であることを確かめてから rename する。
+      if (!["ENOTSUP", "EPERM", "EXDEV"].includes(error.code)) throw error;
+      await fs.rename(source, target);
+    }
     this.groupOf.set(String(id).toLowerCase(), group);
     return group;
   }

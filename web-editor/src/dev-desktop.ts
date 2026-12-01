@@ -70,13 +70,19 @@ export function installDevDesktop() {
       return token;
     },
     createGroup(name: string) {
+      if (!name || /[/\\:]/.test(name) || name.startsWith(".")) throw new Error("Invalid group name");
+      if ((store.groups ?? []).includes(name)) throw Object.assign(new Error("Group already exists"), { code: "EEXIST" });
       store.groups = [...new Set([...(store.groups ?? []), name])];
       persist();
+      return name;
     },
     renameGroup(name: string, next: string) {
+      if (!next || /[/\\:]/.test(next) || next.startsWith(".")) throw new Error("Invalid group name");
+      if (next !== name && (store.groups ?? []).includes(next)) throw Object.assign(new Error("Group already exists"), { code: "EEXIST" });
       store.groups = (store.groups ?? []).map(group => group === name ? next : group);
       for (const item of Object.values(store.notes)) if (item.group === name) item.group = next;
       persist();
+      return next;
     },
     deleteGroup(name: string) {
       if (Object.values(store.notes).some(item => item.group === name)) throw new Error("Group is not empty");
@@ -84,13 +90,15 @@ export function installDevDesktop() {
       persist();
     },
     move(id: string, group?: string) {
+      if (!store.notes[id]) throw Object.assign(new Error("Note not found"), { code: "ENOENT" });
       store.notes[id]!.group = group ?? "";
       persist();
     },
     restore(id: string, token: string, group?: string) {
       const item = store.trash[token];
       if (!item || item.id !== id) throw new Error("Trash entry does not match note");
-      item.group = group && (store.groups ?? []).includes(group) ? group : "";
+      const known = new Set([...(store.groups ?? []), ...Object.values(store.notes).map(note => note.group ?? "")]);
+      item.group = group && known.has(group) ? group : "";
       store.notes[id] = item;
       delete store.trash[token];
       persist();
