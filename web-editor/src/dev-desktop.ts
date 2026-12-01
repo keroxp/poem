@@ -120,30 +120,44 @@ export function installDevDesktop() {
     type Item = [string, string, string?] | null;
     const groups = context.groups ?? [];
     const targets = ["", ...groups].filter(group => group !== (context.group ?? ""));
-    const items: Item[] = id !== undefined ? [
+    // 「グループへ移動」は、押すとグループの一覧に入る(ドリルダウン)。
+    const moveItems: Item[] = [
+      ["‹ 戻る", "back"], null,
+      ...targets.map((group): Item => [group || "(グループなし)", "move-note", group]),
+      ...(targets.length ? [null] : []),
+      ["新規グループ", "move-note-new-group"],
+    ];
+    const rootItems: Item[] = id !== undefined ? [
       ["名前を変更…", "rename-note"],
-      ...targets.map((group): Item => [`グループへ移動: ${group || "(グループなし)"}`, "move-note", group]),
-      ["新規グループへ移動…", "move-note-new-group"],
+      ["グループへ移動 ›", "drill"],
       ["Finderで表示", "reveal-note"], null, ["ゴミ箱に入れる", "trash-note"],
     ] : context.group !== undefined ? [
-      ["新規メモ", "new-note-in-group"], ["名前を変更…", "rename-group"], null, ["グループを削除", "delete-group"],
-    ] : [["新規グループ…", "new-group"], ["Finderで表示", "reveal-library"]];
-    for (const item of items) {
-      if (!item) {
-        const rule = document.createElement("hr");
-        rule.style.margin = "4px 0";
-        menu.append(rule);
-        continue;
+      ["新規メモ", "new-note-in-group"], ["名前を変更…", "rename-group"], null, ["グループを削除…", "delete-group"],
+    ] : [["新規グループ", "new-group"], ["Finderで表示", "reveal-library"]];
+    const fill = (items: Item[]) => {
+      menu.replaceChildren();
+      for (const item of items) {
+        if (!item) {
+          const rule = document.createElement("hr");
+          rule.style.margin = "4px 0";
+          menu.append(rule);
+          continue;
+        }
+        const button = document.createElement("button");
+        button.type = "button";
+        button.setAttribute("role", "menuitem");
+        button.textContent = item[0];
+        Object.assign(button.style, { display: "block", width: "100%", padding: "6px 10px", textAlign: "left",
+          border: 0, background: "transparent", color: "inherit", font: "inherit", cursor: "default" });
+        button.addEventListener("click", () => {
+          if (item[1] === "drill") fill(moveItems);
+          else if (item[1] === "back") fill(rootItems);
+          else { menu.remove(); emit(item[1], id ?? context.group, item[2]); }
+        });
+        menu.append(button);
       }
-      const button = document.createElement("button");
-      button.type = "button";
-      button.setAttribute("role", "menuitem");
-      button.textContent = item[0];
-      Object.assign(button.style, { display: "block", width: "100%", padding: "6px 10px", textAlign: "left",
-        border: 0, background: "transparent", color: "inherit", font: "inherit", cursor: "default" });
-      button.addEventListener("click", () => { menu.remove(); emit(item[1], id ?? context.group, item[2]); });
-      menu.append(button);
-    }
+    };
+    fill(rootItems);
     document.body.append(menu);
     const close = (event: Event) => {
       if (event.type === "keydown" && (event as KeyboardEvent).key !== "Escape") return;
