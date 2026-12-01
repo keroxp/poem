@@ -9,6 +9,16 @@ test("parses tab, comma and quoted rules, skipping comments and reporting proble
   assert.match(problems[0]!, /^5行目/);
 });
 
+test("rejects rules whose replacement still matches, and mojibake", () => {
+  assert.deepEqual(parseRules("Web\tWebサイト\n\uFFFD\tx").rules, []);
+  assert.equal(parseRules("Web\tWebサイト").problems.length, 1);
+});
+
+test("falls back to table parsing when a line starts with a bracket; tolerates spaces after commas", () => {
+  assert.deepEqual(parseRules("[注]\t［注］").rules, [{ actual: "[注]", replacement: "［注］" }]);
+  assert.deepEqual(parseRules('"a", "b"').rules, [{ actual: "a", replacement: "b" }]);
+});
+
 test("parses JSON objects and pairs", () => {
   const { rules, problems } = parseRules('[{"actual":"A","replacement":"B"},["C","D"],{"actual":1}]');
   assert.deepEqual(rules, [{ actual: "A", replacement: "B" }, { actual: "C", replacement: "D" }]);

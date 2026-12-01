@@ -479,7 +479,17 @@ export function installEditorSettings(view: EditorView, desktop: PoemDesktop, bi
     ruleStatus.hidden = !message;
   }
 
+  // 反映して、保存できなかったときはその旨を知らせる。
+  function applyRules(book: typeof notationRules.book, message: string) {
+    const saved = notationRules.set(book);
+    showRuleStatus(saved ? message : `${message}\n保存できませんでした。この起動中だけ有効です`, !saved);
+  }
+
   function renderRules() {
+    // 一覧を作り直すとフォーカスが外れるので、操作中の要素を覚えて戻す。
+    const active = document.activeElement as HTMLElement | null;
+    const focusKey = active && ruleList.contains(active) ? active.dataset.focusKey : undefined;
+    const wasFooter = active === enableRules || active === clearRules;
     const { book, rules } = notationRules;
     const custom = new Set(book.custom.map(rule => rule.actual));
     const entries = [
@@ -501,8 +511,13 @@ export function installEditorSettings(view: EditorView, desktop: PoemDesktop, bi
         const check = document.createElement("input");
         check.type = "checkbox";
         check.checked = enabled;
+        check.dataset.focusKey = "builtin:" + rule.actual;
         check.setAttribute("aria-label", `「${rule.actual}」のルールを有効にする`);
-        check.addEventListener("change", () => notationRules.set(setBuiltinEnabled(notationRules.book, rule.actual, check.checked)));
+        check.addEventListener("change", () => {
+          if (!notationRules.set(setBuiltinEnabled(notationRules.book, rule.actual, check.checked))) {
+            showRuleStatus("保存できませんでした。この起動中だけ有効です", true);
+          }
+        });
         label.append(check, text);
       } else {
         label.append(text);
@@ -514,10 +529,10 @@ export function installEditorSettings(view: EditorView, desktop: PoemDesktop, bi
         const remove = document.createElement("button");
         remove.type = "button";
         remove.textContent = "削除";
+        remove.dataset.focusKey = "custom:" + rule.actual;
         remove.setAttribute("aria-label", `「${rule.actual}」のルールを削除`);
         remove.addEventListener("click", () => {
-          notationRules.set(removeCustomRule(notationRules.book, rule.actual));
-          showRuleStatus(`「${rule.actual}」を削除しました`);
+          applyRules(removeCustomRule(notationRules.book, rule.actual), `「${rule.actual}」を削除しました`);
         });
         item.append(remove);
       }
@@ -527,6 +542,9 @@ export function installEditorSettings(view: EditorView, desktop: PoemDesktop, bi
     ruleEmpty.hidden = matched.length > 0;
     enableRules.disabled = !book.disabled.length;
     clearRules.disabled = !book.custom.length;
+    if (focusKey || (wasFooter && (active as HTMLButtonElement).disabled)) {
+      (ruleList.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focusKey ?? "")}"]`) ?? ruleFilter).focus();
+    }
   }
 
   notationRules.subscribe(() => { if (dialog.open) renderRules(); });
@@ -540,10 +558,9 @@ export function installEditorSettings(view: EditorView, desktop: PoemDesktop, bi
     if (problem) { showRuleStatus(`追加できません: ${problem}`, true); return; }
     const result = addRules(notationRules.book, [{ actual, replacement }]);
     if (result.overflow) { showRuleStatus(`追加できません: ルールは${maxCustomRules.toLocaleString("ja")}件までです`, true); return; }
-    notationRules.set(result.book);
-    ruleForm.reset();
     ruleFilter.value = "";
-    showRuleStatus(result.updated ? `「${actual}」のルールを更新しました` : `「${actual}」を追加しました`);
+    ruleForm.reset();
+    applyRules(result.book, result.updated ? `「${actual}」のルールを更新しました` : `「${actual}」を追加しました`);
     $<HTMLInputElement>("[name=actual]", ruleForm).focus();
   });
   $("[data-import-rules]", dialog).addEventListener("click", () => ruleFile.click());
@@ -552,28 +569,34 @@ export function installEditorSettings(view: EditorView, desktop: PoemDesktop, bi
     ruleFile.value = "";
     if (!file) return;
     if (file.size > maxRuleFileSize) { showRuleStatus("読み込めません: ファイルが大きすぎます（256KBまで）", true); return; }
-    const { rules, problems } = parseRules(await file.text());
+    let text: string;
+    const bytes = await file.arrayBuffer();
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      text = new TextDecoder("shift_jis").decode(bytes); // Excel が書き出す CSV など
+    }
+    const { rules, problems } = parseRules(text);
     const notes = problems.length
       ? "\n" + problems.slice(0, 6).join("\n") + (problems.length > 6 ? `\n…ほか${problems.length - 6}件` : "") : "";
     if (!rules.length) { showRuleStatus("読み込めるルールがありません。" + notes, true); return; }
     const result = addRules(notationRules.book, rules);
-    notationRules.set(result.book);
+    const changed = result.added + result.updated > 0;
+    const saved = changed ? notationRules.set(result.book) : true;
     const parts = [`${result.added}件を追加`, ...(result.updated ? [`${result.updated}件を更新`] : [])];
     const skipped = rules.length - result.added - result.updated;
     if (skipped) parts.push(`${skipped}件は登録済みのため変更なし`);
     if (result.overflow) parts.push(`${result.overflow}件は上限（${maxCustomRules.toLocaleString("ja")}件）のため追加できず`);
-    showRuleStatus(`${file.name} から読み込みました: ${parts.join("、")}${notes}`,
-      problems.length > 0 || result.overflow > 0);
+    showRuleStatus(`${file.name} から読み込みました: ${parts.join("、")}${notes}` +
+      (saved ? "" : "\n保存できませんでした。この起動中だけ有効です"), problems.length > 0 || result.overflow > 0 || !saved);
   });
   enableRules.addEventListener("click", () => {
-    notationRules.set({ ...notationRules.book, disabled: [] });
-    showRuleStatus("標準ルールをすべて有効にしました");
+    applyRules({ ...notationRules.book, disabled: [] }, "標準ルールをすべて有効にしました");
   });
   clearRules.addEventListener("click", () => {
     const count = notationRules.book.custom.length;
     if (!confirm(`追加した${count.toLocaleString("ja")}件のルールをすべて削除しますか？`)) return;
-    notationRules.set({ ...notationRules.book, custom: [] });
-    showRuleStatus(`${count.toLocaleString("ja")}件のルールを削除しました`);
+    applyRules({ ...notationRules.book, custom: [] }, `${count.toLocaleString("ja")}件のルールを削除しました`);
   });
 
   $("[data-close-settings]", dialog).addEventListener("click", () => dialog.close());
@@ -592,6 +615,9 @@ export function installEditorSettings(view: EditorView, desktop: PoemDesktop, bi
     open() {
       if (dialog.open) return;
       showStatus("");
+      showRuleStatus("");
+      ruleFilter.value = "";
+      ruleLimit = ruleListLimit;
       sync();
       selectTab("design");
       dialog.showModal();

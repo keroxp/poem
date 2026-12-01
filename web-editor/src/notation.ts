@@ -91,9 +91,15 @@ const notation = ViewPlugin.fromClass(class {
     // 設定でルールが変わったら、文書全体を新しいルールで検査し直す。
     this.unsubscribe = notationRules.subscribe(() => {
       this.matcher = buildMatcher(notationRules.rules);
+      // 再検査が終わるまで、無効にした・置換後を変えたルールの指摘から修正できないよう先に外す。
+      const { matcher } = this;
+      this.decorations = this.decorations.update({
+        filter: (_from, _to, mark) => matcher?.marks.get(mark.spec.rule.actual)?.spec.rule.replacement === mark.spec.rule.replacement,
+      });
       this.baseline = undefined;
       this.changes = undefined;
-      this.setStatus("確認中…");
+      this.render("確認中…");
+      this.view.dispatch({});
       this.schedule();
     });
     this.count.textContent = "";

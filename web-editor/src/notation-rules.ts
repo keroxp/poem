@@ -13,7 +13,8 @@ export const emptyRuleBook: RuleBook = { disabled: [], custom: [] };
 export function ruleProblem(actual: string, replacement: string): string | null {
   if (!actual) return "検出する表記が空です";
   if (!replacement) return "置換後の表記が空です";
-  if (actual === replacement) return "検出する表記と置換後が同じです";
+  if (replacement.includes(actual)) return "置換後に検出する表記が含まれています（修正しても指摘が消えません）";
+  if ((actual + replacement).includes("\uFFFD")) return "文字化けしています（UTF-8で保存し直してください）";
   if (actual.length > maxRuleLength || replacement.length > maxRuleLength) return `${maxRuleLength}文字までです`;
   if (/[\r\n]/.test(actual + replacement)) return "改行は使えません";
   return null;
@@ -28,7 +29,7 @@ function splitCsv(line: string): string[] {
       if (char !== '"') field += char;
       else if (line[i + 1] === '"') { field += '"'; i++; }
       else quoted = false;
-    } else if (char === '"' && !field) quoted = true;
+    } else if (char === '"' && !field.trim()) { quoted = true; field = ""; }
     else if (char === ",") { fields.push(field); field = ""; }
     else field += char;
   }
@@ -58,19 +59,28 @@ function collect(pairs: [number | string, unknown, unknown][]): ParsedRules {
 export function parseRules(text: string): ParsedRules {
   const source = text.replace(/^﻿/, "");
   if (/^\s*[[{]/.test(source)) {
-    let data: unknown;
+    let data: unknown, isJson = true;
     try {
       data = JSON.parse(source);
     } catch {
-      return { rules: [], problems: ["JSONとして読み取れません"] };
+      isJson = false;
     }
-    const list = Array.isArray(data) ? data : (data as { rules?: unknown } | null)?.rules;
-    if (!Array.isArray(list)) return { rules: [], problems: ["ルールの配列が見つかりません"] };
-    return collect(list.map((item, index) => {
-      const entry = Array.isArray(item) ? { actual: item[0], replacement: item[1] } : item ?? {};
-      return [`${index + 1}件目`, entry.actual, entry.replacement];
-    }));
+    if (isJson) {
+      const list = Array.isArray(data) ? data : (data as { rules?: unknown } | null)?.rules;
+      if (!Array.isArray(list)) return { rules: [], problems: ["ルールの配列が見つかりません"] };
+      return collect(list.map((item, index) => {
+        const entry = Array.isArray(item) ? { actual: item[0], replacement: item[1] } : item ?? {};
+        return [`${index + 1}件目`, entry.actual, entry.replacement];
+      }));
+    }
+    // JSONでなければ、「[注]」のように記号で始まる行を含む表として読む。
+    const lines = parseLines(source);
+    return lines.rules.length ? lines : { rules: [], problems: ["JSONとして読み取れません"] };
   }
+  return parseLines(source);
+}
+
+function parseLines(source: string): ParsedRules {
   const pairs: [string, unknown, unknown][] = [];
   const problems: string[] = [];
   source.split(/\r\n|\r|\n/).forEach((line, index) => {

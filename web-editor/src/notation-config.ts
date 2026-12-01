@@ -27,13 +27,18 @@ export const notationRules = {
   get book() { return book; },
   /** いま有効なルール。変更のたびに新しい配列になる。 */
   get rules() { return rules; },
-  set(next: RuleBook) {
+  /** 反映して保存する。保存できなくてもこの起動中は反映し、保存できたかを返す。 */
+  set(next: RuleBook): boolean {
+    let saved = true;
     book = next;
     rules = activeRules(builtinRules, book);
     try {
       localStorage.setItem(storageKey, JSON.stringify(book));
-    } catch { /* 保存できなくても、この起動中は反映する */ }
+    } catch {
+      saved = false;
+    }
     for (const listener of listeners) listener();
+    return saved;
   },
   subscribe(listener: () => void) {
     listeners.add(listener);
