@@ -603,9 +603,14 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
   // ダイアログは余白なしなので、target がダイアログ自身のクリックは backdrop へのクリックになる。
   // 中で押して外で離すドラッグ(テキスト選択など)で閉じないよう、押した位置も backdrop のときだけ閉じる。
   let pressedBackdrop = false;
-  dialog.addEventListener("pointerdown", event => { pressedBackdrop = event.target === dialog; });
+  // 枠線(border)の上も target はダイアログ自身になるので、ダイアログの外側の座標かどうかも見る。
+  const outside = (event: MouseEvent) => {
+    const box = dialog.getBoundingClientRect();
+    return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+  };
+  dialog.addEventListener("pointerdown", event => { pressedBackdrop = event.target === dialog && outside(event); });
   dialog.addEventListener("click", event => {
-    if (event.target === dialog && pressedBackdrop) dialog.close();
+    if (event.target === dialog && pressedBackdrop && outside(event)) dialog.close();
     pressedBackdrop = false;
   });
   dialog.addEventListener("cancel", event => {

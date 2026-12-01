@@ -209,7 +209,8 @@
 }
 
 .settings-tabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); font-weight: 650; }
-[data-settings-panel] { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+/* 中身が短いときに、グリッドの行が余白を分け合って間延びしないよう上に詰める。 */
+[data-settings-panel] { flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; }
 [data-settings-panel][hidden] { display: none; }
 
 .settings-shortcuts { display: grid; gap: 12px; padding: 14px 20px 22px; font-size: 0.875rem; }
