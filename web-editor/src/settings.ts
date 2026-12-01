@@ -600,6 +600,14 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
   });
 
   $("[data-close-settings]", dialog).addEventListener("click", () => dialog.close());
+  // ダイアログは余白なしなので、target がダイアログ自身のクリックは backdrop へのクリックになる。
+  // 中で押して外で離すドラッグ(テキスト選択など)で閉じないよう、押した位置も backdrop のときだけ閉じる。
+  let pressedBackdrop = false;
+  dialog.addEventListener("pointerdown", event => { pressedBackdrop = event.target === dialog; });
+  dialog.addEventListener("click", event => {
+    if (event.target === dialog && pressedBackdrop) dialog.close();
+    pressedBackdrop = false;
+  });
   dialog.addEventListener("cancel", event => {
     if (recording) { event.preventDefault(); stopRecording(); }
   });

@@ -21,6 +21,9 @@
           <span class="desktop-note-size list-row-meta">10万行</span>
         </button>
       </nav>
+      <footer class="desktop-sidebar-footer">
+        <button type="button" class="bar-button" data-open-settings title="設定（⌘,）" aria-label="設定"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9"/><path d="M17 7h3"/><circle cx="15" cy="7" r="2"/><path d="M4 17h3"/><path d="M11 17h9"/><circle cx="9" cy="17" r="2"/></svg></button>
+      </footer>
       <div class="desktop-sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="サイドバーの幅" tabindex="0" title="ドラッグで幅を変更（ダブルクリックで元に戻す）"></div>
     </aside>
     <aside class="desktop-right-sidebar" aria-label="アウトライン" hidden>
@@ -134,8 +137,8 @@
     </dialog>
     <dialog id="editor-settings" aria-labelledby="editor-settings-title">
       <header>
-        <h2 id="editor-settings-title">エディタ設定</h2>
-        <button type="button" data-close-settings>閉じる</button>
+        <h2 id="editor-settings-title">設定</h2>
+        <button type="button" class="panel-header-button bar-button" data-close-settings title="閉じる" aria-label="閉じる"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></button>
       </header>
       <div class="settings-tabs" role="tablist" aria-label="設定の種類">
         <button type="button" role="tab" id="settings-tab-design" aria-controls="settings-panel-design" aria-selected="true" data-settings-tab="design">デザイン</button>

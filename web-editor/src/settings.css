@@ -82,30 +82,33 @@
 
 #editor-settings {
   width: min(900px, calc(100% - 32px));
-  max-height: min(820px, calc(100dvh - 44px));
+  /* タブごとに中身の高さが違っても、ダイアログの高さが変わらないよう固定する。 */
+  height: min(820px, calc(100dvh - 44px));
   border: var(--theme-border-width, 1px) solid var(--border);
   border-radius: var(--theme-panel-radius, 14px);
   padding: 0;
+  overflow: hidden;
   color: var(--text);
   background: var(--paper);
 }
 
+/* ヘッダーとタブは固定し、スクロールするのは本文(各パネル)だけにする。 */
+#editor-settings[open] { display: flex; flex-direction: column; }
+
 #editor-settings::backdrop { background: color-mix(in srgb, var(--paper) 16%, #0009); }
 
 #editor-settings > header {
-  position: sticky;
-  top: 0;
-  z-index: 1;
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 20px;
+  padding: 6px 10px 6px 20px;
   border-bottom: var(--theme-border-width, 1px) solid var(--border);
   background: var(--paper);
 }
 
-#editor-settings h2 { margin: 0; font-size: 1.15rem; }
+#editor-settings h2 { margin: 0; font-size: 1rem; }
 
 .settings-layout {
   display: grid;
@@ -156,7 +159,7 @@
 
 .settings-preview {
   position: sticky;
-  top: 70px;
+  top: 18px;
   border: var(--theme-border-width, 1px) solid var(--border);
   border-radius: var(--theme-panel-radius, 9px);
   padding: 14px;
@@ -187,6 +190,7 @@
 .settings-preview .note-inline-code { color: var(--editor-code-text); background: var(--editor-code-background); font-family: var(--editor-code-font); }
 
 .settings-tabs {
+  flex: none;
   display: flex;
   gap: 4px;
   padding: 8px 20px 0;
@@ -205,6 +209,7 @@
 }
 
 .settings-tabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); font-weight: 650; }
+[data-settings-panel] { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 [data-settings-panel][hidden] { display: none; }
 
 .settings-shortcuts { display: grid; gap: 12px; padding: 14px 20px 22px; font-size: 0.875rem; }

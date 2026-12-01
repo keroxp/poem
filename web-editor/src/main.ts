@@ -556,6 +556,7 @@ for (const button of noteButtons) {
 }
 
 const settings = desktop ? installEditorSettings(workspace, desktop, bindings) : null;
+document.querySelector("[data-open-settings]")?.addEventListener("click", () => { if (!dialog.open) settings?.open(); });
 if (desktop?.notes) {
   library = installLibrary({
     desktop: desktop as PoemDesktop & Required<Pick<PoemDesktop, "notes">>, workspace,
