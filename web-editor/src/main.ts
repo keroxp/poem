@@ -581,7 +581,7 @@ if (desktop) {
   }, true);
 }
 
-desktop?.onEditCommand((command, id) => {
+desktop?.onEditCommand((command, id, arg) => {
   const direction = splitIds[command.slice("view:".length)];
   if (command.startsWith("view:") && direction) {
     split(direction);
@@ -591,7 +591,7 @@ desktop?.onEditCommand((command, id) => {
     layoutApi?.toggleView(command.slice("view:".length));
     return;
   }
-  if (library?.command(command, id)) return;
+  if (library?.command(command, id, arg)) return;
   if (command === "settings") {
     if (!dialog.open) settings!.open();
     return;

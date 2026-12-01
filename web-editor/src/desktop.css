@@ -98,13 +98,7 @@
 }
 
 /* 一覧の行・見出しの見た目は list.css にまとめてある。ここでは各一覧に固有のものだけを書く。 */
-.desktop-note-icon {
-  width: 11px;
-  height: 14px;
-  box-sizing: border-box;
-  border: 1px solid currentColor;
-  border-radius: 2px 4px 2px 2px;
-}
+.desktop-note-icon { display: grid; place-items: center; }
 
 /* デスクトップ版の文字装飾バーはペインごとに置く(.pane-toolbar)。共通のバーは使わない。 */
 .desktop .toolbar { display: none !important; }
@@ -222,10 +216,23 @@
   display: flex;
   flex-direction: column;
 }
+/* グループ(ディレクトリ)。行の下に、字下げした中身が続く。 */
+.desktop-group { display: flex; flex-direction: column; gap: var(--list-row-gap); border-radius: var(--list-row-radius); }
+/* 所属が分かるよう、中身の行だけ左に少し余白を入れる。 */
+.desktop-group-items .list-row { padding-inline-start: calc(var(--list-row-pad) + 10px); }
+.desktop-group-items[hidden] { display: none; }
+.desktop-group-icon { display: grid; place-items: center; }
+.desktop-group-icon .folder-open, .desktop-group-row[aria-expanded="true"] .desktop-group-icon .folder-closed { display: none; }
+.desktop-group-row[aria-expanded="true"] .desktop-group-icon .folder-open { display: block; }
+.desktop-group-row .list-row-label { font-weight: 600; }
+/* ドラッグ中のドロップ先。 */
+.desktop-group[data-drop-target] { background: color-mix(in srgb, var(--accent) 12%, transparent); outline: 2px solid var(--accent); outline-offset: -2px; }
+.desktop-library[data-drop-target] { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: var(--list-row-radius); }
+
 /* 長文サンプルの行も、文書の行と同じ間隔で続ける。 */
 .desktop-notes > .desktop-library + .list-row { margin-block-start: var(--list-row-gap); }
 
-#rename-note {
+#rename-note, #group-name {
   width: min(440px, calc(100vw - 32px));
   border: var(--theme-border-width, 1px) solid var(--border);
   border-radius: var(--theme-panel-radius, 12px);
@@ -234,11 +241,11 @@
   background: var(--paper);
 }
 
-#rename-note h2 { margin: 0 0 14px; font-size: 1.125rem; }
-#rename-note label { display: grid; gap: 5px; font-size: 0.875rem; }
-#rename-note input { width: 100%; padding: 6px; color: var(--text); background: var(--surface); border: var(--theme-border-width, 1px) solid var(--border); border-radius: var(--theme-control-radius, 5px); }
-#rename-note .dialog-actions { margin-top: 14px; }
-#rename-note::backdrop { background: #0006; }
+#rename-note h2, #group-name h2 { margin: 0 0 14px; font-size: 1.125rem; }
+#rename-note label, #group-name label { display: grid; gap: 5px; font-size: 0.875rem; }
+#rename-note input, #group-name input { width: 100%; padding: 6px; color: var(--text); background: var(--surface); border: var(--theme-border-width, 1px) solid var(--border); border-radius: var(--theme-control-radius, 5px); }
+#rename-note .dialog-actions, #group-name .dialog-actions { margin-top: 14px; }
+#rename-note::backdrop, #group-name::backdrop { background: #0006; }
 
 .desktop-sidebar { position: relative; }
 .desktop-sidebar-resizer {
