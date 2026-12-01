@@ -489,10 +489,6 @@ const workspace = createWorkspace({
   root: $("#editor"),
   ...(desktop ? {
     toolbar: createPaneToolbar,
-    corners: {
-      start: [$(".desktop-topbar > .sidebar-toggle:not([data-side])")],
-      end: [$('.desktop-topbar > .sidebar-toggle[data-side="right"]')],
-    },
   } : {}),
   extensions,
   rows: id => id === "long" ? makeLongSample() : id === emptyDoc ? [{ text: "" }, { text: "" }] : shortSample,

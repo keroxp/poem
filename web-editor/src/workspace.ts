@@ -46,8 +46,6 @@ interface Options {
   rows(id: string): Row[];
   /** ペインごとの文字装飾バー。見出し(タブ)と本文のあいだに置く。 */
   toolbar?(group: Group): HTMLElement;
-  /** 左上・右上の角のペインの見出しの端に置く要素(サイドバーの開閉ボタン)。 */
-  corners?: { start: HTMLElement[]; end: HTMLElement[] };
   splitTitle(direction: SplitDirection): string;
 }
 
@@ -60,7 +58,7 @@ const plusIcon = icon('<path d="M12 5v14"/><path d="M5 12h14"/>');
 const splitRightIcon = icon('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/>');
 const splitDownIcon = icon('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18"/>');
 
-export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, corners }: Options) {
+export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }: Options) {
   const models = new Map<string, EditorState>();
   const activeListeners = new Set<() => void>();
   const modelListeners = new Set<(id: string, state: EditorState, tr: Transaction) => void>();
@@ -365,7 +363,7 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
     root.replaceChildren(build(tree, "1 1 0"));
     root.dataset.split = String(groups.length > 1);
     // エディタ部の上端に接するペインは、見出しを最上段の帯に置く。左上・右上の角のペインは、
-    // サイドバーの開閉ボタンの分だけ見出しを空ける。
+    // サイドバーを閉じたとき、固定された開閉ボタンの分だけ見出しを空ける(desktop.css)。
     const mark = (node: Tree, top: boolean, start: boolean, end: boolean) => {
       if ("group" in node) {
         const { classList } = node.group.element;
@@ -381,13 +379,6 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
       }
     };
     mark(tree, true, true, true);
-    // 開閉ボタンは重ねずに見出しの中へ入れる(Electron では、重ねたボタンの下のドラッグ領域がクリックを奪う)。
-    const first = groups.find(group => group.element.classList.contains("corner-start"));
-    const last = groups.find(group => group.element.classList.contains("corner-end"));
-    if (corners && first && last) {
-      first.header.prepend(...corners.start);
-      last.header.append(...corners.end);
-    }
     for (const [group, scroll] of scrolls) group.view.dispatch({ effects: scroll });
   }
 

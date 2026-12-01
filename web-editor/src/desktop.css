@@ -308,8 +308,27 @@
 .desktop-sidebar-resizer:focus-visible { outline: 0; }
 /* 最上段: サイドバーの開閉とタブ。文字装飾のツールバーはその下に置く。 */
 .desktop-topbar { display: none; }
-/* デスクトップ版では、開閉ボタンを角のペインの見出しへ移す(workspace.ts)。最上段そのものは使わない。 */
-.desktop .desktop-topbar { display: none; }
+/* デスクトップ版の開閉ボタンは、左右のサイドバーの最上段の端に固定する。サイドバーを閉じても位置は変わらない。
+   閉じたときは、隣のペインの見出しがボタンの分だけ空ける(下の ::before / ::after)。 */
+.desktop { --left-toggle-x: 8px; --right-toggle-x: 8px; --toggle-space: 32px; }
+/* macOSの信号ボタンの右に置く。 */
+.desktop[data-platform="darwin"] { --left-toggle-x: 84px; }
+.desktop .desktop-topbar { display: block; position: fixed; inset: 0 0 auto 0; z-index: 10; height: var(--top-band); pointer-events: none; }
+.desktop .desktop-topbar > .sidebar-toggle {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  width: 26px;
+  height: 26px;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+}
+.desktop .desktop-topbar > .sidebar-toggle svg { width: 15px; height: 15px; }
+.desktop .desktop-topbar > .sidebar-toggle:not([data-side]) { inset-inline-start: var(--left-toggle-x); }
+.desktop .desktop-topbar > .sidebar-toggle[data-side="right"] { inset-inline-end: var(--right-toggle-x); }
+/* ボタンの下をドラッグ領域にしない(Electron では、重ねたボタンの下のドラッグ領域がクリックを奪う)。 */
+.desktop-sidebar::before { inset-inline-start: calc(var(--left-toggle-x) + var(--toggle-space)); }
+.desktop-right-sidebar::before { inset-inline-end: calc(var(--right-toggle-x) + var(--toggle-space)); }
 .desktop .editor-group-header > .sidebar-toggle, .desktop .editor-group-header > .topbar-button { align-self: center; flex: none; -webkit-app-region: no-drag; }
 
 .sidebar-toggle, .topbar-button {
@@ -495,13 +514,15 @@
 .desktop .editor-group:not(.edge-top) > .editor-group-header > .topbar-button { width: 26px; height: 26px; }
 .desktop .editor-group:not(.edge-top) > .editor-group-header > .topbar-button svg { width: 15px; height: 15px; }
 .desktop .editor-group.edge-top > .editor-group-header { height: var(--top-band); -webkit-app-region: drag; }
-/* 角のペインの見出しには、端から8pxの位置にサイドバーの開閉ボタンが入る。 */
-.desktop .editor-group.corner-start > .editor-group-header:has(> .sidebar-toggle) { padding-inline-start: 8px; }
-.desktop .editor-group.corner-end > .editor-group-header { padding-inline-end: 8px; }
-.editor-group-header > .sidebar-toggle:first-child { margin-inline-end: 6px; }
-.editor-group-header > .editor-split-button:has(+ .sidebar-toggle) { margin-inline-end: 6px; }
-/* macOSの信号ボタンは、左のサイドバーを閉じると本文側の最上段に重なる。 */
-.desktop[data-platform="darwin"][data-sidebar-open="false"] .editor-group.corner-start > .editor-group-header { padding-inline-start: 84px; }
+/* サイドバーを閉じたときは、固定したボタンの分だけ角のペインの見出しを空ける。ドラッグ領域にはしない。 */
+.desktop[data-sidebar-open="false"] .editor-group.corner-start > .editor-group-header::before,
+.desktop:not([data-right-open="true"]) .editor-group.corner-end > .editor-group-header::after {
+  content: "";
+  flex: none;
+  -webkit-app-region: no-drag;
+}
+.desktop[data-sidebar-open="false"] .editor-group.corner-start > .editor-group-header::before { width: calc(var(--left-toggle-x) + var(--toggle-space)); }
+.desktop:not([data-right-open="true"]) .editor-group.corner-end > .editor-group-header::after { width: calc(var(--right-toggle-x) + var(--toggle-space)); }
 
 .pane-toolbar { display: none; }
 .desktop .pane-toolbar {
