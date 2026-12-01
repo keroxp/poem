@@ -311,7 +311,7 @@
 .desktop-topbar { display: none; }
 /* デスクトップ版の開閉ボタンは、左右のサイドバーの最上段の端に固定する。サイドバーを閉じても位置は変わらない。
    閉じたときは、隣のペインの見出しがボタンの分だけ空ける(下の ::before / ::after)。 */
-.desktop { --left-toggle-x: 8px; --right-toggle-x: 8px; --toggle-space: 32px; }
+.desktop { --left-toggle-x: 8px; --right-toggle-x: 8px; --toggle-space: 36px; }
 /* macOSの信号ボタンの右に置く。 */
 .desktop[data-platform="darwin"] { --left-toggle-x: 84px; }
 .desktop .desktop-topbar { display: block; position: fixed; inset: 0 0 auto 0; z-index: 10; height: var(--top-band); pointer-events: none; }
@@ -319,12 +319,9 @@
   position: absolute;
   top: 50%;
   translate: 0 -50%;
-  width: 26px;
-  height: 26px;
   pointer-events: auto;
   -webkit-app-region: no-drag;
 }
-.desktop .desktop-topbar > .sidebar-toggle svg { width: 15px; height: 15px; }
 .desktop .desktop-topbar > .sidebar-toggle:not([data-side]) { inset-inline-start: var(--left-toggle-x); }
 .desktop .desktop-topbar > .sidebar-toggle[data-side="right"] { inset-inline-end: var(--right-toggle-x); }
 /* ボタンの下をドラッグ領域にしない(Electron では、重ねたボタンの下のドラッグ領域がクリックを奪う)。 */
