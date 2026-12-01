@@ -85,7 +85,7 @@ test("file library retains stable names, reopens edits, and restores trash witho
   await fs.writeFile(location, JSON.stringify(file));
   await assert.rejects(() => restarted.restore(created.id, token), { code: "EEXIST" });
   await fs.unlink(location);
-  assert.deepEqual(await restarted.restore(created.id, token), file.note);
+  assert.deepEqual(await restarted.restore(created.id, token), { ...file.note, group: "" });
 
   await fs.writeFile(path.join(restarted.library, "broken.narrative"), "{");
   const list = await restarted.list(seed);
@@ -118,7 +118,7 @@ test("rollout uses existing Notes and migrates older libraries without modifying
   await fs.writeFile(migrated.path(id), trialBytes);
   await assert.rejects(() => migrated.restore(id, token), { code: "EEXIST" });
   await fs.unlink(migrated.path(id));
-  assert.deepEqual(await migrated.restore(id, token), updated.note);
+  assert.deepEqual(await migrated.restore(id, token), { ...updated.note, group: "" });
   assert.equal(await migrated.existingPath(id), migratedFile);
   assert.deepEqual(await migrated.open(id), updated.note);
 
@@ -163,4 +163,41 @@ test("a note whose body has only blank lines counts as empty", () => {
   const file = (text: string) => ({ id, title: "", modified: 0, content: { roots: [{ runs: [], children: [{ runs: [{ text }], children: [] }] }] } });
   assert.equal(fileBodyIsEmpty(file(" ")), true);
   assert.equal(fileBodyIsEmpty(file("子")), false);
+});
+
+test("groups are directories holding note files, and notes move between them", async t => {
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), "poem-group-test-"));
+  t.after(() => fs.rm(profile, { recursive: true, force: true }));
+  const notes = new storage.Notes(profile);
+  const seed = encodeNote(makeState([{ text: "最初のメモ" }, { text: "本文" }]), id);
+  await notes.list(seed);
+  await notes.createGroup("日記");
+  await assert.rejects(() => notes.createGroup("日記"), { code: "EEXIST" });
+  for (const bad of ["", "../x", "a/b", ".hidden", " pad"]) await assert.rejects(() => notes.createGroup(bad));
+
+  await notes.move(id, "日記");
+  assert.equal(await fs.stat(path.join(notes.library, "日記", id + ".poem")).then(() => true), true);
+  await assert.rejects(() => fs.stat(path.join(notes.library, id + ".poem")), { code: "ENOENT" });
+  await notes.save(encodeNote(makeState([{ text: "移動後に編集" }, { text: "本文" }]), id));
+  const created = await notes.create("日記");
+  assert.equal(created.group, "日記");
+
+  const restarted = new storage.Notes(profile);
+  const listed = await restarted.list(seed);
+  assert.deepEqual(listed.groups, ["日記"]);
+  assert.deepEqual(listed.notes.map((item: { group: string }) => item.group), ["日記", "日記"]);
+  assert.equal((await restarted.open(id)).title, "移動後に編集");
+
+  await assert.rejects(() => restarted.deleteGroup("日記"));
+  await restarted.renameGroup("日記", "記録");
+  assert.equal((await restarted.open(id)).title, "移動後に編集");
+  const token = await restarted.trash(created.id);
+  assert.equal((await restarted.restore(created.id, token, "記録")).group, "記録");
+  const lost = await restarted.trash(created.id);
+  assert.equal((await restarted.restore(created.id, lost, "消えたグループ")).group, "");
+
+  await restarted.move(id, "");
+  await restarted.move(created.id, "");
+  await restarted.deleteGroup("記録");
+  assert.deepEqual((await restarted.list()).groups, []);
 });

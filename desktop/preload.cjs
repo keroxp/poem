@@ -14,11 +14,11 @@ contextBridge.exposeInMainWorld("poemDesktop", {
   notes(command, ...args) {
     return ipcRenderer.invoke("notes", command, ...args);
   },
-  showNoteMenu(id) {
-    ipcRenderer.send("note-menu", id);
+  showNoteMenu(id, context) {
+    ipcRenderer.send("note-menu", id, context);
   },
   onEditCommand(listener) {
-    ipcRenderer.on("editor-command", (_event, command, id) => listener(command, id));
+    ipcRenderer.on("editor-command", (_event, command, id, arg) => listener(command, id, arg));
   },
   onFlushNotes(listener) {
     ipcRenderer.on("flush-notes", async () => {

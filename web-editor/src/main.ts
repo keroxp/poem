@@ -498,12 +498,12 @@ if (desktop?.notes) {
   });
 }
 
-desktop?.onEditCommand((command, id) => {
+desktop?.onEditCommand((command, id, arg) => {
   if (command.startsWith("view:")) {
     layoutApi?.toggleView(command.slice("view:".length));
     return;
   }
-  if (library?.command(command, id)) return;
+  if (library?.command(command, id, arg)) return;
   if (command === "settings") {
     if (!dialog.open) settings!.open();
     return;
