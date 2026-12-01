@@ -201,7 +201,7 @@
 .desktop-link-icon::after { right: 0; }
 
 .desktop #editor { grid-area: 1 / 2 / 4 / 3; }
-.desktop .status { grid-area: 5 / 2; min-height: 0; padding-inline: 17px; }
+.desktop .status { grid-area: 5 / 2; min-height: 0; padding-inline: 8px; }
 .desktop .toolbar, .desktop .status { background: var(--paper); }
 
 .desktop #editor .cm-scroller {
@@ -246,7 +246,8 @@
 .desktop-group { display: flex; flex-direction: column; gap: var(--list-row-gap); border-radius: var(--list-row-radius); }
 /* 所属が分かるよう、中身の行だけ左に少し余白を入れる。 */
 .desktop-group-items .list-row { padding-inline-start: calc(var(--list-row-pad) + 10px); }
-.desktop-group-items[hidden] { display: none; }
+/* 空のフォルダは、開いても高さが変わらないよう中身の枠ごと消す(空の枠でも、親の gap が1行ぶん増える)。 */
+.desktop-group-items[hidden], .desktop-group-items:empty { display: none; }
 .desktop-group-icon { display: grid; place-items: center; }
 .desktop-group-icon .folder-open, .desktop-group-row[aria-expanded="true"] .desktop-group-icon .folder-closed { display: none; }
 .desktop-group-row[aria-expanded="true"] .desktop-group-icon .folder-open { display: block; }
