@@ -1,4 +1,5 @@
 import type { EditorState } from "@codemirror/state";
+import { confirmDialog } from "./confirm-dialog.ts";
 import { $ } from "./dom.ts";
 import { bodyIsEmpty, bodyPreview, decodeRows, encodeNote, fileBodyIsEmpty } from "./note-file.ts";
 import type { NoteBody, NoteListResult, NoteSummary, PoemDesktop } from "./types.ts";
@@ -29,11 +30,6 @@ const sampleId = "long";
 export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
   const list = $(".desktop-library");
   const status = $("#save-status");
-  const renameDialog = $<HTMLDialogElement>("#rename-note");
-  const renameInput = $<HTMLInputElement>("input", renameDialog);
-  const groupDialog = $<HTMLDialogElement>("#group-name");
-  const groupInput = $<HTMLInputElement>("input", groupDialog);
-  const groupTitle = $("#group-name-title", groupDialog);
   const notes = new Map<string, NoteItem>();
   const buttons = new Map<string, HTMLButtonElement>();
   const groupItems = new Map<string, { row: HTMLButtonElement; items: HTMLElement }>();
@@ -99,6 +95,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
       desktop.showNoteMenu(record.id, { group: record.group, groups });
     });
     button.addEventListener("keydown", event => {
+      if (event.target !== button) return;
       if (event.key !== "Delete" && event.key !== "Backspace") return;
       event.preventDefault();
       trash(record.id).catch(report);
@@ -157,6 +154,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
       desktop.showNoteMenu(undefined, { group: name });
     });
     row.addEventListener("keydown", event => {
+      if (event.target !== row) return;
       if (event.key !== "Delete" && event.key !== "Backspace") return;
       event.preventDefault();
       deleteGroup(name).catch(report);
@@ -305,54 +303,55 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     }
   }
 
-  async function rename(id: string) {
-    if (!await open(id, undefined, false)) return;
-    renameInput.value = notes.get(id)!.title;
-    renameDialog.showModal();
-    renameInput.select();
-  }
-
-  $("[data-rename-confirm]", renameDialog).addEventListener("click", () => {
-    if (!notes.has(currentDocument())) return;
-    const view = workspace.activeView();
-    const first = view.state.doc.line(1);
-    view.dispatch({ changes: { from: first.from, to: first.to, insert: renameInput.value } });
-    renameDialog.close();
-    view.focus();
-    flush();
-  });
-  renameDialog.addEventListener("keydown", event => {
-    if (event.key === "Enter" && event.target === renameInput && !event.isComposing) {
-      event.preventDefault();
-      $("[data-rename-confirm]", renameDialog).click();
-    }
-  });
-  $("[data-rename-cancel]", renameDialog).addEventListener("click", () => renameDialog.close());
-  renameDialog.addEventListener("close", () => workspace.focus());
-
-  // グループ名を入力するダイアログ。キャンセルされたら undefined。
-  function askGroupName(title: string, initial = ""): Promise<string | undefined> {
-    return new Promise(resolve => {
-      let result: string | undefined;
-      groupTitle.textContent = title;
-      groupInput.value = initial;
-      const confirm = $("[data-group-confirm]", groupDialog);
-      const accept = () => { result = groupInput.value.trim(); groupDialog.close(); };
-      const key = (event: KeyboardEvent) => {
-        if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); accept(); }
-      };
-      confirm.addEventListener("click", accept);
-      groupInput.addEventListener("keydown", key);
-      groupDialog.addEventListener("close", () => {
-        confirm.removeEventListener("click", accept);
-        groupInput.removeEventListener("keydown", key);
-        resolve(result || undefined);
-      }, { once: true });
-      groupDialog.showModal();
-      groupInput.select();
+  // 行の名前をその場で入力に切り替える。Enter か フォーカス移動で確定、Esc で取り消す。
+  // 確定のあとに行が作り直されても、キーで確定したときは同じ行へフォーカスを戻す。
+  function editInline(label: Element, initial: string, commit: (value: string) => Promise<unknown>, refocus: () => HTMLElement | undefined) {
+    const row = label.closest<HTMLButtonElement>("button");
+    if (!row || label.parentElement !== row) return;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "list-row-input";
+    input.value = initial;
+    input.setAttribute("aria-label", "名前");
+    const draggable = row.draggable;
+    row.draggable = false;
+    label.replaceWith(input);
+    let done = false;
+    const finish = (accept: boolean, byKey: boolean) => {
+      if (done) return;
+      done = true;
+      const value = input.value;
+      row.draggable = draggable;
+      if (input.isConnected) input.replaceWith(label);
+      const back = () => { if (byKey) refocus()?.focus(); };
+      if (!accept || value === initial) { back(); return; }
+      commit(value).catch(report).finally(back);
+    };
+    input.addEventListener("keydown", event => {
+      event.stopPropagation();
+      if (event.isComposing) return;
+      if (event.key === "Enter") { event.preventDefault(); finish(true, true); }
+      else if (event.key === "Escape") { event.preventDefault(); finish(false, true); }
     });
+    input.addEventListener("click", event => event.stopPropagation());
+    input.addEventListener("blur", () => finish(true, false));
+    input.focus();
+    input.select();
   }
-  $("[data-group-cancel]", groupDialog).addEventListener("click", () => groupDialog.close());
+
+  function rename(id: string) {
+    const item = notes.get(id);
+    const button = buttons.get(id);
+    if (!item || !button) return;
+    if (item.group && collapsed.has(item.group)) setCollapsed(item.group, false);
+    editInline(button.querySelector(".desktop-note-title")!, item.title, async title => {
+      if (!await open(id, undefined, false)) return;
+      const view = workspace.activeView();
+      const first = view.state.doc.line(1);
+      view.dispatch({ changes: { from: first.from, to: first.to, insert: title } });
+      await flush();
+    }, () => buttons.get(id));
+  }
 
   const invalidGroupName = (name: string) =>
     /[/\\:]/.test(name) || name.startsWith(".") || /\.(poem|narrative)$/.test(name) ? "グループ名に / \\ : 、先頭の . 、拡張子 .poem は使えません"
@@ -360,40 +359,58 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
   const hasGroup = (name: string, except?: string) =>
     groups.some(group => group !== except && group.toLowerCase() === name.toLowerCase());
 
+  // 作る前に名前は聞かない。重複しないデフォルト名ですぐ作り、名前は行から変更する。
+  const defaultGroupName = () => {
+    let name = "新規グループ", n = 1;
+    while (hasGroup(name)) name = `新規グループ ${++n}`;
+    return name;
+  };
+
   async function newGroup(): Promise<string | undefined> {
-    const name = await askGroupName("新規グループ");
-    if (!name) return;
-    const problem = invalidGroupName(name) || (hasGroup(name) ? "同じ名前のグループがあります" : "");
-    if (problem) { message(problem); return; }
-    const created: string = await desktop.notes("createGroup", name);
+    const created: string = await desktop.notes("createGroup", defaultGroupName());
     groups.push(created);
     groups.sort((a, b) => a.localeCompare(b, "ja"));
     render();
+    groupItems.get(created)?.row.focus();
     return created;
   }
 
-  async function renameGroup(name: string) {
-    if (!groups.includes(name)) return;
-    const entered = await askGroupName("グループ名を変更", name);
-    if (!entered || entered === name) return;
-    const problem = invalidGroupName(entered) || (hasGroup(entered, name) ? "同じ名前のグループがあります" : "");
-    if (problem) { message(problem); return; }
-    if (!groups.includes(name)) return;
-    const next: string = await desktop.notes("renameGroup", name, entered);
-    groups[groups.indexOf(name)] = next;
-    groups.sort((a, b) => a.localeCompare(b, "ja"));
-    for (const item of notes.values()) if (item.group === name) item.group = next;
-    for (const entry of [...undoTrash, ...redoTrash]) if (entry.group === name) entry.group = next;
-    if (collapsed.delete(name)) collapsed.add(next);
-    render();
+  function renameGroup(name: string) {
+    const entry = groupItems.get(name);
+    if (!entry || !groups.includes(name)) return;
+    let current = name;
+    editInline(entry.row.querySelector(".list-row-label")!, name, async entered => {
+      entered = entered.trim();
+      if (!entered || entered === name || !groups.includes(name)) return;
+      const problem = invalidGroupName(entered) || (hasGroup(entered, name) ? "同じ名前のグループがあります" : "");
+      if (problem) { message(problem); return; }
+      const next: string = await desktop.notes("renameGroup", name, entered);
+      current = next;
+      groups[groups.indexOf(name)] = next;
+      groups.sort((a, b) => a.localeCompare(b, "ja"));
+      for (const item of notes.values()) if (item.group === name) item.group = next;
+      for (const entry of [...undoTrash, ...redoTrash]) if (entry.group === name) entry.group = next;
+      if (collapsed.delete(name)) collapsed.add(next);
+      render();
+    }, () => groupItems.get(current)?.row);
   }
 
+  // グループを消すときは確認を出し、中のメモはゴミ箱へ移す(「取り消す」で1件ずつ元のグループへ戻せる)。
   async function deleteGroup(name: string) {
-    if (!groups.includes(name)) return;
-    if ([...notes.values()].some(item => item.group === name)) {
-      message("メモが入っているグループは削除できません");
-      return;
+    if (!groups.includes(name) || acting) return;
+    const members = [...notes.values()].filter(item => item.group === name);
+    if (!await confirmDialog({
+      title: `グループ「${name}」を削除しますか?`,
+      message: members.length ? `中の${members.length}件のメモはゴミ箱へ移されます。` : undefined,
+      confirmLabel: "削除",
+      destructive: true,
+    })) return;
+    if (!groups.includes(name) || acting) return;
+    for (const item of [...notes.values()].filter(item => item.group === name)) {
+      await trash(item.id);
+      if (notes.has(item.id)) return;
     }
+    if (!groups.includes(name) || [...notes.values()].some(item => item.group === name)) return;
     await desktop.notes("deleteGroup", name);
     groups.splice(groups.indexOf(name), 1);
     collapsed.delete(name);
@@ -463,6 +480,12 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     try {
       const entry = source.at(-1)!;
       if (restoring) {
+        // 消えたグループのメモを戻すときは、グループも作り直す。
+        if (entry.group && !groups.includes(entry.group)) {
+          await desktop.notes("createGroup", entry.group);
+          groups.push(entry.group);
+          groups.sort((a, b) => a.localeCompare(b, "ja"));
+        }
         const item = await desktop.notes("restore", entry.id, entry.token, entry.group || undefined);
         notes.set(entry.id, item);
         if (item.group && !groups.includes(item.group)) { groups.push(item.group); groups.sort((a, b) => a.localeCompare(b, "ja")); }

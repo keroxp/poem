@@ -232,7 +232,20 @@
 /* 長文サンプルの行も、文書の行と同じ間隔で続ける。 */
 .desktop-notes > .desktop-library + .list-row { margin-block-start: var(--list-row-gap); }
 
-#rename-note, #group-name {
+/* 一覧の行の中で名前を直接編集する入力欄。 */
+.list-row-input {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 5px;
+  font: inherit;
+  color: var(--text);
+  background: var(--paper);
+  border: var(--theme-border-width, 1px) solid var(--accent);
+  border-radius: var(--theme-control-radius, 5px);
+}
+.list-row-input:focus { outline: none; }
+
+.confirm-dialog {
   width: min(440px, calc(100vw - 32px));
   border: var(--theme-border-width, 1px) solid var(--border);
   border-radius: var(--theme-panel-radius, 12px);
@@ -240,12 +253,10 @@
   color: var(--text);
   background: var(--paper);
 }
-
-#rename-note h2, #group-name h2 { margin: 0 0 14px; font-size: 1.125rem; }
-#rename-note label, #group-name label { display: grid; gap: 5px; font-size: 0.875rem; }
-#rename-note input, #group-name input { width: 100%; padding: 6px; color: var(--text); background: var(--surface); border: var(--theme-border-width, 1px) solid var(--border); border-radius: var(--theme-control-radius, 5px); }
-#rename-note .dialog-actions, #group-name .dialog-actions { margin-top: 14px; }
-#rename-note::backdrop, #group-name::backdrop { background: #0006; }
+.confirm-dialog h2 { margin: 0 0 10px; font-size: 1.125rem; }
+.confirm-dialog p { margin: 0 0 14px; font-size: 0.875rem; line-height: 1.6; }
+.confirm-dialog::backdrop { background: #0006; }
+.confirm-dialog [data-destructive] { color: #b3261e; }
 
 .desktop-sidebar { position: relative; }
 .desktop-sidebar-resizer {
