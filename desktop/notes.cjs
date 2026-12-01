@@ -246,6 +246,8 @@ class Notes {
   // 空のグループだけ消せる。中身があるときは何も変えない。
   async deleteGroup(name) {
     const directory = this.groupDirectory(groupName(name));
+    // Finder が置く .DS_Store は、中身がないものとして消す。
+    await fs.rm(path.join(directory, ".DS_Store"), { force: true });
     await fs.rmdir(directory);
     for (const [id, group] of this.groupOf) if (group === name) this.groupOf.delete(id);
   }

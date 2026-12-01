@@ -605,7 +605,9 @@ desktop?.onEditCommand((command, id, arg) => {
     return;
   }
   if (command !== "undo" && command !== "redo") return;
-  if (document.querySelector("dialog[open]")) {
+  // ダイアログや一覧の名前入力では、テキストの取り消し・やり直しにする。
+  const field = document.activeElement;
+  if (document.querySelector("dialog[open]") || (field instanceof HTMLInputElement && !field.closest(".cm-editor"))) {
     document.execCommand(command);
     return;
   }

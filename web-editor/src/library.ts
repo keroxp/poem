@@ -164,6 +164,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
   }
 
   function render() {
+    activeEdit?.finish(true, false);
     // 作り直しで行が置き換わっても、フォーカスは同じ行に戻す。
     const active = document.activeElement as HTMLElement | null;
     const focused = active && list.contains(active) ? { note: active.dataset.noteId, group: active.dataset.groupRow } : undefined;
@@ -305,9 +306,12 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
 
   // 行の名前をその場で入力に切り替える。Enter か フォーカス移動で確定、Esc で取り消す。
   // 確定のあとに行が作り直されても、キーで確定したときは同じ行へフォーカスを戻す。
+  let activeEdit: { finish(accept: boolean, byKey: boolean): void } | undefined;
   function editInline(label: Element, initial: string, commit: (value: string) => Promise<unknown>, refocus: () => HTMLElement | undefined) {
     const row = label.closest<HTMLButtonElement>("button");
     if (!row || label.parentElement !== row) return;
+    // 別の行を編集中なら、まずそちらを確定する。
+    activeEdit?.finish(true, false);
     const input = document.createElement("input");
     input.type = "text";
     input.className = "list-row-input";
@@ -320,6 +324,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     const finish = (accept: boolean, byKey: boolean) => {
       if (done) return;
       done = true;
+      if (activeEdit === handle) activeEdit = undefined;
       const value = input.value;
       row.draggable = draggable;
       if (input.isConnected) input.replaceWith(label);
@@ -327,6 +332,13 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
       if (!accept || value === initial) { back(); return; }
       commit(value).catch(report).finally(back);
     };
+    const handle = { finish };
+    activeEdit = handle;
+    // 親のボタンは、スペースの keyup でクリックされる。入力中のスペースで行を開閉しない。
+    input.addEventListener("keyup", event => {
+      event.stopPropagation();
+      if (event.key === " ") event.preventDefault();
+    });
     input.addEventListener("keydown", event => {
       event.stopPropagation();
       if (event.isComposing) return;
@@ -345,7 +357,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     if (!item || !button) return;
     if (item.group && collapsed.has(item.group)) setCollapsed(item.group, false);
     editInline(button.querySelector(".desktop-note-title")!, item.title, async title => {
-      if (!await open(id, undefined, false)) return;
+      if (!await open(id, undefined, false) || currentDocument() !== id) { message("名前を変更できませんでした"); return; }
       const view = workspace.activeView();
       const first = view.state.doc.line(1);
       view.dispatch({ changes: { from: first.from, to: first.to, insert: title } });
@@ -406,15 +418,17 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
       destructive: true,
     })) return;
     if (!groups.includes(name) || acting) return;
+    const incomplete = () => message("グループを削除できませんでした");
     for (const item of [...notes.values()].filter(item => item.group === name)) {
       await trash(item.id);
-      if (notes.has(item.id)) return;
+      if (notes.has(item.id)) { incomplete(); return; }
     }
-    if (!groups.includes(name) || [...notes.values()].some(item => item.group === name)) return;
+    if (!groups.includes(name) || [...notes.values()].some(item => item.group === name)) { incomplete(); return; }
     await desktop.notes("deleteGroup", name);
     groups.splice(groups.indexOf(name), 1);
     collapsed.delete(name);
     render();
+    $<HTMLElement>("[data-new-group]").focus();
   }
 
   async function move(id: string, group: string) {
@@ -481,10 +495,13 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
       const entry = source.at(-1)!;
       if (restoring) {
         // 消えたグループのメモを戻すときは、グループも作り直す。
-        if (entry.group && !groups.includes(entry.group)) {
-          await desktop.notes("createGroup", entry.group);
-          groups.push(entry.group);
-          groups.sort((a, b) => a.localeCompare(b, "ja"));
+        // 作れなければ、バックエンドが最上位へ戻す。
+        if (entry.group && !hasGroup(entry.group)) {
+          try {
+            const created: string = await desktop.notes("createGroup", entry.group);
+            groups.push(created);
+            groups.sort((a, b) => a.localeCompare(b, "ja"));
+          } catch (error) { console.error(error); }
         }
         const item = await desktop.notes("restore", entry.id, entry.token, entry.group || undefined);
         notes.set(entry.id, item);
@@ -523,6 +540,8 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
   };
   function command(action: string, id = currentDocument(), arg?: string) {
     if (!Object.hasOwn(actions, action)) return false;
+    // 名前を入力中の操作は、まず入力を確定するだけにする(行の作り直しで入力が消えないように)。
+    if (activeEdit) { activeEdit.finish(true, false); return true; }
     if (!document.querySelector("dialog[open]")) Promise.resolve(actions[action]!(id, arg)).catch(report);
     return true;
   }

@@ -160,13 +160,13 @@ function registerNotes() {
         groupCommand("新規メモ", "new-note-in-group", name),
         groupCommand("名前を変更…", "rename-group", name),
         { type: "separator" },
-        groupCommand("グループを削除", "delete-group", name),
+        groupCommand("グループを削除…", "delete-group", name),
       ]).popup({ window: editorWindow });
       return;
     }
     if (id === undefined) {
       Menu.buildFromTemplate([
-        command("新規グループ…", "new-group"),
+        command("新規グループ", "new-group"),
         command("Finderで表示", "reveal-library"),
       ]).popup({ window: editorWindow });
       return;
@@ -180,7 +180,7 @@ function registerNotes() {
       { label: "グループへ移動", submenu: [
         ...targets.map(target => command(target.label, "move-note", target.group)),
         ...(targets.length ? [{ type: "separator" }] : []),
-        command("新規グループ…", "move-note-new-group"),
+        command("新規グループ", "move-note-new-group"),
       ] },
       command("Finderで表示", "reveal-note"),
       { type: "separator" },
