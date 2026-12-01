@@ -315,6 +315,8 @@
 }
 /* 開いているタブは、背景と文字色に加えて、下線(アクセント色)で示す。 */
 .desktop-tab[aria-selected="true"] { background: var(--sidebar); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+/* プレビュー中のタブは斜体。編集するかダブルクリックすると固定される。 */
+.desktop-tab[data-preview="true"] .desktop-tab-title { font-style: italic; }
 .desktop-tab-title {
   flex: 1;
   min-width: 0;
