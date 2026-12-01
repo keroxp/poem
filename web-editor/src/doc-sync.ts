@@ -4,7 +4,7 @@
 import { history, isolateHistory } from "@codemirror/commands";
 import type { Extension, StateCommand, TransactionSpec } from "@codemirror/state";
 import { Annotation, EditorState, Transaction } from "@codemirror/state";
-import type { Row } from "./note.ts";
+import type { Row, Typing } from "./note.ts";
 import { createNote, note, noteHistory, setNote } from "./note.ts";
 
 // 同期で写した取引の印。写した先からさらに写さない。
@@ -30,9 +30,9 @@ function annotationsOf(tr: Transaction, withHistory: boolean) {
   return annotations;
 }
 
-const snapshotOf = (state: EditorState) => {
+const snapshotOf = (state: EditorState, typing?: Typing) => {
   const { rows, inline } = state.field(note);
-  return setNote.of({ rows, inline });
+  return setNote.of({ rows, inline, typing });
 };
 
 /** 正本の状態を作る。 */
@@ -55,14 +55,24 @@ export function editorState(model: EditorState, extensions: Extension[], selecti
   });
 }
 
-/** エディタの取引を正本に記録する。行の種類と文字装飾は、編集したエディタの結果をそのまま使う。 */
-export function recordSpec(tr: Transaction): TransactionSpec {
-  return {
+/**
+ * エディタの取引を正本に記録した結果。行の種類と文字装飾は、編集したエディタの結果をそのまま使う。
+ * カーソル移動だけの取引は正本へ写さないので、編集の直前に正本の選択範囲を編集前の位置へ合わせる。
+ * 履歴は「編集前の選択範囲」を取り消し時に戻す位置として覚え、また選択の移動で取り消しの単位を区切る。
+ */
+export function record(model: EditorState, tr: Transaction) {
+  if (!model.selection.eq(tr.startState.selection)) {
+    model = model.update({
+      selection: tr.startState.selection,
+      annotations: [synced.of(true), Transaction.userEvent.of("select")],
+    }).state;
+  }
+  return model.update({
     changes: tr.changes,
     selection: tr.state.selection,
     effects: snapshotOf(tr.state),
     annotations: annotationsOf(tr, true),
-  };
+  }).state;
 }
 
 /**
@@ -72,12 +82,14 @@ export function recordSpec(tr: Transaction): TransactionSpec {
  * 校正やアウトラインの数え直しを差分で済ませる。
  */
 export function mirrorSpec(tr: Transaction, target: EditorState): TransactionSpec {
-  const effects = tr.effects.filter(effect => effect.is(setNote));
+  // 写す先で押してある文字装飾(入力中の指定)は、スナップショットで消さずに残す。
+  const { typing } = target.field(note);
+  const effects = tr.effects.filter(effect => effect.is(setNote)).map(effect => setNote.of({ ...effect.value, typing }));
   const exact = effects.length > 0 ||
-    (tr.docChanged && tr.startState.field(note).typing === undefined && target.field(note).typing === undefined);
+    (tr.docChanged && tr.startState.field(note).typing === undefined && typing === undefined);
   return {
     changes: tr.changes,
-    effects: exact ? effects : snapshotOf(tr.state),
+    effects: exact ? effects : snapshotOf(tr.state, typing),
     annotations: annotationsOf(tr, false),
   };
 }

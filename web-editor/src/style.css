@@ -131,6 +131,8 @@ select:focus-visible {
   flex: none;
   background: var(--border);
 }
+/* 最上段の帯ではペインの見出しがウィンドウのドラッグ領域になるので、境界線は除く。 */
+.editor-divider, .editor-divider::before { -webkit-app-region: no-drag; }
 .editor-divider::before { content: ""; position: absolute; }
 .editor-split[data-direction="row"] > .editor-divider { width: max(1px, var(--theme-border-width, 1px)); cursor: col-resize; }
 .editor-split[data-direction="row"] > .editor-divider::before { inset: 0 -3px; }

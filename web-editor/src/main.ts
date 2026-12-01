@@ -452,6 +452,14 @@ const extensions: Extension[] = [
     cut(event, view) {
       return copySelection(event, view, true);
     },
+    // OSの取り消し(コンテキストメニューなど)も、文書の履歴で行う。
+    beforeinput(event, view) {
+      const run = event.inputType === "historyUndo" ? workspace.undo : event.inputType === "historyRedo" ? workspace.redo : null;
+      if (!run) return false;
+      event.preventDefault();
+      run(view);
+      return true;
+    },
     click(event) {
       return handleLinkClick(event, openInternal);
     },

@@ -4,7 +4,7 @@ import { redo, undo } from "@codemirror/commands";
 import type { EditorState, Transaction, TransactionSpec } from "@codemirror/state";
 import { EditorSelection } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { createModel, editorState, mirrorSpec, needsSync, recordSpec, runOnModel } from "../src/doc-sync.ts";
+import { createModel, editorState, mirrorSpec, needsSync, record, runOnModel } from "../src/doc-sync.ts";
 import { format } from "../src/inline.ts";
 import type { Row } from "../src/note.ts";
 import { plain, readRow, readRows } from "../src/note.ts";
@@ -32,7 +32,7 @@ function workspace(rows: Row[]) {
         const tr = "startState" in spec ? spec : editor.state.update(spec);
         editor.state = tr.state;
         if (!needsSync(tr)) return;
-        model = model.update(recordSpec(tr)).state;
+        model = record(model, tr);
         for (const other of editors) if (other !== editor) other.state = other.state.update(mirrorSpec(tr, other.state)).state;
       },
       at(line: number, from: number, to = from) {
@@ -107,4 +107,26 @@ test("undoing an outline change restores rows in every editor", () => {
   w.undo(w.left);
   assert.deepEqual(readRow(w.left.state, 3).style, { kind: "text", depth: 1 });
   assert.deepEqual(snapshot(w.right.state), snapshot(w.left.state));
+});
+
+test("undo restores the selection from before the edit, even after moving the cursor without editing", () => {
+  const w = workspace([text("Title"), text("Body"), text("More")]);
+  w.left.at(1, 5);
+  w.left.type("abc");
+  w.left.at(3, 4);
+  w.left.type("x");
+  w.undo(w.left);
+  assert.equal(w.left.state.doc.toString(), "Titleabc\nBody\nMore");
+  assert.equal(w.left.state.selection.main.head, w.left.state.doc.line(3).to);
+});
+
+test("an edit in one editor keeps a pending style in the other editor", () => {
+  const w = workspace([text("Title"), text("Body"), text("More")]);
+  w.right.at(3, 4);
+  format(asView(w.right), "bold");
+  w.left.at(2, 4);
+  w.left.type("!");
+  w.right.type("B");
+  assert.deepEqual(readRow(w.right.state, 3).spans.map(span => span.mark), ["bold"]);
+  assert.deepEqual(snapshot(w.left.state), snapshot(w.right.state));
 });

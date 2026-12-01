@@ -5,7 +5,7 @@ import type { EditorState, Extension, StateCommand, StateEffect, Transaction } f
 import { EditorView } from "@codemirror/view";
 import { setActiveEditor } from "./active-editor.ts";
 import { formatKey } from "./keybindings.ts";
-import { createModel, editorState, mirrorSpec, needsSync, recordSpec, runOnModel } from "./doc-sync.ts";
+import { createModel, editorState, mirrorSpec, needsSync, record, runOnModel } from "./doc-sync.ts";
 import type { Row } from "./note.ts";
 
 export type SplitDirection = "right" | "down";
@@ -101,7 +101,7 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
     view.update(trs);
     for (const tr of trs) {
       const model = models.get(group.doc);
-      if (model && needsSync(tr)) commit(group.doc, model.update(recordSpec(tr)).state, tr, group);
+      if (model && needsSync(tr)) commit(group.doc, record(model, tr), tr, group);
     }
   }
 
@@ -222,7 +222,8 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
     return rest[Math.min(Math.max(at, 0), rest.length - 1)];
   }
 
-  const isOpen = (id: string) => leaves().some(group => group.doc === id || group.tabs.includes(id));
+  // タブに残っているか。タブを閉じたあと、隣の文書の読み込み中は表示が残るが、開いているとは数えない。
+  const isOpen = (id: string) => leaves().some(group => group.tabs.includes(id));
 
   // ペインから文書を外したあと、隣のタブを表示する。タブがなくなったら、ほかにペインがあれば閉じる。
   function leave(group: Group, id: string) {
@@ -291,7 +292,8 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
   }
 
   function split(direction: SplitDirection, from = active) {
-    if (from.doc === emptyDoc || !models.has(from.doc)) return false;
+    // 起動直後(一覧の読み込み前)など、入力できない状態のペインは分割しない。
+    if (from.doc === emptyDoc || !models.has(from.doc) || from.view.contentDOM.inert) return false;
     const scroll = from.view.scrollSnapshot();
     const group = createGroup();
     group.doc = from.doc;
@@ -435,6 +437,7 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
     try { saved = JSON.parse(localStorage.getItem(storageKey) ?? "null"); } catch {}
     if (!saved?.tree) return null;
     const first = active;
+    const previous = leaves();
     const targets = new Map<Group, string | undefined>();
     const revive = (node: SavedTree): Tree | null => {
       if ("tabs" in node) {
@@ -459,7 +462,7 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
       layout();
       const groups = leaves();
       setActive(groups[Number(saved.active)] ?? groups[0]!);
-      dispose(first);
+      for (const group of previous) dispose(group);
     } finally {
       restoring = false;
     }
