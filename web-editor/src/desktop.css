@@ -210,7 +210,7 @@
 }
 
 .desktop #editor .cm-content {
-  padding-block-start: clamp(33px, 6vh, 57px);
+  padding-block-start: clamp(16px, 3vh, 28px);
 }
 
 .desktop #editor .note-title {
