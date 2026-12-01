@@ -2,6 +2,7 @@
 // 開発サーバー(import.meta.env.DEV)だけで読み込まれ、本番ビルドには含まれない。
 // メモはlocalStorageに保存する。URLに ?desktop=off を付けるとWeb単体の表示になる。
 import type { NoteBody, NoteFile, NoteNode, NoteMenuContext, NoteSummary, PoemDesktop } from "./types.ts";
+import { devWallpaper } from "./dev-wallpaper.ts";
 
 type StoredNote = NoteBody & { group?: string };
 interface Store { notes: Record<string, StoredNote>; trash: Record<string, StoredNote>; groups?: string[] }
@@ -185,6 +186,8 @@ export function installDevDesktop() {
   });
 
   const desktop: PoemDesktop = {
+    wallpaper: devWallpaper,
+    setWindowTransparency(enabled) { console.debug("[dev-desktop] setWindowTransparency", enabled); },
     platform: /Mac/.test(navigator.platform) ? "darwin" : /Win/.test(navigator.platform) ? "win32" : "linux",
     setOutlineShortcuts() {},
     setViewMenu() {},

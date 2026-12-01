@@ -59,7 +59,7 @@ let preserveStaging = false;
 try {
   const appDir = path.join(staging, "source");
   mkdirSync(appDir);
-  for (const file of ["main.cjs", "preload.cjs", "notes.cjs"]) cpSync(path.join(here, file), path.join(appDir, file));
+  for (const file of ["main.cjs", "preload.cjs", "notes.cjs", "wallpaper.cjs"]) cpSync(path.join(here, file), path.join(appDir, file));
   cpSync(path.join(web, "dist"), path.join(appDir, "renderer"), { recursive: true });
   writeFileSync(path.join(appDir, "package.json"), JSON.stringify({
     name: manifest.name, version: manifest.version, main: "main.cjs",

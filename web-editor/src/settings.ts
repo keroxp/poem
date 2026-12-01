@@ -1,4 +1,6 @@
 import "./settings.css";
+import { installWallpaper } from "./wallpaper.ts";
+import { installWindowBackground } from "./window-background.ts";
 import type { EditorView } from "@codemirror/view";
 import { $, $$ } from "./dom.ts";
 import type { createBindings } from "./keybindings.ts";
@@ -85,6 +87,8 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
 
   const dialog = $<HTMLDialogElement>("#editor-settings");
   const root = document.documentElement;
+  const windowBackground = installWindowBackground(dialog, desktop);
+  installWallpaper(dialog, desktop, () => windowBackground.enable());
   const themeStyle = document.head.appendChild(document.createElement("style"));
   themeStyle.id = "poem-theme";
   const controls = new Map<string, HTMLInputElement>();
@@ -339,7 +343,15 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     commit();
   });
   const tabs = $$("[data-settings-tab]", dialog);
+  const tabKey = "poem-settings-tab";
+  let lastTab = "design";
+  try {
+    const saved = localStorage.getItem(tabKey);
+    if (tabs.some(tab => tab.dataset.settingsTab === saved)) lastTab = saved!;
+  } catch { /* この起動中の選択を保持する。 */ }
   function selectTab(name: string, focus = false) {
+    lastTab = name;
+    try { localStorage.setItem(tabKey, name); } catch { /* この起動中は保持する。 */ }
     stopRecording();
     for (const tab of tabs) {
       const selected = tab.dataset.settingsTab === name;
@@ -632,7 +644,7 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
       ruleFilter.value = "";
       ruleLimit = ruleListLimit;
       sync();
-      selectTab("design");
+      selectTab(lastTab);
       dialog.showModal();
     },
   };

@@ -32,7 +32,9 @@ export interface ViewMenuState { checked: Record<string, boolean>; shortcuts: Re
 
 export interface PoemDesktop {
   platform: string;
+  wallpaper?(command: "read" | "save" | "remove", bytes?: Uint8Array, type?: string): Promise<string | null>;
   setAppearance(source: string, background?: string): void;
+  setWindowTransparency?(enabled: boolean): void;
   setOutlineShortcuts?(shortcuts: unknown): void;
   setViewMenu?(state: ViewMenuState): void;
   notes?(command: string, ...args: any[]): Promise<any>;

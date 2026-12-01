@@ -4,6 +4,7 @@ const { pathToFileURL } = require("node:url");
 const { app, BrowserWindow, ipcMain, Menu, nativeTheme, net, protocol, shell } = require("electron");
 
 const { Notes } = require("./notes.cjs");
+const { Wallpaper } = require("./wallpaper.cjs");
 
 // 開発時は dev.mjs が Vite の開発サーバーとビルド情報を環境変数で渡す。
 const devServer = process.env.VITE_DEV_SERVER_URL && new URL(process.env.VITE_DEV_SERVER_URL);
@@ -16,6 +17,8 @@ const mac = process.platform === "darwin";
 let editorWindow;
 let closing;
 let allowClose = false;
+let windowTransparent = false;
+let windowBackground = "#faf9f6";
 
 app.setName(build.name);
 const appData = app.getPath("appData");
@@ -103,7 +106,29 @@ function registerAppearance() {
         !["light", "dark"].includes(source) ||
         typeof background !== "string" || !/^#[0-9a-f]{6}$/i.test(background)) return;
     nativeTheme.themeSource = source;
-    editorWindow.setBackgroundColor(background);
+    windowBackground = background;
+    editorWindow.setBackgroundColor(windowTransparent ? "#00000000" : windowBackground);
+  });
+  ipcMain.on("set-window-transparency", (event, enabled) => {
+    if (!fromEditor(event) || typeof enabled !== "boolean") return;
+    windowTransparent = enabled;
+    editorWindow.setBackgroundColor(enabled ? "#00000000" : windowBackground);
+  });
+}
+
+function registerWallpaper() {
+  const wallpaper = new Wallpaper(app.getPath("userData"));
+  let pending = Promise.resolve();
+  ipcMain.handle("wallpaper", (event, command, bytes, type = "") => {
+    if (!fromEditor(event)) throw new Error("Invalid wallpaper request");
+    const operation = pending.then(async () => {
+      if (command === "read") return wallpaper.read();
+      if (command === "remove") return wallpaper.remove();
+      if (command !== "save" || !(bytes instanceof Uint8Array) || typeof type !== "string") throw new Error("Invalid wallpaper request");
+      return wallpaper.save(Buffer.from(bytes), type);
+    });
+    pending = operation.catch(() => {});
+    return operation;
   });
 }
 
@@ -305,7 +330,8 @@ function createWindow(background = false) {
     minWidth: 680,
     minHeight: 480,
     show: false,
-    backgroundColor: "#faf9f6",
+    transparent: true,
+    backgroundColor: "#00000000",
     ...(mac ? { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 19, y: 13 } } : {}),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
@@ -361,6 +387,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     if (!devServer) registerRenderer();
     registerAppearance();
+    registerWallpaper();
     registerOutlineShortcuts();
     registerViewMenu();
     registerNotes();

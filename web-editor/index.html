@@ -141,7 +141,8 @@
         <button type="button" class="panel-header-button bar-button" data-close-settings title="閉じる" aria-label="閉じる"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></button>
       </header>
       <div class="settings-tabs" role="tablist" aria-label="設定の種類">
-        <button type="button" role="tab" id="settings-tab-design" aria-controls="settings-panel-design" aria-selected="true" data-settings-tab="design">デザイン</button>
+        <button type="button" role="tab" id="settings-tab-design" aria-controls="settings-panel-design" aria-selected="true" data-settings-tab="design">エディター</button>
+        <button type="button" role="tab" id="settings-tab-window" aria-controls="settings-panel-window" aria-selected="false" tabindex="-1" data-settings-tab="window">ウィンドウ</button>
         <button type="button" role="tab" id="settings-tab-shortcuts" aria-controls="settings-panel-shortcuts" aria-selected="false" tabindex="-1" data-settings-tab="shortcuts">キーボードショートカット</button>
         <button type="button" role="tab" id="settings-tab-proofreading" aria-controls="settings-panel-proofreading" aria-selected="false" tabindex="-1" data-settings-tab="proofreading">校正</button>
       </div>
@@ -180,6 +181,43 @@
           <pre>home → riverside</pre>
           <p><span class="note-strong">太字</span> <span class="note-emphasis">斜体</span> <span class="note-underline">下線</span> <span class="note-strike">取り消し線</span> <span class="note-inline-code">code</span> <span class="note-dots">傍点</span> <ruby class="note-ruby">川面<rt>かわも</rt></ruby></p>
           <span class="note-link">リンクの表示例</span>
+        </div>
+      </div>
+      <div class="settings-layout settings-window" role="tabpanel" id="settings-panel-window" aria-labelledby="settings-tab-window" data-settings-panel="window" hidden>
+        <div class="settings-fields">
+          <fieldset class="window-background-settings"><legend>背景</legend>
+            <label class="window-background-toggle"><input type="checkbox" data-window-transparent>背景を透過する</label>
+            <label>透過度 <output data-window-transparency-value>20%</output>
+              <input type="range" min="0" max="100" step="1" value="20" data-window-transparency disabled>
+            </label>
+            <p data-window-background-status role="status" hidden></p>
+          </fieldset>
+          <fieldset class="wallpaper-settings"><legend>壁紙</legend>
+            <label class="wallpaper-toggle"><input type="checkbox" data-wallpaper-enabled checked disabled>壁紙を表示する</label>
+            <div class="wallpaper-actions">
+              <button type="button" data-choose-wallpaper>画像を選択…</button>
+              <button type="button" data-remove-wallpaper disabled>壁紙を削除</button>
+            </div>
+            <input type="file" data-wallpaper-file hidden>
+            <label>表示方法
+              <select data-wallpaper-fit disabled>
+                <option value="cover">画面いっぱいに広げる</option>
+                <option value="contain">画像全体を表示</option>
+              </select>
+            </label>
+            <label>横位置 <output data-wallpaper-x-value>50%</output>
+              <input type="range" min="0" max="100" step="1" value="50" data-wallpaper-x disabled>
+            </label>
+            <label>縦位置 <output data-wallpaper-y-value>50%</output>
+              <input type="range" min="0" max="100" step="1" value="50" data-wallpaper-y disabled>
+            </label>
+            <button type="button" data-wallpaper-center disabled>位置を中央に戻す</button>
+            <p data-wallpaper-status role="status" hidden></p>
+          </fieldset>
+        </div>
+        <div class="wallpaper-position-preview">
+          <img class="wallpaper-preview" data-wallpaper-preview alt="壁紙の位置プレビュー" draggable="false" hidden>
+          <p>画像をドラッグして位置を調整</p>
         </div>
       </div>
       <div class="settings-shortcuts" role="tabpanel" id="settings-panel-shortcuts" aria-labelledby="settings-tab-shortcuts" data-settings-panel="shortcuts" hidden>

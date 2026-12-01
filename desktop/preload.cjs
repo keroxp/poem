@@ -2,8 +2,14 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("poemDesktop", {
   platform: process.platform,
+  wallpaper(command, bytes, type) {
+    return ipcRenderer.invoke("wallpaper", command, bytes, type);
+  },
   setAppearance(source, background) {
     ipcRenderer.send("set-appearance", source, background);
+  },
+  setWindowTransparency(enabled) {
+    ipcRenderer.send("set-window-transparency", enabled);
   },
   setOutlineShortcuts(shortcuts) {
     ipcRenderer.send("set-outline-shortcuts", shortcuts);
