@@ -486,7 +486,7 @@
   align-items: stretch;
   min-width: 0;
   height: 34px;
-  padding-inline: 2px 6px;
+  padding-inline: 0 6px;
   border-bottom: var(--theme-border-width, 1px) solid var(--border);
   background: var(--paper);
 }
@@ -496,7 +496,7 @@
 .desktop .editor-group:not(.edge-top) > .editor-group-header > .topbar-button svg { width: 15px; height: 15px; }
 .desktop .editor-group.edge-top > .editor-group-header { height: var(--top-band); -webkit-app-region: drag; }
 /* 角のペインの見出しには、端から8pxの位置にサイドバーの開閉ボタンが入る。 */
-.desktop .editor-group.corner-start > .editor-group-header { padding-inline-start: 8px; }
+.desktop .editor-group.corner-start > .editor-group-header:has(> .sidebar-toggle) { padding-inline-start: 8px; }
 .desktop .editor-group.corner-end > .editor-group-header { padding-inline-end: 8px; }
 .editor-group-header > .sidebar-toggle:first-child { margin-inline-end: 6px; }
 .editor-group-header > .editor-split-button:has(+ .sidebar-toggle) { margin-inline-end: 6px; }
