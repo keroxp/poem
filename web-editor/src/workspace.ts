@@ -271,7 +271,9 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
 
   // ---- 表示 ----
 
-  function show(group: Group, id: string, initial?: Row[], preview = false) {
+  // mode: "preview" ならプレビューで開く。"pin" なら固定にする。省略時は、すでにタブにあればプレビューの状態を変えない。
+  function show(group: Group, id: string, initial?: Row[], mode?: "preview" | "pin") {
+    const preview = mode === "preview";
     if (!leaves().includes(group)) return;
     if (group.doc !== id) {
       const view = group.view;
@@ -288,7 +290,6 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
     }
     group.view.contentDOM.inert = id === emptyDoc;
     group.element.dataset.empty = String(id === emptyDoc);
-    let replaced: string | undefined;
     if (source && id !== emptyDoc) {
       if (!group.tabs.includes(id)) {
         // プレビューで開くときは、既存のプレビューを同じ位置で差し替える。
@@ -297,15 +298,13 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
         if (at >= 0) {
           group.tabs[at] = id;
           group.saved.delete(old!);
-          replaced = old;
         } else group.tabs.push(id);
         group.preview = preview ? id : group.preview;
-      } else if (!preview && group.preview === id) group.preview = undefined;
+      } else if (mode === "pin" && group.preview === id) group.preview = undefined;
     }
     renderTabs(group);
     save();
     if (group === active) notifyActive();
-    if (replaced && !isOpen(replaced)) source?.closed(replaced);
   }
 
   // ---- 分割 ----
@@ -530,6 +529,7 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar, c
     hasModel: (id: string) => models.has(id),
     model: (id: string) => models.get(id),
     show,
+    pin,
     split,
     closeTab,
     forget,

@@ -92,7 +92,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     title.textContent = displayTitle(record);
     button.append(icon, title);
     // 1回クリックでプレビュー(次の選択で差し替わる)、ダブルクリックで固定タブにする。
-    button.addEventListener("click", event => { open(record.id, undefined, true, workspace.activeGroup(), event.detail < 2).catch(report); });
+    button.addEventListener("click", event => { open(record.id, undefined, true, workspace.activeGroup(), event.detail < 2 ? "preview" : "pin").catch(report); });
     button.addEventListener("contextmenu", event => {
       event.preventDefault();
       event.stopPropagation();
@@ -222,10 +222,10 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
   }
 
   // 文書を読み込んで、ペイン(指定がなければ操作中のペイン)に表示する。
-  async function open(id: string, file?: NoteBody, focus = true, group = workspace.activeGroup(), preview = false): Promise<boolean> {
+  async function open(id: string, file?: NoteBody, focus = true, group = workspace.activeGroup(), mode?: "preview" | "pin"): Promise<boolean> {
     if (id === sampleId) {
       requested.delete(group);
-      workspace.show(group, id);
+      workspace.show(group, id, undefined, mode);
       if (focus) group.view.focus();
       return true;
     }
@@ -235,7 +235,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     const rows = workspace.hasModel(id) ? undefined : decodeRows(file ?? await desktop.notes("open", id));
     if (requested.get(group) !== ticket || !notes.has(id) || !workspace.contains(group)) return false;
     requested.delete(group);
-    workspace.show(group, id, rows, preview);
+    workspace.show(group, id, rows, mode);
     const folder = notes.get(id)!.group;
     if (folder && collapsed.has(folder)) setCollapsed(folder, false);
     if (focus) group.view.focus();
@@ -564,7 +564,7 @@ $(".desktop-sidebar").addEventListener("contextmenu", event => {
 
   return {
     command, changed, updateSelection,
-    openSample: () => open(sampleId).catch(report),
+    openSample: (mode?: "preview" | "pin") => open(sampleId, undefined, true, workspace.activeGroup(), mode).catch(report),
     openTitle(title: string) {
       const candidate = [...notes.values()].find(item => displayTitle(item) === title);
       if (!candidate) return false;
