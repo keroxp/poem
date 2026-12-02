@@ -2,97 +2,188 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 
-const referenceEpoch = Date.UTC(2001, 0, 1);
-const noteExtension = ".poem";
-const legacyExtension = ".narrative";
-const isNoteFile = name => [noteExtension, legacyExtension].includes(path.extname(name));
-const filename = (id, extension = noteExtension) => {
-  if (typeof id !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
-    throw new Error("Invalid note ID");
-  }
-  return id.toLowerCase() + extension;
-};
-// タイトルが空のメモを一覧に出すための、本文の最初の空でない行。
-function preview(roots) {
-  const stack = [...roots].reverse();
-  while (stack.length) {
-    const node = stack.pop();
-    const text = (node.runs ?? []).map(run => run.text).join("").trim();
-    if (text) return text.slice(0, 60);
-    stack.push(...[...(node.children ?? [])].reverse());
-  }
-  return "";
-}
-const summary = ({ id, title, modified, content }) => ({
-  id: id.toLowerCase(), title, modified, preview: title.trim() ? "" : preview(content?.roots ?? []),
-});
+// メモファイルの形式は web-editor/NOTE_FORMAT.md を参照。
+// 本文の読み書きはエディタ(レンダラー)が行い、ここではヘッダー・改行コード・ファイル名を扱う。
+const extension = ".poem";
+const formatLine = "<!-- poem 1";
+const headerEnd = "-->";
+const keyPattern = /^[a-z][a-z0-9-]*$/;
+const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const untitled = "無題のメモ";
+
 const missing = error => error.code === "ENOENT";
+const exists = error => error.code === "EEXIST";
+const formatError = message => Object.assign(new Error(message), { code: "EPOEMFORMAT" });
+
+function checkId(id) {
+  if (typeof id !== "string" || !uuidPattern.test(id)) throw new Error("Invalid note ID");
+  return id;
+}
+
 // グループは Notes 直下のディレクトリ。名前はそのままディレクトリ名になる。
 const groupName = name => {
   if (typeof name !== "string" || name !== name.trim() || !name || Buffer.byteLength(name) > 255 ||
-      /[\/\\:\0]/.test(name) || name.startsWith(".") || isNoteFile(name)) throw new Error("Invalid group name");
+      /[\/\\:\0]/.test(name) || name.startsWith(".") || name.endsWith(extension)) throw new Error("Invalid group name");
   return name.normalize("NFC");
 };
 
-function validate({ version, note }) {
-  if (version !== 1 || !note || typeof note.title !== "string" || !Number.isFinite(note.modified) ||
-      !Array.isArray(note.content?.roots)) throw new Error("Unsupported Poem file");
-  filename(note.id);
-  return note;
+/** ファイルのヘッダーとタイトルを読む(NOTE_FORMAT.md「ヘッダー」「タイトル」「改行コード」)。 */
+function readHead(text) {
+  if (typeof text !== "string") throw formatError("Note text must be a string");
+  const first = text.indexOf("\n");
+  if (first < 0) throw formatError("Missing line break");
+  const eol = first > 0 && text[first - 1] === "\r" ? "\r\n" : "\n";
+  if (!text.endsWith(eol)) throw formatError("The last line must end with a line break");
+  const lines = text.slice(0, -eol.length).split(eol);
+  if (lines.some(line => eol === "\n" ? line.includes("\r") : /[\r\n]/.test(line))) throw formatError("Mixed or stray line break");
+  if (lines[0] !== formatLine) throw formatError(lines[0].startsWith("<!-- poem ") ? "Unsupported format version" : "Not a Poem note file");
+  const header = [];
+  let index = 1;
+  for (; index < lines.length && lines[index] !== headerEnd; index++) {
+    const match = /^([^:]*):(?: (.+))?$/.exec(lines[index]);
+    if (!match || !keyPattern.test(match[1]) || header.some(([key]) => key === match[1]) || (match[2] ?? "").includes(headerEnd)) {
+      throw formatError("Invalid header field");
+    }
+    header.push([match[1], match[2] ?? ""]);
+  }
+  if (index >= lines.length) throw formatError("Unclosed header");
+  const title = lines[index + 1];
+  if (title === undefined || !(title === "#" || title.startsWith("# "))) throw formatError("Missing title line");
+  const id = header.find(([key]) => key === "id")?.[1];
+  if (id !== undefined && !uuidPattern.test(id)) throw formatError("Invalid note ID");
+  return { header, id, title: title.slice(2), eol, body: lines.slice(index + 2), lines };
 }
 
-async function read(file) {
-  if (!(await fs.lstat(file)).isFile()) throw new Error("Expected a regular note file");
-  return validate(JSON.parse(await fs.readFile(file, "utf8")));
+// レンダラーが書き出した文字列(ヘッダーは空、改行は LF)に、ID と残すヘッダーと改行コードを付ける。
+function compose(text, id, keep = [], eol = "\n") {
+  const head = readHead(text);
+  if (head.eol !== "\n") throw formatError("Expected LF line breaks from the editor");
+  const header = [["id", id], ...keep.filter(([key]) => key !== "id")];
+  const lines = [formatLine, ...header.map(([key, value]) => value ? `${key}: ${value}` : `${key}:`), headerEnd,
+    head.title ? `# ${head.title}` : "#", ...head.body];
+  return { text: lines.join(eol) + eol, title: head.title };
 }
 
-async function write(file, note, replace = true) {
-  const temporary = path.join(path.dirname(file), `.${randomUUID()}.tmp`);
+const newNote = id => compose(`${formatLine}\n${headerEnd}\n# ${untitled}\n\n`, id);
+
+// ---------------------------------------------------------------- ファイル名(NOTE_FORMAT.md「ファイル名」)
+
+const fullWidth = { "/": "／", "\\": "＼", ":": "：", "*": "＊", "?": "？", "\"": "＂", "<": "＜", ">": "＞", "|": "｜" };
+const segmenter = new Intl.Segmenter("ja", { granularity: "grapheme" });
+const maxBytes = 200;
+
+function fileBase(title) {
+  let name = String(title).normalize("NFC").replace(/[\u0000-\u001f\u007f]/g, "").replace(/[\/\\:*?"<>|]/g, c => fullWidth[c]);
+  if (Buffer.byteLength(name) > maxBytes) {
+    let cut = "";
+    for (const { segment } of segmenter.segment(name)) {
+      if (Buffer.byteLength(cut + segment) > maxBytes) break;
+      cut += segment;
+    }
+    name = cut;
+  }
+  name = name.trim().replace(/^\./, "．").replace(/\.$/, "．");
+  if (!name) name = "無題";
+  name = name.replace(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?=\.|$)/i, "$1_");
+  return name;
+}
+
+// 大文字小文字と正規化の違いを無視して比べるための鍵。
+const nameKey = name => name.normalize("NFC").toLowerCase();
+
+function stem(file) {
+  const name = path.basename(file);
+  return name.endsWith(extension) ? name.slice(0, -extension.length) : undefined;
+}
+
+// 今の名前が、タイトルから作った名前か、それに番号を付けたものなら true。
+function keepsName(file, base) {
+  const name = stem(file);
+  if (name === undefined) return false;
+  if (nameKey(name) === nameKey(base)) return true;
+  const match = / ([2-9]|[1-9]\d+)$/.exec(name);
+  return Boolean(match) && nameKey(name.slice(0, match.index)) === nameKey(base);
+}
+
+async function freeName(directory, base, except) {
+  let entries;
+  try { entries = await fs.readdir(directory); } catch (error) { if (!missing(error)) throw error; entries = []; }
+  const used = new Set(entries.filter(name => !except || nameKey(name) !== nameKey(path.basename(except))).map(nameKey));
+  for (let n = 1; ; n++) {
+    const name = (n === 1 ? base : `${base} ${n}`) + extension;
+    if (!used.has(nameKey(name))) return path.join(directory, name);
+  }
+}
+
+// 中身を書いて、既存のファイルを上書きせずに置く。名前がふさがっていれば次の番号にする。
+async function place(directory, base, text, except) {
+  const temporary = path.join(directory, `.${randomUUID()}.tmp`);
+  await fs.writeFile(temporary, text, { flag: "wx" });
   try {
-    await fs.writeFile(temporary, JSON.stringify({ version: 1, note }) + "\n", { flag: "wx" });
-    if (replace) await fs.rename(temporary, file);
-    else await fs.link(temporary, file);
+    for (;;) {
+      const target = await freeName(directory, base, except);
+      try {
+        await fs.link(temporary, target);
+        return target;
+      } catch (error) {
+        if (!exists(error)) throw error;
+      }
+    }
   } finally {
     await fs.rm(temporary, { force: true });
   }
 }
 
+async function replace(file, text) {
+  const temporary = path.join(path.dirname(file), `.${randomUUID()}.tmp`);
+  try {
+    await fs.writeFile(temporary, text, { flag: "wx" });
+    await fs.rename(temporary, file);
+  } finally {
+    await fs.rm(temporary, { force: true });
+  }
+}
+
+// 上書きせずに移す。ハードリンクできないボリュームでは、空いていることを確かめてから rename する。
+async function moveFile(source, target) {
+  try {
+    await fs.link(source, target);
+  } catch (error) {
+    if (!["ENOTSUP", "EPERM", "EXDEV"].includes(error.code)) throw error;
+    if (await fs.lstat(target).catch(error => { if (!missing(error)) throw error; })) {
+      throw Object.assign(new Error("File already exists"), { code: "EEXIST" });
+    }
+    await fs.rename(source, target);
+    return;
+  }
+  try { await fs.unlink(source); } catch (error) { await fs.unlink(target); throw error; }
+}
+
+async function readNote(file) {
+  if (!(await fs.lstat(file)).isFile()) throw new Error("Expected a regular note file");
+  return fs.readFile(file, "utf8");
+}
+
 class Notes {
-  constructor(profile, trialProfile) {
+  constructor(profile) {
     this.profile = profile;
-    this.trialLibrary = trialProfile && path.join(trialProfile, "Notes");
     this.library = path.join(profile, "Notes");
     this.trashFolder = path.join(profile, "Trash");
     this.tail = Promise.resolve();
-    // ID → 所属グループ。list() で作り、移動や作成で更新する。
-    this.groupOf = new Map();
+    // ID → ファイルのパス。list() で作り、作成・保存・移動などで更新する。
+    this.paths = new Map();
   }
 
   groupDirectory(group = "") { return group ? path.join(this.library, groupName(group)) : this.library; }
 
-  path(id, group = this.groupOf.get(String(id).toLowerCase()) ?? "") {
-    return path.join(this.groupDirectory(group), filename(id));
-  }
+  groupOf(file) { return path.dirname(file) === this.library ? "" : path.basename(path.dirname(file)); }
 
-  async existingPath(id, directory) {
-    const directories = directory ? [directory] : [this.groupDirectory(this.groupOf.get(String(id).toLowerCase()) ?? ""), this.library];
-    for (const dir of new Set(directories)) {
-      const current = path.join(dir, filename(id));
-      try {
-        await fs.lstat(current);
-        return current;
-      } catch (error) {
-        if (!missing(error)) throw error;
-      }
-      const legacy = path.join(dir, filename(id, legacyExtension));
-      try {
-        await fs.lstat(legacy);
-        return legacy;
-      } catch (error) {
-        if (!missing(error)) throw error;
-      }
-    }
-    return path.join(directories[0], filename(id, legacyExtension));
+  has(id) { return typeof id === "string" && this.paths.has(id.toLowerCase()); }
+
+  path(id) {
+    const file = typeof id === "string" && this.paths.get(id.toLowerCase());
+    if (!file) throw Object.assign(new Error("Note not found"), { code: "ENOENT" });
+    return file;
   }
 
   run(action) {
@@ -101,40 +192,17 @@ class Notes {
     return result;
   }
 
+  async item(id, file, text) {
+    const { title } = readHead(text);
+    return { id, title, modified: (await fs.stat(file)).mtimeMs, group: this.groupOf(file), text };
+  }
+
   async install(seed) {
     await fs.mkdir(this.profile, { recursive: true });
     const staging = await fs.mkdtemp(path.join(this.profile, ".notes-"));
     try {
-      let previous;
-      try {
-        previous = JSON.parse(await fs.readFile(path.join(this.profile, "notes.json"), "utf8"));
-        if (!Array.isArray(previous)) throw new Error("Invalid legacy note library");
-      } catch (error) {
-        if (!missing(error)) throw error;
-      }
-
-      if (previous) {
-        for (const item of previous) {
-          const note = validate({ version: 1, note: item });
-          await write(path.join(staging, filename(note.id)), note, false);
-        }
-      } else {
-        let trialEntries;
-        if (this.trialLibrary) {
-          try { trialEntries = await fs.readdir(this.trialLibrary, { withFileTypes: true }); }
-          catch (error) { if (!missing(error)) throw error; }
-        }
-        if (trialEntries) {
-          for (const entry of trialEntries) {
-            if (entry.isFile() && isNoteFile(entry.name)) {
-              await fs.copyFile(path.join(this.trialLibrary, entry.name), path.join(staging, entry.name));
-            }
-          }
-        } else {
-          const note = validate(seed);
-          await write(path.join(staging, filename(note.id)), note, false);
-        }
-      }
+      const { text, title } = compose(seed, randomUUID());
+      await place(staging, fileBase(title), text);
       await fs.rename(staging, this.library);
     } finally {
       await fs.rm(staging, { recursive: true, force: true });
@@ -153,17 +221,23 @@ class Notes {
 
     const notes = [];
     const groups = [];
+    const paths = new Map();
     let skipped = 0;
+    // 名前順に読み、ID が重なったときにどのファイルが ID を持つかを決まった順にする。
     const scan = async (directory, group, entries) => {
-      const filenames = new Set(entries.map(entry => entry.name));
-      for (const entry of entries) {
-        if (!isNoteFile(entry.name)) continue;
+      for (const entry of [...entries].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
+        if (!entry.isFile() || entry.name.startsWith(".") || !entry.name.endsWith(extension)) continue;
+        const file = path.join(directory, entry.name);
         try {
-          const item = await read(path.join(directory, entry.name));
-          const extension = path.extname(entry.name);
-          if (filename(item.id, extension) !== entry.name) throw new Error("Note filename and ID differ");
-          if (extension === legacyExtension && filenames.has(filename(item.id))) continue;
-          notes.push({ ...summary(item), group });
+          const text = await fs.readFile(file, "utf8");
+          const head = readHead(text);
+          // ID のないファイルや、コピーで ID が重なったファイルには新しい ID を割り当て、次の保存で書く。
+          const id = head.id && !paths.has(head.id) ? head.id : randomUUID();
+          paths.set(id, file);
+          notes.push({
+            id, title: head.title, modified: (await fs.stat(file)).mtimeMs, group,
+            ...(head.title.trim() ? {} : { text }),
+          });
         } catch {
           skipped++;
         }
@@ -181,44 +255,51 @@ class Notes {
     }
     notes.sort((a, b) => b.modified - a.modified);
     groups.sort((a, b) => a.localeCompare(b, "ja"));
-    this.groupOf = new Map(notes.map(item => [item.id, item.group]));
+    this.paths = paths;
     return { notes, groups, skipped };
   }
 
   async open(id) {
-    const file = await this.existingPath(id);
-    const item = await read(file);
-    if (filename(item.id) !== filename(id)) throw new Error("Note filename and ID differ");
-    return item;
+    const file = this.path(id);
+    return this.item(id.toLowerCase(), file, await readNote(file));
   }
 
   async create(group = "") {
     const directory = this.groupDirectory(group);
     if (group) await fs.mkdir(directory, { recursive: true });
-    const item = {
-      id: randomUUID(), title: "無題のメモ", content: { roots: [{ runs: [], children: [] }] },
-      modified: (Date.now() - referenceEpoch) / 1000,
-    };
-    await write(path.join(directory, filename(item.id)), item, false);
-    this.groupOf.set(item.id, group);
-    return { ...item, group };
+    const id = randomUUID();
+    const { text, title } = newNote(id);
+    const file = await place(directory, fileBase(title), text);
+    this.paths.set(id, file);
+    return this.item(id, file, text);
   }
 
-  async save(file) {
-    const item = validate(file);
-    const target = await this.existingPath(item.id);
-    if (!(await fs.lstat(target)).isFile()) throw new Error("Expected a regular note file");
-    await write(target, item);
-    return { ...summary(item), group: path.dirname(target) === this.library ? "" : path.basename(path.dirname(target)) };
+  async save(id, text) {
+    const key = checkId(String(id).toLowerCase());
+    const current = this.path(key);
+    let keep = [], eol = "\n";
+    try { ({ header: keep, eol } = readHead(await readNote(current))); } catch (error) { if (missing(error)) throw error; }
+    const composed = compose(text, key, keep, eol);
+    const base = fileBase(composed.title);
+    let file = current;
+    if (keepsName(current, base)) {
+      await replace(current, composed.text);
+    } else {
+      file = await place(path.dirname(current), base, composed.text, current);
+      this.paths.set(key, file);
+      await fs.unlink(current);
+    }
+    const { text: _, ...summary } = await this.item(key, file, composed.text);
+    return summary;
   }
 
   async trash(id) {
-    const source = await this.existingPath(id);
+    const source = this.path(id);
     if (!(await fs.lstat(source)).isFile()) throw new Error("Expected a regular note file");
     const token = randomUUID();
     await fs.mkdir(this.trashFolder, { recursive: true });
-    await fs.rename(source, path.join(this.trashFolder, filename(token, path.extname(source))));
-    this.groupOf.delete(String(id).toLowerCase());
+    await fs.rename(source, path.join(this.trashFolder, token + extension));
+    this.paths.delete(id.toLowerCase());
     return token;
   }
 
@@ -238,9 +319,10 @@ class Notes {
       throw Object.assign(new Error("Group already exists"), { code: "EEXIST" });
     }
     await fs.rename(source, target);
-    const renamed = path.basename(target);
-    for (const [id, group] of this.groupOf) if (group === name) this.groupOf.set(id, renamed);
-    return renamed;
+    for (const [id, file] of this.paths) {
+      if (path.dirname(file) === source) this.paths.set(id, path.join(target, path.basename(file)));
+    }
+    return path.basename(target);
   }
 
   // 空のグループだけ消せる。中身があるときは何も変えない。
@@ -249,64 +331,51 @@ class Notes {
     // Finder が置く .DS_Store は、中身がないものとして消す。
     await fs.rm(path.join(directory, ".DS_Store"), { force: true });
     await fs.rmdir(directory);
-    for (const [id, group] of this.groupOf) if (group === name) this.groupOf.delete(id);
   }
 
-  // メモを別のグループ(空文字は最上位)へ移す。
+  // メモを別のグループ(空文字は最上位)へ移す。同じ名前があれば番号を付け直す。
   async move(id, group = "") {
-    const source = await this.existingPath(id);
+    const source = this.path(id);
     if (!(await fs.lstat(source)).isFile()) throw new Error("Expected a regular note file");
     const directory = this.groupDirectory(group);
     if (path.dirname(source) === directory) return group;
     if (group && !(await fs.lstat(directory)).isDirectory()) throw new Error("Expected a group directory");
-    const target = path.join(directory, path.basename(source));
-    // 別の拡張子の同じ ID が移動先にあっても上書きしない。
-    const existing = await this.existingPath(id, directory);
-    if (await fs.lstat(existing).catch(error => { if (!missing(error)) throw error; })) {
-      throw Object.assign(new Error("Note already exists"), { code: "EEXIST" });
+    const name = stem(source);
+    for (;;) {
+      const target = await freeName(directory, name);
+      try {
+        await moveFile(source, target);
+        this.paths.set(id.toLowerCase(), target);
+        return group;
+      } catch (error) {
+        if (!exists(error)) throw error;
+      }
     }
-    try {
-      await fs.link(source, target);
-      try { await fs.unlink(source); } catch (error) { await fs.unlink(target); throw error; }
-    } catch (error) {
-      // ハードリンクできないボリュームでは、移動先が空であることを確かめてから rename する。
-      if (!["ENOTSUP", "EPERM", "EXDEV"].includes(error.code)) throw error;
-      await fs.rename(source, target);
-    }
-    this.groupOf.set(String(id).toLowerCase(), group);
-    return group;
   }
 
   async restore(id, token, group = "") {
-    const source = await this.existingPath(token, this.trashFolder);
-    const item = await read(source);
-    if (filename(item.id) !== filename(id)) throw new Error("Trash entry does not match note");
+    const key = checkId(String(id).toLowerCase());
+    if (this.paths.has(key)) throw Object.assign(new Error("Note already exists"), { code: "EEXIST" });
+    const source = path.join(this.trashFolder, checkId(String(token).toLowerCase()) + extension);
+    const text = await readNote(source);
+    const { title } = readHead(text);
     // 元のグループが無くなっていれば最上位へ戻す。
     let directory = this.library;
     if (group) {
       const dir = this.groupDirectory(group);
       if ((await fs.lstat(dir).catch(error => { if (!missing(error)) throw error; }))?.isDirectory()) directory = dir;
-      else group = "";
     }
-    const target = path.join(directory, filename(id, path.extname(source)));
-    // 同じ ID のメモが別の拡張子で存在する場合も上書きしない。
-    const existing = await this.existingPath(id, directory);
-    if (existing !== target) {
-      const present = await fs.lstat(existing).catch(error => {
-        if (!missing(error)) throw error;
-      });
-      if (present) throw Object.assign(new Error("Note already exists"), { code: "EEXIST" });
+    for (;;) {
+      const target = await freeName(directory, fileBase(title));
+      try {
+        await moveFile(source, target);
+        this.paths.set(key, target);
+        return this.item(key, target, text);
+      } catch (error) {
+        if (!exists(error)) throw error;
+      }
     }
-    await fs.link(source, target);
-    try {
-      await fs.unlink(source);
-    } catch (error) {
-      await fs.unlink(target);
-      throw error;
-    }
-    this.groupOf.set(item.id.toLowerCase(), group);
-    return { ...item, group };
   }
 }
 
-module.exports = { Notes };
+module.exports = { Notes, fileBase, freeName, readHead, compose };

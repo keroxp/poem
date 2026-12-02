@@ -1,8 +1,8 @@
 import type { EditorState } from "@codemirror/state";
 import { confirmDialog } from "./confirm-dialog.ts";
 import { $ } from "./dom.ts";
-import { bodyIsEmpty, bodyPreview, decodeRows, encodeNote, fileBodyIsEmpty } from "./note-file.ts";
-import type { NoteBody, NoteListResult, NoteSummary, PoemDesktop } from "./types.ts";
+import { bodyIsEmpty, bodyPreview, decodeNote, encodeNote, textBodyIsEmpty, textPreview } from "./note-file.ts";
+import type { NoteFile, NoteListResult, NoteSummary, PoemDesktop } from "./types.ts";
 import type { Group, Workspace } from "./workspace.ts";
 import { emptyDoc } from "./workspace.ts";
 
@@ -14,9 +14,9 @@ interface LibraryOptions {
 }
 interface TrashEntry { id: string; token: string; group: string }
 type NoteRecord = { title: string; preview?: string };
-type NoteItem = NoteSummary & Partial<Pick<NoteBody, "content">>;
-
-const seedId = "f3bf0ad0-360e-42a0-818a-1285687fc62e";
+type NoteItem = NoteSummary;
+// ファイルの中身を除いた、一覧に持つ要約。
+const summaryOf = ({ text: _text, ...item }: NoteFile): NoteItem => item;
 const lastNote = "poem-selected-note";
 // 分割を入れる前のタブの保存先。ペインの並びが保存されていないときだけ読む。
 const legacyTabsKey = "poem-open-tabs";
@@ -66,7 +66,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
   async function discardIfEmpty(id: string) {
     if (!notes.has(id) || workspace.isOpen(id)) return;
     const state = workspace.model(id) ?? pending.get(id);
-    const empty = state ? bodyIsEmpty(state.doc) : fileBodyIsEmpty(await desktop.notes("open", id));
+    const empty = state ? bodyIsEmpty(state.doc) : textBodyIsEmpty((await desktop.notes("open", id) as NoteFile).text);
     if (empty && !workspace.isOpen(id)) await trash(id);
   }
 
@@ -221,7 +221,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
   }
 
   // 文書を読み込んで、ペイン(指定がなければ操作中のペイン)に表示する。
-  async function open(id: string, file?: NoteBody, focus = true, group = workspace.activeGroup(), mode?: "preview" | "pin"): Promise<boolean> {
+  async function open(id: string, file?: NoteFile, focus = true, group = workspace.activeGroup(), mode?: "preview" | "pin"): Promise<boolean> {
     if (id === sampleId) {
       requested.delete(group);
       workspace.show(group, id, undefined, mode);
@@ -231,7 +231,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     if (!notes.has(id)) return false;
     const ticket = Symbol();
     requested.set(group, ticket);
-    const rows = workspace.hasModel(id) ? undefined : decodeRows(file ?? await desktop.notes("open", id));
+    const rows = workspace.hasModel(id) ? undefined : decodeNote((file ?? await desktop.notes("open", id) as NoteFile).text);
     if (requested.get(group) !== ticket || !notes.has(id) || !workspace.contains(group)) return false;
     requested.delete(group);
     workspace.show(group, id, rows, mode);
@@ -249,7 +249,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
       for (const [id, state] of [...pending]) {
         if (!notes.has(id)) continue;
         try {
-          await desktop.notes("save", encodeNote(state, id));
+          await desktop.notes("save", id, encodeNote(state));
           if (pending.get(id) === state) pending.delete(id);
         } catch (error) {
           console.error(error);
@@ -288,12 +288,12 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
   }
 
   async function create(group = "") {
-    const file = await desktop.notes("create", group || undefined);
+    const file: NoteFile = await desktop.notes("create", group || undefined);
     const id = file.id.toLowerCase();
     file.group = group;
     const previous = [...notes];
     notes.clear();
-    notes.set(id, file);
+    notes.set(id, summaryOf(file));
     for (const [key, item] of previous) notes.set(key, item);
     if (group) setCollapsed(group, false);
     render();
@@ -504,8 +504,8 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
             groups.sort((a, b) => a.localeCompare(b, "ja"));
           } catch (error) { console.error(error); }
         }
-        const item = await desktop.notes("restore", entry.id, entry.token, entry.group || undefined);
-        notes.set(entry.id, item);
+        const item: NoteFile = await desktop.notes("restore", entry.id, entry.token, entry.group || undefined);
+        notes.set(entry.id, summaryOf(item));
         if (item.group && !groups.includes(item.group)) { groups.push(item.group); groups.sort((a, b) => a.localeCompare(b, "ja")); }
         render();
         await open(entry.id, item, false);
@@ -570,9 +570,9 @@ $(".desktop-sidebar").addEventListener("contextmenu", event => {
   });
   workspace.onActive(updateSelection);
   workspace.activeView().contentDOM.inert = true;
-  desktop.notes("list", encodeNote(seed, seedId)).then(async (result: NoteListResult) => {
+  desktop.notes("list", encodeNote(seed)).then(async (result: NoteListResult) => {
     skipped = result.skipped;
-    for (const item of result.notes) notes.set(item.id, item);
+    for (const { text, ...item } of result.notes) notes.set(item.id, text === undefined ? item : { ...item, preview: textPreview(text) });
     groups.push(...result.groups);
     try { for (const name of JSON.parse(localStorage.getItem(collapsedKey) ?? "[]")) collapsed.add(name); } catch {}
     render();

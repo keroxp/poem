@@ -32,7 +32,7 @@ make dev
 
 「ファイル」メニューの「新規メモ」（⌘N）か、文書一覧の「+」でメモを作成できます。メモは編集が一段落すると自動保存され、アプリを閉じる際には残りの変更を書き込みます。「保存」（⌘S）で今すぐ保存できます。
 
-「保存先を表示」から、そのワークツリーのElectron版が使う `Notes` フォルダを開けます。macOSの主チェックアウトの `main` では `~/Library/Application Support/Narrative/Notes/`、ワークツリー版では `~/Library/Application Support/Narrative Worktrees/<ID>/Notes/` に保存します。Poem は既存のメモと設定を引き継ぐため、これまでの保存先を使います。新規メモのファイル名は小文字のメモIDに `.poem` を付けたものです。既存の `.narrative` ファイルも元のファイル名で開き、保存できます。どちらもバージョン1形式で、階層や書式、リンクを保持します。旧 `notes.json` は `Notes` が未作成の場合に移行し、元ファイルを残します。同じワークツリーの旧Electron試作の保存先にメモがある場合は、現在の保存先にメモと `notes.json` がないときにコピーします。
+「保存先を表示」から、そのワークツリーのElectron版が使う `Notes` フォルダを開けます。macOSの主チェックアウトの `main` では `~/Library/Application Support/Narrative/Notes/`、ワークツリー版では `~/Library/Application Support/Narrative Worktrees/<ID>/Notes/` に保存します。Poem は既存のメモと設定を引き継ぐため、これまでの保存先を使います。メモは1件ずつ `.poem` ファイルに保存し、ファイル名にはタイトルを使います（同じ名前があれば ` 2` などを付けます）。形式は Markdown に似せたテキストで、[web-editor/NOTE_FORMAT.md](../web-editor/NOTE_FORMAT.md) にまとめています。旧形式（JSON）のメモは `node web-editor/scripts/migrate-legacy-notes.ts <保存先のフォルダ>` で一度だけ変換します。アプリは旧形式を読みません。
 
 一覧のメモを右クリックすると、名前の変更、ファイルの表示、ゴミ箱への移動ができます。ゴミ箱はElectron版の保存先にある `Trash` フォルダです。一覧にフォーカスした状態で ⌘Z / ⇧⌘Z を押すと、ゴミ箱への移動を取り消し・やり直しできます。履歴と長文サンプルの編集内容はウィンドウを開いている間保持されます。
 
