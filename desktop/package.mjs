@@ -1,20 +1,15 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { release } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { packager } from "@electron/packager";
+import { buildEditor, git, here, manifest, root, stageApp } from "./stage.mjs";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const root = realpathSync(path.join(here, ".."));
-const web = path.join(root, "web-editor");
 const mac = process.platform === "darwin";
 const windows = process.platform === "win32";
 const linux = process.platform === "linux";
 const destination = path.join(root, ".build", ...(mac ? [] : ["electron"]));
-const manifest = JSON.parse(readFileSync(path.join(here, "package.json"), "utf8"));
-const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const args = process.argv.slice(2);
 if (args.length && args.length !== 7) throw new Error("Use npm run package, or the repository build script.");
 
@@ -53,22 +48,14 @@ function prepareMacIcon(staging) {
   return icon;
 }
 
-execFileSync(process.execPath, [process.env.npm_execpath, "--prefix", web, "run", "build"], { stdio: "inherit" });
+buildEditor();
 mkdirSync(destination, { recursive: true });
 const staging = mkdtempSync(path.join(destination, ".staging-"));
 let preserveStaging = false;
 
 try {
   const appDir = path.join(staging, "source");
-  mkdirSync(appDir);
-  for (const file of ["main.cjs", "preload.cjs", "notes.cjs", "wallpaper.cjs"]) cpSync(path.join(here, file), path.join(appDir, file));
-  cpSync(path.join(web, "dist"), path.join(appDir, "renderer"), { recursive: true });
-  writeFileSync(path.join(appDir, "package.json"), JSON.stringify({
-    name: manifest.name, version: manifest.version, main: "main.cjs",
-  }));
-  writeFileSync(path.join(appDir, "build-info.json"), JSON.stringify({
-    name, worktreeId, branch, commit, dirty: dirty === "true",
-  }));
+  stageApp(appDir, { name, worktreeId, branch, commit, dirty: dirty === "true" });
 
   const [packed] = await packager({
     dir: appDir,
