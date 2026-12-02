@@ -108,7 +108,34 @@ export function installDevDesktop() {
     reveal: () => console.info("[dev-desktop] reveal: ブラウザ確認ではFinderを開きません"),
   };
 
+  type MenuItem = [string, string, string?] | null;
+
   function showNoteMenu(id?: string, context: NoteMenuContext = {}) {
+    const groups = context.groups ?? [];
+    const targets = ["", ...groups].filter(group => group !== (context.group ?? ""));
+    // 「グループへ移動」は、押すとグループの一覧に入る(ドリルダウン)。
+    const moveItems: MenuItem[] = [
+      ["‹ 戻る", "back"], null,
+      ...targets.map((group): MenuItem => [group || "(グループなし)", "move-note", group]),
+      ...(targets.length ? [null] : []),
+      ["新規グループ", "move-note-new-group"],
+    ];
+    const rootItems: MenuItem[] = id !== undefined ? [
+      ["名前を変更…", "rename-note"],
+      ["グループへ移動 ›", "drill"],
+      ["Finderで表示", "reveal-note"], null, ["ゴミ箱に入れる", "trash-note"],
+    ] : context.group !== undefined ? [
+      ["新規メモ", "new-note-in-group"], ["名前を変更…", "rename-group"], null, ["グループを削除…", "delete-group"],
+    ] : [["新規グループ", "new-group"], ["Finderで表示", "reveal-library"]];
+    popupMenu(rootItems, item => emit(item[1], id ?? context.group, item[2]), moveItems);
+  }
+
+  function showBackdropMenu() {
+    popupMenu([["背景の設定…", "settings", "window"]], item => emit(item[1], undefined, item[2]));
+  }
+
+  // ネイティブのコンテキストメニューの代替。
+  function popupMenu(rootItems: MenuItem[], pick: (item: [string, string, string?]) => void, subItems: MenuItem[] = []) {
     document.querySelector(".dev-note-menu")?.remove();
     const menu = document.createElement("div");
     menu.className = "dev-note-menu";
@@ -118,24 +145,7 @@ export function installDevDesktop() {
       minWidth: "180px", padding: "4px", background: "Canvas", color: "CanvasText",
       border: "1px solid GrayText", borderRadius: "6px", boxShadow: "0 6px 20px #0004", font: "13px system-ui",
     });
-    type Item = [string, string, string?] | null;
-    const groups = context.groups ?? [];
-    const targets = ["", ...groups].filter(group => group !== (context.group ?? ""));
-    // 「グループへ移動」は、押すとグループの一覧に入る(ドリルダウン)。
-    const moveItems: Item[] = [
-      ["‹ 戻る", "back"], null,
-      ...targets.map((group): Item => [group || "(グループなし)", "move-note", group]),
-      ...(targets.length ? [null] : []),
-      ["新規グループ", "move-note-new-group"],
-    ];
-    const rootItems: Item[] = id !== undefined ? [
-      ["名前を変更…", "rename-note"],
-      ["グループへ移動 ›", "drill"],
-      ["Finderで表示", "reveal-note"], null, ["ゴミ箱に入れる", "trash-note"],
-    ] : context.group !== undefined ? [
-      ["新規メモ", "new-note-in-group"], ["名前を変更…", "rename-group"], null, ["グループを削除…", "delete-group"],
-    ] : [["新規グループ", "new-group"], ["Finderで表示", "reveal-library"]];
-    const fill = (items: Item[]) => {
+    const fill = (items: MenuItem[]) => {
       menu.replaceChildren();
       for (const item of items) {
         if (!item) {
@@ -151,15 +161,19 @@ export function installDevDesktop() {
         Object.assign(button.style, { display: "block", width: "100%", padding: "6px 10px", textAlign: "left",
           border: 0, background: "transparent", color: "inherit", font: "inherit", cursor: "default" });
         button.addEventListener("click", () => {
-          if (item[1] === "drill") fill(moveItems);
+          if (item[1] === "drill") fill(subItems);
           else if (item[1] === "back") fill(rootItems);
-          else { menu.remove(); emit(item[1], id ?? context.group, item[2]); }
+          else { menu.remove(); pick(item); }
         });
         menu.append(button);
       }
     };
     fill(rootItems);
     document.body.append(menu);
+    // 画面下端・右端のボタンでもはみ出さないよう、ネイティブメニューと同じく内側に寄せる。
+    const box = menu.getBoundingClientRect();
+    menu.style.left = `${Math.max(0, Math.min(lastPointer.x, innerWidth - box.width))}px`;
+    menu.style.top = `${Math.max(0, lastPointer.y + box.height > innerHeight ? lastPointer.y - box.height : lastPointer.y)}px`;
     const close = (event: Event) => {
       if (event.type === "keydown" && (event as KeyboardEvent).key !== "Escape") return;
       if (event.type === "pointerdown" && menu.contains(event.target as Node)) return;
@@ -187,13 +201,13 @@ export function installDevDesktop() {
 
   const desktop: PoemDesktop = {
     wallpaper: devWallpaper,
-    setWindowTransparency(enabled) { console.debug("[dev-desktop] setWindowTransparency", enabled); },
     platform: /Mac/.test(navigator.platform) ? "darwin" : /Win/.test(navigator.platform) ? "win32" : "linux",
     setOutlineShortcuts() {},
     setViewMenu() {},
     setAppearance(source: string, background?: string) { console.debug("[dev-desktop] setAppearance", source, background); },
     notes: async (command: string, ...args: unknown[]) => notes[command]!(...args),
     showNoteMenu,
+    showBackdropMenu,
     onEditCommand: listener => { editListeners.push(listener); },
     onFlushNotes(listener) { addEventListener("pagehide", () => listener()); },
   };

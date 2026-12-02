@@ -4,7 +4,7 @@ import type { PoemDesktop } from "./types.ts";
 const layoutKey = "poem-wallpaper-layout";
 const enabledKey = "poem-wallpaper-enabled";
 
-export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop, onEnable: () => void) {
+export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop, onChange: () => void = () => {}) {
   const root = document.documentElement;
   const input = $<HTMLInputElement>("[data-wallpaper-file]", dialog);
   const choose = $<HTMLButtonElement>("[data-choose-wallpaper]", dialog);
@@ -31,7 +31,7 @@ export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop
     };
   } catch { /* 保存内容が壊れているときは中央・全画面に戻す。 */ }
   // 大きな data URL は CSS の値の上限に触れるため、img として表示する。
-  const layer = document.createElement("img");
+  let layer = document.createElement("img");
   layer.className = "wallpaper-layer";
   layer.alt = "";
   layer.setAttribute("aria-hidden", "true");
@@ -69,13 +69,13 @@ export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop
     root.toggleAttribute("data-wallpaper", hasImage && enabled);
     layer.hidden = !hasImage || !enabled;
     syncControls();
+    onChange();
   }
   function setEnabled(value: boolean) {
     enabled = value;
     applyVisibility();
     try { localStorage.setItem(enabledKey, String(enabled)); }
     catch { message("壁紙の表示設定を保存できませんでした。この起動中だけ有効です。", true); }
-    if (enabled) onEnable();
   }
   toggle.addEventListener("change", () => setEnabled(toggle.checked));
   function applyLayout() {
@@ -128,16 +128,25 @@ export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop
   preview.addEventListener("pointercancel", finishDrag);
   preview.addEventListener("lostpointercapture", finishDrag);
   applyLayout();
-  function apply(url: string | null) {
+  async function apply(url: string | null) {
+    if (url) {
+      // 描画できる画像が用意できるまで、現在の壁紙と表示状態を維持する。
+      const next = layer.cloneNode(false) as HTMLImageElement;
+      next.src = url;
+      await next.decode();
+      layer.replaceWith(next);
+      layer = next;
+    }
     hasImage = !!url;
     preview.hidden = !url;
-    if (url) { preview.src = url; layer.src = url; }
+    if (url) preview.src = url;
     else { preview.removeAttribute("src"); layer.removeAttribute("src"); }
     applyVisibility();
   }
   function busy(value: boolean) {
     loading = value;
     syncControls();
+    onChange();
   }
   choose.addEventListener("click", () => input.click());
   input.addEventListener("change", async () => {
@@ -147,14 +156,14 @@ export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop
     busy(true);
     message("");
     try {
-      apply(await desktop.wallpaper("save", new Uint8Array(await file.arrayBuffer()), file.type));
+      await apply(await desktop.wallpaper("save", new Uint8Array(await file.arrayBuffer()), file.type));
       setEnabled(true);
     } catch { message("壁紙ファイルをコピーできませんでした。", true); }
     finally { busy(false); }
   });
   remove.addEventListener("click", async () => {
     busy(true);
-    try { apply(await desktop.wallpaper!("remove")); message(""); }
+    try { await apply(await desktop.wallpaper!("remove")); message(""); }
     catch { message("壁紙を削除できませんでした。", true); }
     finally { busy(false); }
   });
@@ -163,4 +172,10 @@ export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop
     message("保存した壁紙を読み込めませんでした。画像を選び直してください。", true);
   }).finally(() => busy(false));
   if (!desktop.wallpaper) { choose.disabled = true; message("この環境では壁紙を選択できません。"); }
+  return {
+    get loading() { return loading; },
+    get hasImage() { return hasImage; },
+    get visible() { return hasImage && enabled; },
+    setEnabled,
+  };
 }

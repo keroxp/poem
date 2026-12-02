@@ -34,11 +34,11 @@ export interface PoemDesktop {
   platform: string;
   wallpaper?(command: "read" | "save" | "remove", bytes?: Uint8Array, type?: string): Promise<string | null>;
   setAppearance(source: string, background?: string): void;
-  setWindowTransparency?(enabled: boolean): void;
   setOutlineShortcuts?(shortcuts: unknown): void;
   setViewMenu?(state: ViewMenuState): void;
   notes?(command: string, ...args: any[]): Promise<any>;
   showNoteMenu(id?: string, context?: NoteMenuContext): void;
+  showBackdropMenu?(): void;
   onEditCommand(listener: (command: string, id?: string, arg?: string) => void): void;
   onFlushNotes(listener: () => unknown): void;
 }

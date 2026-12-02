@@ -8,9 +8,6 @@ contextBridge.exposeInMainWorld("poemDesktop", {
   setAppearance(source, background) {
     ipcRenderer.send("set-appearance", source, background);
   },
-  setWindowTransparency(enabled) {
-    ipcRenderer.send("set-window-transparency", enabled);
-  },
   setOutlineShortcuts(shortcuts) {
     ipcRenderer.send("set-outline-shortcuts", shortcuts);
   },
@@ -22,6 +19,9 @@ contextBridge.exposeInMainWorld("poemDesktop", {
   },
   showNoteMenu(id, context) {
     ipcRenderer.send("note-menu", id, context);
+  },
+  showBackdropMenu() {
+    ipcRenderer.send("backdrop-menu");
   },
   onEditCommand(listener) {
     ipcRenderer.on("editor-command", (_event, command, id, arg) => listener(command, id, arg));

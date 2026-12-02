@@ -17,8 +17,6 @@ const mac = process.platform === "darwin";
 let editorWindow;
 let closing;
 let allowClose = false;
-let windowTransparent = false;
-let windowBackground = "#faf9f6";
 
 app.setName(build.name);
 const appData = app.getPath("appData");
@@ -79,6 +77,7 @@ const viewItems = [
   ["sidebar-right", "右サイドバー"],
   ["bottom-panel", "下パネル"],
   ["format-bar", "文字装飾バー"],
+  ["backdrop", "背景"],
 ];
 // エディタの分割。チェックはなく、ショートカットだけをエディタから受け取る。
 const splitItems = [
@@ -106,14 +105,9 @@ function registerAppearance() {
         !["light", "dark"].includes(source) ||
         typeof background !== "string" || !/^#[0-9a-f]{6}$/i.test(background)) return;
     nativeTheme.themeSource = source;
-    windowBackground = background;
-    editorWindow.setBackgroundColor(windowTransparent ? "#00000000" : windowBackground);
+    editorWindow.setBackgroundColor(background);
   });
-  ipcMain.on("set-window-transparency", (event, enabled) => {
-    if (!fromEditor(event) || typeof enabled !== "boolean") return;
-    windowTransparent = enabled;
-    editorWindow.setBackgroundColor(enabled ? "#00000000" : windowBackground);
-  });
+
 }
 
 function registerWallpaper() {
@@ -210,6 +204,13 @@ function registerNotes() {
       command("Finderで表示", "reveal-note"),
       { type: "separator" },
       command("ゴミ箱に入れる", "trash-note"),
+    ]).popup({ window: editorWindow });
+  });
+  // 下部バーの壁紙ボタンのメニュー。
+  ipcMain.on("backdrop-menu", event => {
+    if (!fromEditor(event)) return;
+    Menu.buildFromTemplate([
+      { label: "背景の設定…", click: () => editorWindow?.webContents.send("editor-command", "settings", undefined, "window") },
     ]).popup({ window: editorWindow });
   });
   ipcMain.on("notes-flushed", async (event, success) => {
@@ -330,8 +331,8 @@ function createWindow(background = false) {
     minWidth: 680,
     minHeight: 480,
     show: false,
-    transparent: true,
-    backgroundColor: "#00000000",
+    transparent: false,
+    backgroundColor: "#faf9f6",
     ...(mac ? { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 19, y: 13 } } : {}),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
