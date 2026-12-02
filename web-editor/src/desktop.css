@@ -372,6 +372,8 @@
 /* ドラッグ中のタブは薄くし、落とす位置(前か後)に縦線を出す。 */
 .desktop-tab { position: relative; }
 [data-tab-dragging] .cm-editor { pointer-events: none; }
+/* ウィンドウ移動用の領域はドロップを受けないので、ドラッグ中は外す。 */
+[data-tab-dragging] .editor-group-header { -webkit-app-region: no-drag !important; }
 /* ペイン全体を囲む四角い枠。ヘッダーなど子要素の背景に隠れないよう、最前面に重ねる。 */
 .editor-group[data-drop-target] { position: relative; }
 .editor-group[data-drop-target]::after {

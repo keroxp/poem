@@ -222,7 +222,11 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
 
   // ---- タブの並べ替え・移動(ドラッグ&ドロップ。ペインをまたいでもよい) ----
 
+  const tabMime = "application/x-poem-tab";
   let dragging: { group: Group; id: string } | undefined;
+
+  // このワークスペースのタブのドラッグか。サイドバーの文書やテキスト、Finder のファイルのドラッグは対象外。
+  const isTabDrag = (event: DragEvent) => !!dragging && !!event.dataTransfer?.types.includes(tabMime);
 
   // ポインタがタブの左右どちらの半分にあるかで、挿入位置(そのタブの前か後)を決める。
   const dropSide = (tab: HTMLElement, event: DragEvent) => {
@@ -231,24 +235,42 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
     return getComputedStyle(tab).direction === "rtl" ? !end : end;
   };
 
+  // 挿入線とペインの枠だけを消す。ドラッグ中の状態(dragging・CodeMirror の無効化)は endDrag で終える。
   function clearDropMarks() {
-    delete root.dataset.tabDragging;
     for (const group of leaves()) {
       delete group.element.dataset.dropTarget;
       for (const tab of group.tabBar.children) delete (tab as HTMLElement).dataset.drop;
     }
   }
 
-  // タブ id を to ペインの target の前(after なら後ろ)へ動かす。target を省略すると末尾。
-  // 別のペインから動かすときは、元のペインのタブを閉じて、to ペインで開く。
-  function moveTab(to: Group, id: string, target?: string, after = false) {
-    const from = dragging!.group;
-    if (id === target || !leaves().includes(from)) return;
-    const rest = to.tabs.filter(tab => tab !== id);
-    const at = target === undefined ? rest.length : rest.indexOf(target);
-    if (at < 0) return;
-    rest.splice(target !== undefined && after ? at + 1 : at, 0, id);
+  // ドロップ後は元のタブが作り直されて dragend が届かないことがあるので、ドロップのたびにここで終わらせる。
+  function endDrag() {
+    dragging = undefined;
+    delete root.dataset.tabDragging;
+    clearDropMarks();
+    for (const group of leaves()) for (const tab of group.tabBar.children) delete (tab as HTMLElement).dataset.dragging;
+  }
+
+  // ほかの場所(サイドバーなど)に出たら挿入線を消す。受け付けないところへ落としても、ここで終わらせる。
+  document.addEventListener("dragover", event => { if (isTabDrag(event)) clearDropMarks(); });
+  document.addEventListener("dragleave", event => { if (dragging && !event.relatedTarget) clearDropMarks(); });
+  document.addEventListener("drop", () => setTimeout(endDrag), true);
+  document.addEventListener("dragend", () => endDrag());
+
+  // タブ id を to ペインの target の前(after なら後ろ)へ動かす。target を省略すると末尾(別のペインにすでにあれば、その位置のまま)。
+  // 別のペインから動かすときは、元のペインのタブを閉じて to ペインで開く。
+  // プレビューのタブは to のプレビューを置き換え(位置を指定したらその位置へ)、固定タブはそのまま挿入する。
+  function moveTab(from: Group, to: Group, id: string, target?: string, after = false) {
+    if (!leaves().includes(from) || !leaves().includes(to) || !from.tabs.includes(id) || id === target) return;
+    let rest = to.tabs.filter(tab => tab !== id);
+    const place = (index: number) => target === undefined ? index : (() => {
+      const at = rest.indexOf(target);
+      return at < 0 ? -1 : after ? at + 1 : at;
+    })();
     if (from === to) {
+      const at = place(rest.length);
+      if (at < 0) return;
+      rest.splice(at, 0, id);
       if (rest.every((tab, i) => tab === to.tabs[i])) return;
       to.tabs = rest;
       renderTabs(to);
@@ -256,12 +278,25 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
       return;
     }
     const preview = from.preview === id;
+    const old = preview && to.preview && to.preview !== id ? to.preview : undefined;
+    const had = to.tabs.indexOf(id);
+    const at = place(had >= 0 ? had : old ? rest.indexOf(old) : rest.length);
+    if (at < 0) return;
+    rest.splice(at, 0, id);
+    if (old) {
+      rest = rest.filter(tab => tab !== old);
+      to.saved.delete(old);
+    }
+    // 選択範囲とスクロールを引き継ぐ。
+    const state = from.doc === id ? { state: from.view.state, scroll: from.view.scrollSnapshot() } : from.saved.get(id);
+    if (state && to.doc !== id && !to.saved.has(id)) to.saved.set(id, state);
     to.tabs = rest;
-    if (!preview && to.preview === id) to.preview = undefined;
+    to.preview = preview ? id : to.preview === id ? undefined : to.preview;
     leave(from, id);
     setActive(to);
     open(to, id, true);
     renderTabs(to);
+    if (old && !isOpen(old)) source?.closed(old);
     save();
   }
 
@@ -273,93 +308,74 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
       tab.dataset.dragImage = "true";
       setTimeout(() => {
         delete tab.dataset.dragImage;
-        if (dragging?.id !== id) return;
+        if (dragging?.id !== id || dragging.group !== group) return;
         tab.dataset.dragging = "true";
         // ドラッグ中は CodeMirror にイベントを渡さない(挿入やスクロールを起こさせず、ペイン側のドロップだけを働かせる)。
         root.dataset.tabDragging = "true";
       });
       event.dataTransfer!.effectAllowed = "move";
       // text/plain にすると、落とした先の CodeMirror が本文として挿入してしまう。独自の型にする。
-      event.dataTransfer!.setData("application/x-poem-tab", id);
-    });
-    tab.addEventListener("dragend", () => {
-      dragging = undefined;
-      delete tab.dataset.dragging;
-      clearDropMarks();
+      event.dataTransfer!.setData(tabMime, id);
     });
     tab.addEventListener("dragover", event => {
-      if (!dragging) return;
+      if (!isTabDrag(event)) return;
       event.preventDefault();
       event.stopPropagation();
       event.dataTransfer!.dropEffect = "move";
       clearDropMarks();
-      if (dragging.id !== id) tab.dataset.drop = dropSide(tab, event) ? "after" : "before";
+      if (dragging!.id !== id) tab.dataset.drop = dropSide(tab, event) ? "after" : "before";
     });
     tab.addEventListener("drop", event => {
-      if (!dragging) return;
+      if (!isTabDrag(event)) return;
       event.preventDefault();
       event.stopPropagation();
-      const moved = dragging.id;
-      clearDropMarks();
-      moveTab(group, moved, id, dropSide(tab, event));
+      const drag = dragging!;
+      const side = dropSide(tab, event);
+      endDrag();
+      moveTab(drag.group, group, drag.id, id, side);
     });
   }
 
   // ヘッダーの空いたところ(最後のタブの右)に落とすと末尾に入る。ホバー中は最後のタブの右端に挿入線を出す。
   function enableTabBarDrop(group: Group) {
     group.header.addEventListener("dragover", event => {
-      if (!dragging) return;
+      if (!isTabDrag(event)) return;
       event.preventDefault();
       event.stopPropagation();
       event.dataTransfer!.dropEffect = "move";
       clearDropMarks();
       const last = group.tabBar.lastElementChild as HTMLElement | null;
-      if (last && !(dragging.group === group && dragging.id === visibleTabs(group).at(-1))) last.dataset.drop = "after";
+      if (last && !(dragging!.group === group && dragging!.id === visibleTabs(group).at(-1))) last.dataset.drop = "after";
     });
     group.header.addEventListener("drop", event => {
-      if (!dragging) return;
+      if (!isTabDrag(event)) return;
       event.preventDefault();
       event.stopPropagation();
-      const moved = dragging.id;
-      clearDropMarks();
-      moveTab(group, moved);
+      const drag = dragging!;
+      endDrag();
+      moveTab(drag.group, group, drag.id);
     });
   }
 
-  // エディタ部に落とすと、そのペインにタブを移す。プレビューのタブなら相手のプレビューを置き換え、固定タブなら末尾に挿入する。
+  // 別のペインのエディタ部に落とすと、そのペインにタブを移す(自分のペインでは何もしない)。
   function enableEditorDrop(group: Group) {
-    const accepts = () => dragging && dragging.group !== group;
+    const accepts = (event: DragEvent) => isTabDrag(event) && dragging!.group !== group;
     group.element.addEventListener("dragover", event => {
-      if (!accepts()) return;
+      clearDropMarks();
+      if (!accepts(event)) return;
       event.preventDefault();
       event.dataTransfer!.dropEffect = "move";
-      clearDropMarks();
       group.element.dataset.dropTarget = "true";
     });
     group.element.addEventListener("dragleave", event => {
       if (!group.element.contains(event.relatedTarget as Node | null)) delete group.element.dataset.dropTarget;
     });
     group.element.addEventListener("drop", event => {
-      delete group.element.dataset.dropTarget;
-      if (!accepts()) return;
+      if (!accepts(event)) return;
       event.preventDefault();
-      const { group: from, id } = dragging!;
-      clearDropMarks();
-      if (!leaves().includes(from)) return;
-      const preview = from.preview === id;
-      const old = group.preview;
-      if (group.tabs.includes(id)) group.tabs = group.tabs.filter(tab => tab !== id);
-      const at = preview && old && old !== id ? group.tabs.indexOf(old) : -1;
-      if (at >= 0) {
-        group.tabs[at] = id;
-        group.saved.delete(old!);
-      } else group.tabs.push(id);
-      group.preview = preview ? id : group.preview === id ? undefined : group.preview;
-      leave(from, id);
-      setActive(group);
-      open(group, id, true);
-      renderTabs(group);
-      save();
+      const drag = dragging!;
+      endDrag();
+      moveTab(drag.group, group, drag.id);
     });
   }
 
