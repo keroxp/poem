@@ -423,8 +423,9 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
       group.saved.delete(id);
       group.doc = id;
       view.setState(saved?.state ?? editorState(model, extensions));
+      // 新規タブは先頭から始める。以前のタブのスクロール位置を引き継がない。
       view.scrollDOM.scrollTop = 0;
-      if (saved) view.dispatch({ effects: saved.scroll });
+      view.dispatch({ effects: saved ? saved.scroll : view.scrollSnapshot() });
     }
     group.view.contentDOM.inert = id === emptyDoc;
     group.element.dataset.empty = String(id === emptyDoc);
