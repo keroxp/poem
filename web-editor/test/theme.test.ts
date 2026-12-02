@@ -90,6 +90,7 @@ test("同梱のサンプルを読み込める", () => {
   assert.equal(sample.name, "夜の読書");
   assert.equal(sample.type, "dark");
   assert.equal(Object.keys(sample.decorations).length, 8);
+  assert.ok(problems(source.replace('"poem-theme"', '"narrative-theme"')).some(line => line.startsWith("format")));
   assert.equal(themeCss(validateTheme(builtins["night-reading"])), themeCss(sample));
 });
 
@@ -110,18 +111,9 @@ test("読み込んだテーマは組み込みテーマと同じ一覧に追加�
   assert.throws(() => addUserTheme(userThemes, names, "{", "x", "user-c"), ThemeError);
 });
 
-test("従来のOS連動は移行時に固定し、手動選択と新規設定はOSの外観から独立する", () => {
-  const previous = {
-    autoDetectColorScheme: true, colorTheme: "paper",
-    preferredLightColorTheme: "sepia", preferredDarkColorTheme: "eight-bit",
-  };
-  assert.equal(readSettings(previous, builtinThemeIds, false).colorTheme, "sepia");
-  const migrated = readSettings(previous, builtinThemeIds, true);
-  assert.equal(migrated.colorTheme, "eight-bit");
-  assert.deepEqual(readSettings(migrated, builtinThemeIds, false), migrated);
-  assert.equal(readSettings({ ...previous, autoDetectColorScheme: false }, builtinThemeIds, true).colorTheme, "paper");
-  assert.equal(readSettings({ autoDetectColorScheme: true }, builtinThemeIds, true).colorTheme, "midnight");
-  assert.equal(readSettings(null, builtinThemeIds, true).colorTheme, "paper");
+test("保存したテーマを使い、新規設定ではペーパーを使う", () => {
+  assert.equal(readSettings({ colorTheme: "eight-bit" }, builtinThemeIds).colorTheme, "eight-bit");
+  assert.equal(readSettings(null, builtinThemeIds).colorTheme, "paper");
 });
 
 test("読み込んだテーマを削除して元に戻せる", () => {
@@ -203,8 +195,8 @@ test("装飾ごとに使えるプロパティを限る", () => {
   assert.equal(decorationCss({ bold: { borderRadius: 2 } }), "");
 });
 
-test("引用とコードブロックの行の高さを範囲内に収める", () => {
-  const settings = readSettings({ colorTheme: "paper", quoteHeight: 30, codeHeight: 99 }, builtinThemeIds);
+test("保存した引用とコードブロックの行の高さを範囲内に収める", () => {
+  const settings = readSettings({ quoteHeight: 30, codeHeight: 99 }, builtinThemeIds);
   assert.equal(settings.quoteHeight, 30);
   assert.equal(settings.codeHeight, 56);
   assert.equal(readSettings(null, builtinThemeIds).codeHeight, 22);

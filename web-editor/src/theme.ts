@@ -500,15 +500,9 @@ function readCustomizations<V>(input: unknown, themeIds: string[], valid: (key: 
 }
 
 // 保存された設定を読み取る。存在しないテーマを指していれば既定値に戻す。
-export function readSettings(saved: any, themeIds: string[], prefersDark = false): Settings {
-  let colorTheme = saved?.colorTheme;
-  let fallback = defaultSettings.colorTheme;
-  if (saved?.autoDetectColorScheme === true) {
-    colorTheme = prefersDark ? saved.preferredDarkColorTheme : saved.preferredLightColorTheme;
-    fallback = fallbackThemes[prefersDark ? "dark" : "light"];
-  }
+export function readSettings(saved: any, themeIds: string[]): Settings {
   return {
-    colorTheme: themeIds.includes(colorTheme) ? colorTheme : fallback,
+    colorTheme: themeIds.includes(saved?.colorTheme) ? saved.colorTheme : defaultSettings.colorTheme,
     colorCustomizations: readCustomizations<ColorCustomizations>(saved?.colorCustomizations, themeIds,
       (key, value) => Object.hasOwn(colorVariables, key) && isColor(value)),
     shapeCustomizations: readCustomizations<ShapeCustomizations>(saved?.shapeCustomizations, themeIds, validShape),

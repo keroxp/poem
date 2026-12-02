@@ -29,16 +29,6 @@ function readJson(key: string): any {
   }
 }
 
-// OS 連動を使っていた設定は、移行時のテーマを固定して保存する。
-function loadSettings(themeIds: string[]): Settings {
-  const saved = readJson(settingsKey);
-  if (!saved) return readSettings(null, themeIds);
-  const prefersDark = saved.autoDetectColorScheme === true && matchMedia("(prefers-color-scheme: dark)").matches;
-  const settings = readSettings(saved, themeIds, prefersDark);
-  if (Object.hasOwn(saved, "autoDetectColorScheme")) localStorage.setItem(settingsKey, JSON.stringify(settings));
-  return settings;
-}
-
 function variable(key: string) {
   return "--editor-" + key.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
 }
@@ -67,7 +57,7 @@ function newThemeId() {
 export function installEditorSettings(view: Pick<EditorView, "focus" | "requestMeasure">, desktop: PoemDesktop, bindings: ReturnType<typeof createBindings>) {
   let userThemes = readUserThemes(readJson(userThemesKey));
   let themes = themeList(builtinThemes, userThemes);
-  let settings = loadSettings(themes.map(theme => theme.id));
+  let settings = readSettings(readJson(settingsKey), themes.map(theme => theme.id));
   let lastRemoved: RemovedUserTheme | null = null;
   let nativeAppearance: { source: string; background: string } | undefined;
 

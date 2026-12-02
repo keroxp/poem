@@ -183,6 +183,7 @@ test("automatic links trim punctuation, and removal disables detection until und
   assert.equal(linkAddress("javascript:alert(1)"), null);
   assert.equal(linkAddress("poem://page?title=example")!.searchParams.get("title"), "example");
   assert.equal(linkAddress("poem://page"), null);
+  assert.equal(linkAddress("narrative://page?title=example"), null);
   view.at(2, 8);
   const context = linkContext(view)!;
   saveLink(view, context, context.label, null);
