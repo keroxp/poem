@@ -44,6 +44,8 @@ make dev
 
 対象OSで `npm --prefix web-editor ci` と `npm --prefix desktop ci` を実行し、続いて `npm --prefix desktop run package` を実行します。出力は `.build/electron/` 以下です。
 
+Windowsでは [ICO](assets/poem.ico) を実行ファイルに埋め込みます。Linuxでは [透過PNG](assets/poem.png) を `resources/poem.png` に同梱し、ウィンドウアイコンに使います。配布用ランチャーには同じPNGか、拡大縮小できる [SVG原稿](assets/poem.svg) を使えます。
+
 パッケージにはエディタのHTML、CSS、JavaScriptを同梱します。Electronはこれらをアプリ内のプロトコルで読み込みます。[ElectronのプロトコルAPI](https://www.electronjs.org/docs/latest/api/protocol/)
 
 編集操作とショートカットは [Webエディタの操作一覧](../web-editor/README.md) を参照してください。
