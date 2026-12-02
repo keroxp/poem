@@ -18,6 +18,7 @@ export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop
   const yOutput = $<HTMLOutputElement>("[data-wallpaper-y-value]", dialog);
   const center = $<HTMLButtonElement>("[data-wallpaper-center]", dialog);
   const toggle = $<HTMLInputElement>("[data-wallpaper-enabled]", dialog);
+  const transparency = $<HTMLInputElement>("[data-background-transparency]", dialog);
   let enabled = true;
   let hasImage = false;
   try { enabled = localStorage.getItem(enabledKey) !== "false"; } catch { /* 初期値を使う。 */ }
@@ -44,7 +45,8 @@ export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop
     choose.disabled = loading;
     remove.disabled = toggle.disabled = unavailable;
     toggle.checked = enabled;
-    fit.disabled = unavailable || !enabled;
+    fit.disabled = transparency.disabled = unavailable || !enabled;
+    preview.hidden = !hasImage;
     const width = layer.clientWidth, height = layer.clientHeight;
     if (width > 0 && height > 0) root.style.setProperty("--wallpaper-preview-ratio", `${width} / ${height}`);
     const ready = !unavailable && enabled && layer.complete && layer.naturalWidth > 0 && layer.naturalHeight > 0 && width > 0 && height > 0;
@@ -56,8 +58,6 @@ export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop
     center.disabled = x.disabled && y.disabled;
     preview.dataset.movable = String(!center.disabled);
   }
-  layer.addEventListener("load", syncControls);
-  layer.addEventListener("error", syncControls);
   window.addEventListener("resize", syncControls);
 
   function message(text: string, failed = false) {
@@ -65,15 +65,41 @@ export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop
     status.hidden = !text;
     status.dataset.failed = String(failed);
   }
-  function applyVisibility() {
-    root.toggleAttribute("data-wallpaper", hasImage && enabled);
-    layer.hidden = !hasImage || !enabled;
+  let visibilityRevision = 0;
+  const panels = () => Array.from(document.querySelectorAll<HTMLElement>(
+    ".editor-group-body, .editor-group-header, .pane-toolbar, .toolbar, .status, .desktop-sidebar, .desktop-right-sidebar, .desktop-bottom-panel"));
+
+  function applyVisibility(animate = false) {
+    const revision = ++visibilityRevision;
+    const visible = hasImage && enabled;
+    const surfaces = animate ? panels() : [];
+    if (animate) {
+      root.setAttribute("data-backdrop-fading", "");
+      // 開始色を確定してから切り替える。反転時も現在の色から連続して変化する。
+      for (const surface of surfaces) void getComputedStyle(surface).backgroundColor;
+      if (visible) layer.hidden = false;
+    } else {
+      root.removeAttribute("data-backdrop-fading");
+      layer.hidden = !visible;
+    }
+    root.toggleAttribute("data-wallpaper", visible);
     syncControls();
     onChange();
+    if (!animate) return;
+
+    // CSSの実際の完了を待つ。壁紙自体は不透明なまま、背景色が覆い終わってから隠す。
+    for (const surface of surfaces) void getComputedStyle(surface).backgroundColor;
+    const transitions = surfaces.flatMap(surface => surface.getAnimations()).filter(animation =>
+      animation instanceof CSSTransition && animation.transitionProperty === "background-color");
+    void Promise.all(transitions.map(animation => animation.finished.catch(() => {}))).then(() => {
+      if (revision !== visibilityRevision) return;
+      layer.hidden = !visible;
+      root.removeAttribute("data-backdrop-fading");
+    });
   }
   function setEnabled(value: boolean) {
     enabled = value;
-    applyVisibility();
+    applyVisibility(true);
     try { localStorage.setItem(enabledKey, String(enabled)); }
     catch { message("壁紙の表示設定を保存できませんでした。この起動中だけ有効です。", true); }
   }
@@ -138,7 +164,6 @@ export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop
       layer = next;
     }
     hasImage = !!url;
-    preview.hidden = !url;
     if (url) preview.src = url;
     else { preview.removeAttribute("src"); layer.removeAttribute("src"); }
     applyVisibility();

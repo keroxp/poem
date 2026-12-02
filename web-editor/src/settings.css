@@ -31,17 +31,21 @@
 .desktop .desktop-bottom-panel {
   background: color-mix(in srgb, var(--sidebar) var(--background-opacity), transparent);
 }
-.background-settings p { font-size: 12px; color: var(--muted); margin: 6px 0; }
-.background-settings input[type="range"] { width: 100%; grid-column: 1 / -1; }
-.background-settings output { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+/* 壁紙と文字は動かさず、一層ずつの背景色だけをフェードする。 */
+@media (prefers-reduced-motion: no-preference) {
+  .desktop[data-backdrop-fading] :is(.editor-group-body, .editor-group-header, .pane-toolbar, .toolbar, .status,
+    .desktop-sidebar, .desktop-right-sidebar, .desktop-bottom-panel) {
+    transition: background-color var(--backdrop-duration, 400ms) var(--backdrop-easing, ease);
+  }
+}
 .settings-fields .wallpaper-toggle { display: flex; }
 .settings-fields .wallpaper-toggle input { width: auto; min-height: auto; margin: 0; }
 .wallpaper-settings p { font-size: 12px; color: var(--muted); margin: 6px 0; }
-.wallpaper-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.wallpaper-options { display: grid; gap: 7px; }
 .wallpaper-position-preview { position: sticky; top: 18px; min-width: 0; }
 .wallpaper-position-preview:has(.wallpaper-preview[hidden]) { display: none; }
-.wallpaper-position-preview p { margin: 8px 0; color: var(--muted); font-size: 12px; }
 .wallpaper-preview { display: block; width: 100%; height: auto; aspect-ratio: var(--wallpaper-preview-ratio, 16 / 10); object-fit: var(--wallpaper-fit, cover); object-position: var(--wallpaper-position, center); border-radius: 6px; outline: 1px solid var(--border); background: var(--paper); touch-action: none; user-select: none; }
+.wallpaper-position-preview p { margin: 8px 0; color: var(--muted); font-size: 12px; }
 .wallpaper-preview[data-movable="true"] { cursor: grab; }
 .wallpaper-preview[data-dragging="true"] { cursor: grabbing; }
 .wallpaper-settings select { grid-column: 1 / -1; }

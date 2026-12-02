@@ -186,32 +186,30 @@
       </div>
       <div class="settings-layout settings-window" role="tabpanel" id="settings-panel-window" aria-labelledby="settings-tab-window" data-settings-panel="window" hidden>
         <div class="settings-fields">
-          <fieldset class="background-settings"><legend>背景</legend>
-            <label>壁紙の見え方 <output data-background-transparency-value>20%</output>
-              <input type="range" min="0" max="100" step="1" value="20" data-background-transparency>
-            </label>
-            <p data-background-status role="status" hidden></p>
-          </fieldset>
           <fieldset class="wallpaper-settings"><legend>壁紙</legend>
             <label class="wallpaper-toggle"><input type="checkbox" data-wallpaper-enabled checked disabled>壁紙を表示する</label>
-            <div class="wallpaper-actions">
-              <button type="button" data-choose-wallpaper>画像を選択…</button>
-              <button type="button" data-remove-wallpaper disabled>壁紙を削除</button>
-            </div>
+            <button type="button" data-choose-wallpaper>画像を選択…</button>
             <input type="file" data-wallpaper-file hidden>
-            <label>表示方法
-              <select data-wallpaper-fit disabled>
-                <option value="cover">画面いっぱいに広げる</option>
-                <option value="contain">画像全体を表示</option>
-              </select>
-            </label>
-            <label>横位置 <output data-wallpaper-x-value>50%</output>
-              <input type="range" min="0" max="100" step="1" value="50" data-wallpaper-x disabled>
-            </label>
-            <label>縦位置 <output data-wallpaper-y-value>50%</output>
-              <input type="range" min="0" max="100" step="1" value="50" data-wallpaper-y disabled>
-            </label>
-            <button type="button" data-wallpaper-center disabled>位置を中央に戻す</button>
+            <div class="wallpaper-options">
+              <button type="button" data-remove-wallpaper disabled>壁紙を削除</button>
+              <label>透明度 <output data-background-transparency-value>20%</output>
+                <input type="range" min="0" max="100" step="1" value="20" data-background-transparency disabled>
+              </label>
+              <p data-background-status role="status" hidden></p>
+              <label>表示方法
+                <select data-wallpaper-fit disabled>
+                  <option value="cover">画面いっぱいに広げる</option>
+                  <option value="contain">画像全体を表示</option>
+                </select>
+              </label>
+              <label>横位置 <output data-wallpaper-x-value>50%</output>
+                <input type="range" min="0" max="100" step="1" value="50" data-wallpaper-x disabled>
+              </label>
+              <label>縦位置 <output data-wallpaper-y-value>50%</output>
+                <input type="range" min="0" max="100" step="1" value="50" data-wallpaper-y disabled>
+              </label>
+              <button type="button" data-wallpaper-center disabled>位置を中央に戻す</button>
+            </div>
             <p data-wallpaper-status role="status" hidden></p>
           </fieldset>
         </div>
