@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  addUserTheme, baseColorKeys, builtinThemeIds, colorVariables, decorationTargets, decorationCss, defaultColors, defaultSettings, fontCss, migrateLegacySettings,
+  addUserTheme, baseColorKeys, builtinThemeIds, colorVariables, decorationTargets, decorationCss, defaultColors, defaultSettings, fontCss,
   parseTheme, readSettings, readUserThemes, removeUserTheme, resolveColors, restoreUserTheme, ThemeError,
   themeCss, themeList, validateTheme,
 } from "../src/theme.ts";
@@ -90,7 +90,6 @@ test("同梱のサンプルを読み込める", () => {
   assert.equal(sample.name, "夜の読書");
   assert.equal(sample.type, "dark");
   assert.equal(Object.keys(sample.decorations).length, 8);
-  assert.deepEqual(parseTheme(source.replace('"poem-theme"', '"narrative-theme"')), sample);
   assert.equal(themeCss(validateTheme(builtins["night-reading"])), themeCss(sample));
 });
 
@@ -190,21 +189,6 @@ test("壊れた保存内容は読み飛ばす", () => {
   assert.deepEqual(settings.colorCustomizations, {});
 });
 
-test("旧設定（配色プリセット）から移行する", () => {
-  const system = migrateLegacySettings({ preset: "system", accent: "#123456", fontSize: 18, quoteBar: "#000000" })!;
-  assert.equal(system.colorTheme, "paper");
-  assert.equal(migrateLegacySettings({ preset: "system" }, true)!.colorTheme, "midnight");
-  assert.equal(system.fontSize, 18);
-  assert.deepEqual(system.colorCustomizations, {
-    paper: { accent: "#123456", "quote.border": "#000000" },
-    midnight: { accent: "#123456", "quote.border": "#000000" },
-  });
-  const sepia = migrateLegacySettings({ preset: "sepia" })!;
-  assert.equal(sepia.colorTheme, "sepia");
-  assert.deepEqual(sepia.colorCustomizations, {});
-  assert.equal(migrateLegacySettings(null), null);
-});
-
 test("装飾ごとに使えるプロパティを限る", () => {
   const { decorations } = parseTheme(theme({
     decorations: { emphasis: { textEmphasisStyle: "open sesame", textEmphasisColor: "#ff0000" }, ruby: { color: "#00ff00" } },
@@ -219,8 +203,8 @@ test("装飾ごとに使えるプロパティを限る", () => {
   assert.equal(decorationCss({ bold: { borderRadius: 2 } }), "");
 });
 
-test("引用とコードブロックの行の高さを旧設定から引き継ぐ", () => {
-  const settings = migrateLegacySettings({ preset: "paper", quoteHeight: 30, codeHeight: 99 })!;
+test("引用とコードブロックの行の高さを範囲内に収める", () => {
+  const settings = readSettings({ colorTheme: "paper", quoteHeight: 30, codeHeight: 99 }, builtinThemeIds);
   assert.equal(settings.quoteHeight, 30);
   assert.equal(settings.codeHeight, 56);
   assert.equal(readSettings(null, builtinThemeIds).codeHeight, 22);

@@ -374,7 +374,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
   }
 
   const invalidGroupName = (name: string) =>
-    /[/\\:]/.test(name) || name.startsWith(".") || /\.(poem|narrative)$/.test(name) ? "グループ名に / \\ : 、先頭の . 、拡張子 .poem は使えません"
+    /[/\\:]/.test(name) || name.startsWith(".") || /\.poem$/.test(name) ? "グループ名に / \\ : 、先頭の . 、拡張子 .poem は使えません"
       : new TextEncoder().encode(name).length > 255 ? "グループ名が長すぎます" : "";
   const hasGroup = (name: string, except?: string) =>
     groups.some(group => group !== except && group.toLowerCase() === name.toLowerCase());
@@ -586,7 +586,7 @@ $(".desktop-sidebar").addEventListener("contextmenu", event => {
     groups.push(...result.groups);
     try { for (const name of JSON.parse(localStorage.getItem(collapsedKey) ?? "[]")) collapsed.add(name); } catch {}
     render();
-    const saved = localStorage.getItem(lastNote) ?? localStorage.getItem("narrative-selected-note");
+    const saved = localStorage.getItem(lastNote);
     const restored = workspace.restore(exists);
     if (restored) {
       // ペインごとに、前回表示していた文書を開く。

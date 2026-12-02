@@ -10,8 +10,7 @@ const { Wallpaper } = require("./wallpaper.cjs");
 const devServer = process.env.VITE_DEV_SERVER_URL && new URL(process.env.VITE_DEV_SERVER_URL);
 const build = devServer ? JSON.parse(process.env.POEM_DEV_BUILD) : require("./build-info.json");
 const rendererPath = path.join(__dirname, "renderer");
-// 既存のエディタ設定が保存されているオリジンを引き継ぐ。
-const scheme = "narrative-app";
+const scheme = "poem-app";
 const origin = `${scheme}://editor`;
 const mac = process.platform === "darwin";
 let editorWindow;
@@ -22,9 +21,8 @@ let windowBackground = "#faf9f6";
 
 app.setName(build.name);
 const appData = app.getPath("appData");
-// macOS の通常版は既存データを引き継ぐため旧名を使う。Windows・Linux には旧データがない。
 app.setPath("userData", path.join(appData, ...(
-  build.worktreeId ? ["Narrative Worktrees", build.worktreeId] : [mac ? "Narrative" : "Poem"]
+  build.worktreeId ? ["Poem Worktrees", build.worktreeId] : ["Poem"]
 )));
 
 protocol.registerSchemesAsPrivileged([{
