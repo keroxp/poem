@@ -65,6 +65,8 @@ macOS は署名用の証明書（`CSC_LINK` など）がなければアドホッ
 3. 各OSのビルド環境で、タグをチェックアウトして `GH_TOKEN=<トークン> npm --prefix desktop run release -- --publish always` を実行する。GitHub Releases の下書きに成果物が上がります。HEAD に `version` と同じタグがないとき、未コミットの変更があるときは公開せずに止まります。
 4. 下書きを確認して公開する。
 
+Windowsでは [ICO](assets/poem.ico) を実行ファイルに埋め込みます。Linuxでは [透過PNG](assets/poem.png) を `resources/poem.png` に同梱し、ウィンドウアイコンに使います。配布用ランチャーには同じPNGか、拡大縮小できる [SVG原稿](assets/poem.svg) を使えます。
+
 パッケージにはエディタのHTML、CSS、JavaScriptを同梱します。Electronはこれらをアプリ内のプロトコルで読み込みます。[ElectronのプロトコルAPI](https://www.electronjs.org/docs/latest/api/protocol/)
 
 編集操作とショートカットは [Webエディタの操作一覧](../web-editor/README.md) を参照してください。

@@ -58,12 +58,13 @@ try {
       dmg: { artifactName: "Poem-${version}-mac-${arch}.${ext}" },
       win: {
         target: [{ target: "nsis", arch: ["x64", "arm64"] }],
-        icon: path.join(assets, "Poem.png"),
+        icon: path.join(assets, "poem.ico"),
       },
       nsis: { artifactName: "Poem-${version}-win-${arch}-setup.${ext}" },
+      ...(process.platform === "linux" ? { extraResources: [{ from: path.join(assets, "poem.png"), to: "poem.png" }] } : {}),
       linux: {
         target: [{ target: "AppImage", arch: ["x64", "arm64"] }],
-        icon: path.join(assets, "Poem.png"),
+        icon: path.join(assets, "poem.png"),
         executableName: "poem",
         category: "Office",
         synopsis: "文章編集アプリ",

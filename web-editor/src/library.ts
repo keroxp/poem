@@ -308,7 +308,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     const pane = workspace.activeGroup();
     if (await open(id, file, true, pane)) {
       const { view } = pane;
-      view.dispatch({ selection: { anchor: view.state.doc.line(Math.min(2, view.state.doc.lines)).from }, scrollIntoView: true });
+      view.dispatch({ selection: { anchor: view.state.doc.line(Math.min(2, view.state.doc.lines)).from } });
     }
   }
 

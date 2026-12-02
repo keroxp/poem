@@ -7,6 +7,8 @@ import { packager } from "@electron/packager";
 import { buildEditor, git, here, manifest, root, stageApp } from "./stage.mjs";
 
 const mac = process.platform === "darwin";
+const windows = process.platform === "win32";
+const linux = process.platform === "linux";
 const destination = path.join(root, ".build", ...(mac ? [] : ["electron"]));
 const args = process.argv.slice(2);
 if (args.length && args.length !== 7) throw new Error("Use npm run package, or the repository build script.");
@@ -77,6 +79,8 @@ try {
         optionsForFile: () => ({ hardenedRuntime: false, entitlements: ["com.apple.security.cs.allow-jit"] }),
       },
     } : {}),
+    ...(windows ? { icon: path.join(here, "assets", "poem.ico") } : {}),
+    ...(linux ? { extraResource: path.join(here, "assets", "poem.png") } : {}),
   });
   const artifact = mac ? path.join(packed, `${name}.app`) : packed;
   const output = path.join(destination, path.basename(artifact));
