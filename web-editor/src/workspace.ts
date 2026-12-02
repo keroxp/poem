@@ -685,6 +685,15 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
     pin,
     split,
     closeTab,
+    // 操作中のペインの n 番目(1 始まり)のタブを選ぶ。0 は右端のタブ。
+    selectTab(n: number) {
+      const tabs = visibleTabs(active);
+      const id = n === 0 ? tabs.at(-1) : tabs[n - 1];
+      if (!id) return false;
+      source?.open(active, id, true);
+      active.view.focus();
+      return true;
+    },
     forget,
     isOpen,
     restore,

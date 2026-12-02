@@ -22,7 +22,7 @@ import { installEditorSettings } from "./settings.ts";
 import { installLibrary } from "./library.ts";
 import { wordMouseSelection } from "./words.ts";
 import { installOutlineView } from "./outline-view.ts";
-import { acceleratorFor, createBindings, formatKey } from "./keybindings.ts";
+import { acceleratorFor, createBindings, formatKey, isMac } from "./keybindings.ts";
 import { installTools } from "./tools.ts";
 import type { PoemDesktop } from "./types.ts";
 import { activeEditor } from "./active-editor.ts";
@@ -575,6 +575,20 @@ if (desktop) {
     event.preventDefault();
     event.stopPropagation();
     split(direction);
+  }, true);
+}
+
+// ⌘+数字(Mac 以外は Ctrl+数字)で、操作中のペインのタブを選ぶ。⌘0 は右端のタブ。
+// 設定でこのキーをほかの操作に割り当てていれば、そちらを優先する。
+if (desktop) {
+  window.addEventListener("keydown", event => {
+    if (event.isComposing || document.querySelector("dialog[open]")) return;
+    if (!/^Digit\d$/.test(event.code) || event.altKey || event.shiftKey) return;
+    if (!(isMac() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return;
+    if (bindings.match(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    workspace.selectTab(Number(event.code.slice(5)));
   }, true);
 }
 
