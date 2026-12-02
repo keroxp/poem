@@ -586,9 +586,13 @@ if (desktop) {
     if (!/^Digit\d$/.test(event.code) || event.altKey || event.shiftKey) return;
     if (!(isMac() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return;
     if (bindings.match(event)) return;
+    // 一覧の名前の変更など、エディタ外の入力欄では奪わない(フォーカスが外れると入力が確定してしまう)。
+    const target = event.target as Element;
+    if (target.closest?.("input, textarea, [contenteditable]") && !target.closest(".cm-editor")) return;
+    // 選べるタブがないときはキーを奪わない。
+    if (!workspace.selectTab(Number(event.code.slice(5)))) return;
     event.preventDefault();
     event.stopPropagation();
-    workspace.selectTab(Number(event.code.slice(5)));
   }, true);
 }
 
