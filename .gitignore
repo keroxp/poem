@@ -1,5 +1,38 @@
-zig-out/
-.zig-cache/
+# OS
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+
+# エディタ・IDE(.vscode/settings.json は共有するので追跡する)
+.idea/
+*.swp
+*.swo
+*~
+
+# Node.js
+node_modules/
+npm-debug.log*
+.npm/
+*.tsbuildinfo
+
+# ビルド成果物
+dist/
 .build/
 .swiftpm/
+zig-out/
+.zig-cache/
+
+# ログ・一時ファイル
+*.log
+.cache/
+coverage/
+
+# 秘密情報
+.env
+.env.*
+!.env.example
+
+# Claude Code(launch.json はワークツリーごとに scripts/run-web.sh --launch-config で書き出す)
 .claude/launch.json
+.claude/settings.local.json
