@@ -22,8 +22,9 @@ let windowBackground = "#faf9f6";
 
 app.setName(build.name);
 const appData = app.getPath("appData");
+// macOS の通常版は既存データを引き継ぐため旧名を使う。Windows・Linux には旧データがない。
 app.setPath("userData", path.join(appData, ...(
-  build.worktreeId ? ["Narrative Worktrees", build.worktreeId] : ["Narrative"]
+  build.worktreeId ? ["Narrative Worktrees", build.worktreeId] : [mac ? "Narrative" : "Poem"]
 )));
 
 protocol.registerSchemesAsPrivileged([{

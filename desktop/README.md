@@ -44,6 +44,29 @@ make dev
 
 対象OSで `npm --prefix web-editor ci` と `npm --prefix desktop ci` を実行し、続いて `npm --prefix desktop run package` を実行します。出力は `.build/electron/` 以下です。
 
+## 配布用のビルドとリリース
+
+`npm --prefix desktop run release` で、実行中のOS向けのインストーラを `.build/release/` に作ります（electron-builder）。ワークツリーに関係なく、アプリ名は「Poem」、バンドルIDは `io.github.keroxp.poem` です。
+
+| OS | 成果物 | アーキテクチャ |
+|---|---|---|
+| macOS | `.dmg`・`.zip`（自動更新用） | arm64・x64 |
+| Windows | NSIS インストーラ（`-setup.exe`） | x64・arm64 |
+| Linux | AppImage | x64・arm64 |
+
+保存先は、macOS では主チェックアウトの `main` と同じ `~/Library/Application Support/Narrative/`（既存データの引き継ぎのため）、Windows では `%APPDATA%\Poem\`、Linux では `~/.config/Poem/` です。配布版を手元で起動すると通常版のメモを使うので、動作確認はワークツリー版で行ってください。
+
+macOS は署名用の証明書（`CSC_LINK` など）がなければアドホック署名になり、配布先では初回に右クリックから「開く」が必要です。
+
+### リリースの手順
+
+1. `desktop/package.json` の `version` を上げてコミットし、`main` に入れる。
+2. 同じ版のタグを付けて push する（例: `git tag v0.1.0 && git push origin v0.1.0`）。タグと `version` が一致しないとビルドが止まります。
+3. GitHub Actions の Release ワークフローが3つのOSでビルドし、GitHub Releases の下書きに成果物を上げる。
+4. 下書きを確認して公開する。
+
+Actions の画面から Release ワークフローを手動で実行すると、公開せずにビルドだけ行い、成果物を artifact として7日間残します。
+
 パッケージにはエディタのHTML、CSS、JavaScriptを同梱します。Electronはこれらをアプリ内のプロトコルで読み込みます。[ElectronのプロトコルAPI](https://www.electronjs.org/docs/latest/api/protocol/)
 
 編集操作とショートカットは [Webエディタの操作一覧](../web-editor/README.md) を参照してください。
