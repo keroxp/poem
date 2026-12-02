@@ -42,6 +42,15 @@ test("縁の位置: 上端の葉と、左上・右上の角", () => {
   assert.deepEqual(edgesOf({ group: "a" }).get("a"), { top: true, start: true, end: true });
 });
 
+test("縁の位置: 上下に分けたときは、上の葉だけが上端に接し、左右両方の角を持つ", () => {
+  const tree = splitLeaf(splitLeaf({ group: "a" }, "a", "b", "down"), "b", "c", "right");
+  assert.equal(show(tree), "column(a, row(b, c))");
+  const edges = edgesOf(tree);
+  assert.deepEqual(edges.get("a"), { top: true, start: true, end: true });
+  assert.deepEqual(edges.get("b"), { top: false, start: false, end: false });
+  assert.deepEqual(edges.get("c"), { top: false, start: false, end: false });
+});
+
 test("保存して復元すると、形・比率・タブが戻る", () => {
   const tree: SplitTree<{ tabs: string[]; doc: string }> = {
     direction: "column", ratio: 0.4,
