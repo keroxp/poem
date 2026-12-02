@@ -1,7 +1,7 @@
 import { defaultKeymap, simplifySelection, temporarilySetTabFocusMode } from "@codemirror/commands";
 import { EditorState, Prec } from "@codemirror/state";
 import type { Extension } from "@codemirror/state";
-import { drawSelection, EditorView, keymap, placeholder, scrollPastEnd } from "@codemirror/view";
+import { drawSelection, EditorView, keymap, scrollPastEnd } from "@codemirror/view";
 import { $, $$ } from "./dom.ts";
 import type { Mark, Row } from "./note.ts";
 import { copiedRows, forgetCopy, pasteRich, rememberCopy, toHtml } from "./clipboard.ts";
@@ -428,7 +428,7 @@ const extensions: Extension[] = [
   Prec.high(customKeys),
   Prec.high(keymap.of([...searchKeymap, ...fixedKeys])),
   keymap.of([...defaultKeymap, ...historyKeys]),
-  placeholder("タイトルを入力"),
+  EditorView.contentAttributes.compute(["doc"], state => state.doc.line(1).length ? {} : { "aria-placeholder": "タイトルを入力" }),
   noteDecorations,
   notationCheck,
   scrollPastEnd(),

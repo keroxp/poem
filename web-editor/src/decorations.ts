@@ -6,7 +6,23 @@ import { automaticLinks, linkAddress } from "./inline.ts";
 import type { Mark, RowStyle } from "./note.ts";
 import { lineStyle, marks, note } from "./note.ts";
 
+// タイトルが空のとき、本文があってもタイトル行に出す。タイトル行のクラスの中に置くので文字の大きさはタイトルと同じになる。
+class TitlePlaceholder extends WidgetType {
+  toDOM() {
+    const span = document.createElement("span");
+    span.className = "cm-placeholder";
+    span.setAttribute("aria-hidden", "true");
+    span.textContent = "タイトルを入力";
+    return span;
+  }
+
+  ignoreEvent() {
+    return true;
+  }
+}
+
 const title = Decoration.line({ class: "note-title" });
+const titlePlaceholder = Decoration.widget({ widget: new TitlePlaceholder(), side: 1 });
 const heading = Decoration.line({ class: "note-heading" });
 const inlineClasses: Partial<Record<Mark, string>> = {
   bold: "note-strong",
@@ -108,6 +124,7 @@ function sameBlock(style: RowStyle, other: RowStyle) {
 function decorateRow(decorations: Range<Decoration>[], state: EditorState, line: { number: number; from: number; length: number }, rows: Parameters<typeof lineStyle>[0], style: RowStyle) {
   if (line.number === 1) {
     decorations.push(title.range(line.from));
+    if (!line.length) decorations.push(titlePlaceholder.range(line.from));
   } else if (style.kind !== "text") {
     const before = line.number > 2 && sameBlock(style, lineStyle(rows, state.doc.line(line.number - 1).from));
     const after = line.number < state.doc.lines && sameBlock(style, lineStyle(rows, state.doc.line(line.number + 1).from));
@@ -133,6 +150,11 @@ function viewportDecorations(view: EditorView) {
   const { doc } = state;
   const { rows, inline } = state.field(note);
   let lastLine = 0;
+  // 表示範囲が空でもタイトル行の装飾は必ず付ける。
+  if (!view.visibleRanges.some(range => range.from <= doc.line(1).to)) {
+    decorations.push(title.range(0));
+    if (!doc.line(1).length) decorations.push(titlePlaceholder.range(0));
+  }
   for (const range of view.visibleRanges) {
     for (let line = doc.lineAt(range.from); line.from <= range.to; line = doc.line(line.number + 1)) {
       const style = lineStyle(rows, line.from);
