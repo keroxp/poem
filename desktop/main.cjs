@@ -46,7 +46,7 @@ function registerRenderer() {
     const headers = new Headers(response.headers);
     headers.set("Content-Security-Policy", [
       "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data:", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+      "img-src 'self' data: blob:", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
     ].join("; "));
     return new Response(response.body, { status: response.status, headers });
   });
@@ -308,7 +308,12 @@ function setMenu() {
           type: "checkbox",
           checked: viewState.checked[id] ?? false,
           ...(viewState.shortcuts[id] ? { accelerator: viewState.shortcuts[id], registerAccelerator: false } : {}),
-          click: () => editorWindow?.webContents.send("editor-command", `view:${id}`),
+          click: item => {
+            // 背景の状態はレンダラーからの通知で更新する。ダイアログ中・読み込み中や
+            // 画像未設定でコマンドが適用されなくても、チェックだけ反転させない。
+            if (id === "backdrop") item.checked = viewState.checked[id] ?? false;
+            editorWindow?.webContents.send("editor-command", `view:${id}`);
+          },
         })),
         { type: "separator" },
         ...splitItems.map(([id, label]) => ({

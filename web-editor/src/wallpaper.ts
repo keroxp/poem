@@ -4,6 +4,32 @@ import type { PoemDesktop } from "./types.ts";
 const layoutKey = "poem-wallpaper-layout";
 const enabledKey = "poem-wallpaper-enabled";
 
+// ブラウザが <img> で描画できる形式。選択ダイアログの絞り込みと、保存前の拡張子の判定に使う。
+export const wallpaperExtensions = ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp"];
+
+export class UnsupportedWallpaperError extends Error {
+  constructor(name: string) { super(`Unsupported wallpaper file: ${name}`); this.name = "UnsupportedWallpaperError"; }
+}
+
+export function isSupportedWallpaperName(name: string) {
+  const dot = name.lastIndexOf(".");
+  return dot >= 0 && wallpaperExtensions.includes(name.slice(dot + 1).toLowerCase());
+}
+
+// 保存を確定する前に拡張子とブラウザでのデコードを検証し、壊れたファイルや未対応の形式で旧壁紙を失わないようにする。
+export async function saveWallpaperFile(file: File, save: (bytes: Uint8Array, type: string) => Promise<string | null>) {
+  if (!isSupportedWallpaperName(file.name)) throw new UnsupportedWallpaperError(file.name);
+  const url = URL.createObjectURL(file);
+  try {
+    const image = document.createElement("img");
+    image.src = url;
+    await image.decode();
+    return await save(new Uint8Array(await file.arrayBuffer()), file.type);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop, onChange: () => void = () => {}) {
   const root = document.documentElement;
   const input = $<HTMLInputElement>("[data-wallpaper-file]", dialog);
@@ -173,6 +199,7 @@ export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop
     syncControls();
     onChange();
   }
+  input.accept = wallpaperExtensions.map(extension => `.${extension}`).join(",");
   choose.addEventListener("click", () => input.click());
   input.addEventListener("change", async () => {
     const file = input.files?.[0];
@@ -181,9 +208,13 @@ export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop
     busy(true);
     message("");
     try {
-      await apply(await desktop.wallpaper("save", new Uint8Array(await file.arrayBuffer()), file.type));
+      await apply(await saveWallpaperFile(file, (bytes, type) => desktop.wallpaper!("save", bytes, type)));
       setEnabled(true);
-    } catch { message("壁紙ファイルをコピーできませんでした。", true); }
+    } catch (error) {
+      message(error instanceof UnsupportedWallpaperError
+        ? `対応していない形式です。${wallpaperExtensions.join("・")} の画像を選んでください。`
+        : "壁紙を読み込めないか、保存できませんでした。", true);
+    }
     finally { busy(false); }
   });
   remove.addEventListener("click", async () => {
