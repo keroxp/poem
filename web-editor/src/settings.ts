@@ -1,6 +1,6 @@
 import "./settings.css";
 import { installWallpaper } from "./wallpaper.ts";
-import { installWindowBackground } from "./window-background.ts";
+import { installBackground } from "./background.ts";
 import type { EditorView } from "@codemirror/view";
 import { $, $$ } from "./dom.ts";
 import type { createBindings } from "./keybindings.ts";
@@ -54,7 +54,8 @@ function newThemeId() {
   return "user-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
 }
 
-export function installEditorSettings(view: Pick<EditorView, "focus" | "requestMeasure">, desktop: PoemDesktop, bindings: ReturnType<typeof createBindings>) {
+export function installEditorSettings(view: Pick<EditorView, "focus" | "requestMeasure">, desktop: PoemDesktop, bindings: ReturnType<typeof createBindings>,
+  { onBackdropChange = () => {} }: { onBackdropChange?: (active: boolean) => void } = {}) {
   let userThemes = readUserThemes(readJson(userThemesKey));
   let themes = themeList(builtinThemes, userThemes);
   let settings = readSettings(readJson(settingsKey), themes.map(theme => theme.id));
@@ -63,8 +64,22 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
 
   const dialog = $<HTMLDialogElement>("#editor-settings");
   const root = document.documentElement;
-  const windowBackground = installWindowBackground(dialog, desktop);
-  installWallpaper(dialog, desktop, () => windowBackground.enable());
+  // 下部バーのボタンで壁紙を切り替える。壁紙がなければ設定のウィンドウタブを開く。
+  const backdropButton = document.querySelector<HTMLButtonElement>("[data-toggle-backdrop]");
+  // 初期化中にも呼ばれるため、壁紙の準備ができるまでは何もしない。
+  let ready = false;
+  const syncBackdropButton = () => {
+    if (!ready) return;
+    const active = wallpaper.visible;
+    onBackdropChange(active);
+    if (!backdropButton) return;
+    backdropButton.hidden = false;
+    backdropButton.setAttribute("aria-pressed", String(active));
+  };
+  installBackground(dialog);
+  const wallpaper = installWallpaper(dialog, desktop, syncBackdropButton);
+  ready = true;
+  syncBackdropButton();
   const themeStyle = document.head.appendChild(document.createElement("style"));
   themeStyle.id = "poem-theme";
   const controls = new Map<string, HTMLInputElement>();
@@ -611,17 +626,57 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
   });
   apply();
 
+  backdropButton?.addEventListener("contextmenu", event => {
+    event.preventDefault();
+    if (desktop.showBackdropMenu) desktop.showBackdropMenu();
+    else open("window");
+  });
+  function toggleBackdrop() {
+    if (wallpaper.loading) return;
+    if (wallpaper.visible) {
+      wallpaper.setEnabled(false);
+    } else if (wallpaper.hasImage) {
+      wallpaper.setEnabled(true);
+    } else {
+      open("window");
+    }
+  }
+  // Option(Alt)を押しながらのクリックは、切り替えずに設定のウィンドウタブを開く。
+  backdropButton?.addEventListener("click", event => {
+    if (event.altKey) open("window");
+    else toggleBackdrop();
+  });
+  if (backdropButton) {
+    const updateBackdropTitle = () => {
+      const label = backdropButton.getAttribute("aria-label")!;
+      const key = bindings.keys("backdrop")[0];
+      backdropButton.title = key ? `${label}（${formatKey(key)}）` : label;
+    };
+    updateBackdropTitle();
+    bindings.subscribe(updateBackdropTitle);
+    window.addEventListener("keydown", event => {
+      if (event.isComposing || document.querySelector("dialog[open]")) return;
+      if (bindings.match(event) !== "backdrop") return;
+      event.preventDefault();
+      event.stopPropagation();
+      toggleBackdrop();
+    }, true);
+  }
+
+  function open(tab = lastTab) {
+    if (dialog.open) return;
+    showStatus("");
+    showRuleStatus("");
+    ruleFilter.value = "";
+    ruleLimit = ruleListLimit;
+    sync();
+    selectTab(tab);
+    dialog.showModal();
+  }
+
   return {
     dialog,
-    open() {
-      if (dialog.open) return;
-      showStatus("");
-      showRuleStatus("");
-      ruleFilter.value = "";
-      ruleLimit = ruleListLimit;
-      sync();
-      selectTab(lastTab);
-      dialog.showModal();
-    },
+    toggleBackdrop,
+    open: (tab?: string) => open(tabs.some(item => item.dataset.settingsTab === tab) ? tab : undefined),
   };
 }

@@ -105,6 +105,7 @@
     <footer class="status">
       <span class="status-left">
         <button type="button" class="sidebar-toggle bar-button" data-side="bottom" title="下部パネルを開閉" aria-label="下部パネルを開閉" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 15h18"/></svg></button>
+        <button type="button" class="topbar-button bar-button status-button" data-toggle-backdrop title="背景" aria-label="背景" aria-pressed="false" hidden><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M3.5 18.5l6-5.5 4 3.5 3-2.5 4 3.5"/></svg></button>
         <span id="position"></span>
       </span>
       <span id="save-status" role="status"></span>
@@ -185,33 +186,30 @@
       </div>
       <div class="settings-layout settings-window" role="tabpanel" id="settings-panel-window" aria-labelledby="settings-tab-window" data-settings-panel="window" hidden>
         <div class="settings-fields">
-          <fieldset class="window-background-settings"><legend>背景</legend>
-            <label class="window-background-toggle"><input type="checkbox" data-window-transparent>背景を透過する</label>
-            <label>透過度 <output data-window-transparency-value>20%</output>
-              <input type="range" min="0" max="100" step="1" value="20" data-window-transparency disabled>
-            </label>
-            <p data-window-background-status role="status" hidden></p>
-          </fieldset>
           <fieldset class="wallpaper-settings"><legend>壁紙</legend>
             <label class="wallpaper-toggle"><input type="checkbox" data-wallpaper-enabled checked disabled>壁紙を表示する</label>
-            <div class="wallpaper-actions">
-              <button type="button" data-choose-wallpaper>画像を選択…</button>
-              <button type="button" data-remove-wallpaper disabled>壁紙を削除</button>
-            </div>
+            <button type="button" data-choose-wallpaper>画像を選択…</button>
             <input type="file" data-wallpaper-file hidden>
-            <label>表示方法
-              <select data-wallpaper-fit disabled>
-                <option value="cover">画面いっぱいに広げる</option>
-                <option value="contain">画像全体を表示</option>
-              </select>
-            </label>
-            <label>横位置 <output data-wallpaper-x-value>50%</output>
-              <input type="range" min="0" max="100" step="1" value="50" data-wallpaper-x disabled>
-            </label>
-            <label>縦位置 <output data-wallpaper-y-value>50%</output>
-              <input type="range" min="0" max="100" step="1" value="50" data-wallpaper-y disabled>
-            </label>
-            <button type="button" data-wallpaper-center disabled>位置を中央に戻す</button>
+            <div class="wallpaper-options">
+              <button type="button" data-remove-wallpaper disabled>壁紙を削除</button>
+              <label>透明度 <output data-background-transparency-value>20%</output>
+                <input type="range" min="0" max="100" step="1" value="20" data-background-transparency disabled>
+              </label>
+              <p data-background-status role="status" hidden></p>
+              <label>表示方法
+                <select data-wallpaper-fit disabled>
+                  <option value="cover">画面いっぱいに広げる</option>
+                  <option value="contain">画像全体を表示</option>
+                </select>
+              </label>
+              <label>横位置 <output data-wallpaper-x-value>50%</output>
+                <input type="range" min="0" max="100" step="1" value="50" data-wallpaper-x disabled>
+              </label>
+              <label>縦位置 <output data-wallpaper-y-value>50%</output>
+                <input type="range" min="0" max="100" step="1" value="50" data-wallpaper-y disabled>
+              </label>
+              <button type="button" data-wallpaper-center disabled>位置を中央に戻す</button>
+            </div>
             <p data-wallpaper-status role="status" hidden></p>
           </fieldset>
         </div>

@@ -19,8 +19,6 @@ const linuxIcon = process.platform === "linux"
 let editorWindow;
 let closing;
 let allowClose = false;
-let windowTransparent = false;
-let windowBackground = "#faf9f6";
 
 app.setName(build.name);
 const appData = app.getPath("appData");
@@ -47,7 +45,7 @@ function registerRenderer() {
     const headers = new Headers(response.headers);
     headers.set("Content-Security-Policy", [
       "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data:", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+      "img-src 'self' data: blob:", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
     ].join("; "));
     return new Response(response.body, { status: response.status, headers });
   });
@@ -78,6 +76,7 @@ const viewItems = [
   ["sidebar-right", "右サイドバー"],
   ["bottom-panel", "下パネル"],
   ["format-bar", "文字装飾バー"],
+  ["backdrop", "背景"],
 ];
 // エディタの分割。チェックはなく、ショートカットだけをエディタから受け取る。
 const splitItems = [
@@ -105,14 +104,9 @@ function registerAppearance() {
         !["light", "dark"].includes(source) ||
         typeof background !== "string" || !/^#[0-9a-f]{6}$/i.test(background)) return;
     nativeTheme.themeSource = source;
-    windowBackground = background;
-    editorWindow.setBackgroundColor(windowTransparent ? "#00000000" : windowBackground);
+    editorWindow.setBackgroundColor(background);
   });
-  ipcMain.on("set-window-transparency", (event, enabled) => {
-    if (!fromEditor(event) || typeof enabled !== "boolean") return;
-    windowTransparent = enabled;
-    editorWindow.setBackgroundColor(enabled ? "#00000000" : windowBackground);
-  });
+
 }
 
 function registerWallpaper() {
@@ -210,6 +204,13 @@ function registerNotes() {
       command("ゴミ箱に入れる", "trash-note"),
     ]).popup({ window: editorWindow });
   });
+  // 下部バーの壁紙ボタンのメニュー。
+  ipcMain.on("backdrop-menu", event => {
+    if (!fromEditor(event)) return;
+    Menu.buildFromTemplate([
+      { label: "背景の設定…", click: () => editorWindow?.webContents.send("editor-command", "settings", undefined, "window") },
+    ]).popup({ window: editorWindow });
+  });
   ipcMain.on("notes-flushed", async (event, success) => {
     if (!fromEditor(event) || !closing) return;
     const action = closing;
@@ -305,7 +306,12 @@ function setMenu() {
           type: "checkbox",
           checked: viewState.checked[id] ?? false,
           ...(viewState.shortcuts[id] ? { accelerator: viewState.shortcuts[id], registerAccelerator: false } : {}),
-          click: () => editorWindow?.webContents.send("editor-command", `view:${id}`),
+          click: item => {
+            // 背景の状態はレンダラーからの通知で更新する。ダイアログ中・読み込み中や
+            // 画像未設定でコマンドが適用されなくても、チェックだけ反転させない。
+            if (id === "backdrop") item.checked = viewState.checked[id] ?? false;
+            editorWindow?.webContents.send("editor-command", `view:${id}`);
+          },
         })),
         { type: "separator" },
         ...splitItems.map(([id, label]) => ({
@@ -328,8 +334,8 @@ function createWindow(background = false) {
     minWidth: 680,
     minHeight: 480,
     show: false,
-    transparent: true,
-    backgroundColor: "#00000000",
+    transparent: false,
+    backgroundColor: "#faf9f6",
     ...(mac ? { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 19, y: 13 } } : {}),
     ...(linuxIcon ? { icon: linuxIcon } : {}),
     webPreferences: {

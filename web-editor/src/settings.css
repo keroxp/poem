@@ -3,11 +3,10 @@
   --editor-system-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
 }
 
-/* 壁紙はウィンドウ全体に一枚だけ敷き、各領域の背景色だけを透過する。 */
-.desktop[data-wallpaper] body { isolation: isolate; background: var(--paper); }
-.desktop:is([data-wallpaper], [data-window-transparent]) { --background-opacity: 100%; }
-.desktop[data-window-transparent] { --background-opacity: var(--window-background-opacity, 100%); background: transparent; }
-.desktop[data-window-transparent] body { isolation: isolate; background: transparent; }
+/* 不透明な下地の上に壁紙を敷く。背景色は各領域が一層ずつ持ち、文字は透過しない。 */
+.desktop { background: var(--paper); --background-opacity: 100%; }
+.desktop body { isolation: isolate; background: var(--paper); }
+.desktop[data-wallpaper] { --background-opacity: var(--panel-background-opacity, 80%); }
 .wallpaper-layer {
   position: fixed;
   inset: 0;
@@ -19,30 +18,34 @@
   object-position: var(--wallpaper-position, center);
 }
 .wallpaper-layer[hidden] { display: none; }
-.desktop:is([data-wallpaper], [data-window-transparent]) #editor { background: transparent; }
-.desktop:is([data-wallpaper], [data-window-transparent]) .editor-group-body,
-.desktop:is([data-wallpaper], [data-window-transparent]) .editor-group-header,
-.desktop:is([data-wallpaper], [data-window-transparent]) .pane-toolbar,
-.desktop:is([data-wallpaper], [data-window-transparent]) .toolbar,
-.desktop:is([data-wallpaper], [data-window-transparent]) .status {
+.desktop #editor { background: transparent; }
+.desktop .editor-group-body,
+.desktop .editor-group-header,
+.desktop .pane-toolbar,
+.desktop .toolbar,
+.desktop .status {
   background: color-mix(in srgb, var(--paper) var(--background-opacity), transparent);
 }
-.desktop:is([data-wallpaper], [data-window-transparent]) .desktop-sidebar,
-.desktop:is([data-wallpaper], [data-window-transparent]) .desktop-right-sidebar,
-.desktop:is([data-wallpaper], [data-window-transparent]) .desktop-bottom-panel {
+.desktop .desktop-sidebar,
+.desktop .desktop-right-sidebar,
+.desktop .desktop-bottom-panel {
   background: color-mix(in srgb, var(--sidebar) var(--background-opacity), transparent);
 }
-.window-background-settings p { font-size: 12px; color: var(--muted); margin: 6px 0; }
-.window-background-settings input[type="range"] { width: 100%; grid-column: 1 / -1; }
-.window-background-settings output { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
-.settings-fields :is(.window-background-toggle, .wallpaper-toggle) { display: flex; }
-.settings-fields :is(.window-background-toggle, .wallpaper-toggle) input { width: auto; min-height: auto; margin: 0; }
+/* 壁紙と文字は動かさず、一層ずつの背景色だけをフェードする。 */
+@media (prefers-reduced-motion: no-preference) {
+  .desktop[data-backdrop-fading] :is(.editor-group-body, .editor-group-header, .pane-toolbar, .toolbar, .status,
+    .desktop-sidebar, .desktop-right-sidebar, .desktop-bottom-panel) {
+    transition: background-color var(--backdrop-duration, 400ms) var(--backdrop-easing, ease);
+  }
+}
+.settings-fields .wallpaper-toggle { display: flex; }
+.settings-fields .wallpaper-toggle input { width: auto; min-height: auto; margin: 0; }
 .wallpaper-settings p { font-size: 12px; color: var(--muted); margin: 6px 0; }
-.wallpaper-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.wallpaper-options { display: grid; gap: 7px; }
 .wallpaper-position-preview { position: sticky; top: 18px; min-width: 0; }
 .wallpaper-position-preview:has(.wallpaper-preview[hidden]) { display: none; }
-.wallpaper-position-preview p { margin: 8px 0; color: var(--muted); font-size: 12px; }
 .wallpaper-preview { display: block; width: 100%; height: auto; aspect-ratio: var(--wallpaper-preview-ratio, 16 / 10); object-fit: var(--wallpaper-fit, cover); object-position: var(--wallpaper-position, center); border-radius: 6px; outline: 1px solid var(--border); background: var(--paper); touch-action: none; user-select: none; }
+.wallpaper-position-preview p { margin: 8px 0; color: var(--muted); font-size: 12px; }
 .wallpaper-preview[data-movable="true"] { cursor: grab; }
 .wallpaper-preview[data-dragging="true"] { cursor: grabbing; }
 .wallpaper-settings select { grid-column: 1 / -1; }
@@ -51,10 +54,8 @@
 .wallpaper-settings output { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
 .wallpaper-settings [data-failed="true"] { color: var(--error); }
 
-.desktop #editor, .settings-preview {
-  color: var(--text);
-  background: var(--paper);
-}
+.desktop #editor, .settings-preview { color: var(--text); }
+.settings-preview { background: var(--paper); }
 
 .desktop #editor .cm-scroller {
   font-family: var(--editor-body-font);

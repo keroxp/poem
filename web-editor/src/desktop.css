@@ -62,6 +62,10 @@
 .status-left { display: flex; align-items: center; gap: 6px; }
 .desktop .status .sidebar-toggle { width: 24px; height: 24px; }
 .desktop .status .sidebar-toggle svg { width: 15px; height: 15px; }
+.desktop .status .status-button { width: 24px; height: 24px; }
+.desktop .status .status-button[hidden] { display: none; }
+.desktop .status .status-button svg { width: 15px; height: 15px; }
+.status-button[aria-pressed="true"] { color: var(--selected-text); }
 
 .desktop-sidebar {
   grid-column: 1;

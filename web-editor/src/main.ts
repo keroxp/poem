@@ -105,7 +105,9 @@ function installSidebarLayout() {
     }
   };
   // OSの表示メニューに、開閉の状態と現在のショートカットを伝える。変わったときだけ送る。
-  const viewIds = ["sidebar-left", "sidebar-right", "bottom-panel", "split-right", "split-down"];
+  const viewIds = ["sidebar-left", "sidebar-right", "bottom-panel", "split-right", "split-down", "backdrop"];
+  // 壁紙と背景透過の状態は設定(settings.ts)が持ち、変わるたびに setBackdropChecked で受け取る。
+  let backdropChecked = false;
   let sentMenu = "";
   function sendViewMenu() {
     if (!desktop?.setViewMenu) return;
@@ -114,6 +116,7 @@ function installSidebarLayout() {
       "sidebar-right": layout[sides.right.open] ?? sides.right.openDefault,
       "bottom-panel": layout[sides.bottom.open] ?? sides.bottom.openDefault,
       "format-bar": layout.formatOpen ?? true,
+      backdrop: backdropChecked,
     };
     const shortcuts: Record<string, string> = {};
     for (const id of viewIds) {
@@ -194,6 +197,10 @@ function installSidebarLayout() {
         layout.formatOpen = !(layout.formatOpen ?? true);
         apply();
       } else if (toggles[id]) toggle(toggles[id]);
+    },
+    setBackdropChecked(checked: boolean) {
+      backdropChecked = checked;
+      sendViewMenu();
     },
     isOpen: (name: Side) => layout[sides[name].open] ?? sides[name].openDefault,
     setOpen(name: Side, open: boolean) {
@@ -545,7 +552,9 @@ for (const button of noteButtons) {
   });
 }
 
-const settings = desktop ? installEditorSettings(workspace, desktop, bindings) : null;
+const settings = desktop ? installEditorSettings(workspace, desktop, bindings, {
+  onBackdropChange: active => layoutApi?.setBackdropChecked(active),
+}) : null;
 document.querySelector("[data-open-settings]")?.addEventListener("click", () => settings?.open());
 if (desktop?.notes) {
   library = installLibrary({
@@ -594,13 +603,17 @@ desktop?.onEditCommand((command, id, arg) => {
     split(direction);
     return;
   }
+  if (command === "view:backdrop") {
+    if (!document.querySelector("dialog[open]")) settings?.toggleBackdrop();
+    return;
+  }
   if (command.startsWith("view:")) {
     layoutApi?.toggleView(command.slice("view:".length));
     return;
   }
   if (library?.command(command, id, arg)) return;
   if (command === "settings") {
-    if (!dialog.open) settings!.open();
+    if (!dialog.open) settings!.open(arg);
     return;
   }
   if (command.startsWith("outline:")) {
