@@ -153,6 +153,8 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
       }),
     };
     group.view.contentDOM.inert = true;
+    enableTabBarDrop(group);
+    enableEditorDrop(group);
     add.addEventListener("click", () => { setActive(group); source?.newNote(); });
     // クリックで右に分割し、⌥(Alt)を押しながらのクリックで下に分割する。
     splitButton.addEventListener("click", event => split(event.altKey ? "down" : "right", group));
@@ -212,9 +214,153 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
       const close = button("desktop-tab-close bar-button", "タブを閉じる", plusIcon);
       close.addEventListener("click", () => closeTab(group, id));
       tab.addEventListener("auxclick", event => { if (event.button === 1) closeTab(group, id); });
+      enableTabDrag(tab, group, id);
       tab.append(title, close);
       return tab;
     }));
+  }
+
+  // ---- タブの並べ替え・移動(ドラッグ&ドロップ。ペインをまたいでもよい) ----
+
+  let dragging: { group: Group; id: string } | undefined;
+
+  // ポインタがタブの左右どちらの半分にあるかで、挿入位置(そのタブの前か後)を決める。
+  const dropSide = (tab: HTMLElement, event: DragEvent) => {
+    const rect = tab.getBoundingClientRect();
+    const end = event.clientX > rect.left + rect.width / 2;
+    return getComputedStyle(tab).direction === "rtl" ? !end : end;
+  };
+
+  function clearDropMarks() {
+    delete root.dataset.tabDragging;
+    for (const group of leaves()) {
+      delete group.element.dataset.dropTarget;
+      for (const tab of group.tabBar.children) delete (tab as HTMLElement).dataset.drop;
+    }
+  }
+
+  // タブ id を to ペインの target の前(after なら後ろ)へ動かす。target を省略すると末尾。
+  // 別のペインから動かすときは、元のペインのタブを閉じて、to ペインで開く。
+  function moveTab(to: Group, id: string, target?: string, after = false) {
+    const from = dragging!.group;
+    if (id === target || !leaves().includes(from)) return;
+    const rest = to.tabs.filter(tab => tab !== id);
+    const at = target === undefined ? rest.length : rest.indexOf(target);
+    if (at < 0) return;
+    rest.splice(target !== undefined && after ? at + 1 : at, 0, id);
+    if (from === to) {
+      if (rest.every((tab, i) => tab === to.tabs[i])) return;
+      to.tabs = rest;
+      renderTabs(to);
+      save();
+      return;
+    }
+    const preview = from.preview === id;
+    to.tabs = rest;
+    if (!preview && to.preview === id) to.preview = undefined;
+    leave(from, id);
+    setActive(to);
+    open(to, id, true);
+    renderTabs(to);
+    save();
+  }
+
+  function enableTabDrag(tab: HTMLElement, group: Group, id: string) {
+    tab.draggable = true;
+    tab.addEventListener("dragstart", event => {
+      dragging = { group, id };
+      // ドラッグ画像はこの直後に撮られる。背景のないタブでも透けないよう、撮るあいだだけ不透明にし、薄くするのはそのあと。
+      tab.dataset.dragImage = "true";
+      setTimeout(() => {
+        delete tab.dataset.dragImage;
+        if (dragging?.id !== id) return;
+        tab.dataset.dragging = "true";
+        // ドラッグ中は CodeMirror にイベントを渡さない(挿入やスクロールを起こさせず、ペイン側のドロップだけを働かせる)。
+        root.dataset.tabDragging = "true";
+      });
+      event.dataTransfer!.effectAllowed = "move";
+      // text/plain にすると、落とした先の CodeMirror が本文として挿入してしまう。独自の型にする。
+      event.dataTransfer!.setData("application/x-poem-tab", id);
+    });
+    tab.addEventListener("dragend", () => {
+      dragging = undefined;
+      delete tab.dataset.dragging;
+      clearDropMarks();
+    });
+    tab.addEventListener("dragover", event => {
+      if (!dragging) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer!.dropEffect = "move";
+      clearDropMarks();
+      if (dragging.id !== id) tab.dataset.drop = dropSide(tab, event) ? "after" : "before";
+    });
+    tab.addEventListener("drop", event => {
+      if (!dragging) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const moved = dragging.id;
+      clearDropMarks();
+      moveTab(group, moved, id, dropSide(tab, event));
+    });
+  }
+
+  // ヘッダーの空いたところ(最後のタブの右)に落とすと末尾に入る。ホバー中は最後のタブの右端に挿入線を出す。
+  function enableTabBarDrop(group: Group) {
+    group.header.addEventListener("dragover", event => {
+      if (!dragging) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer!.dropEffect = "move";
+      clearDropMarks();
+      const last = group.tabBar.lastElementChild as HTMLElement | null;
+      if (last && !(dragging.group === group && dragging.id === visibleTabs(group).at(-1))) last.dataset.drop = "after";
+    });
+    group.header.addEventListener("drop", event => {
+      if (!dragging) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const moved = dragging.id;
+      clearDropMarks();
+      moveTab(group, moved);
+    });
+  }
+
+  // エディタ部に落とすと、そのペインにタブを移す。プレビューのタブなら相手のプレビューを置き換え、固定タブなら末尾に挿入する。
+  function enableEditorDrop(group: Group) {
+    const accepts = () => dragging && dragging.group !== group;
+    group.element.addEventListener("dragover", event => {
+      if (!accepts()) return;
+      event.preventDefault();
+      event.dataTransfer!.dropEffect = "move";
+      clearDropMarks();
+      group.element.dataset.dropTarget = "true";
+    });
+    group.element.addEventListener("dragleave", event => {
+      if (!group.element.contains(event.relatedTarget as Node | null)) delete group.element.dataset.dropTarget;
+    });
+    group.element.addEventListener("drop", event => {
+      delete group.element.dataset.dropTarget;
+      if (!accepts()) return;
+      event.preventDefault();
+      const { group: from, id } = dragging!;
+      clearDropMarks();
+      if (!leaves().includes(from)) return;
+      const preview = from.preview === id;
+      const old = group.preview;
+      if (group.tabs.includes(id)) group.tabs = group.tabs.filter(tab => tab !== id);
+      const at = preview && old && old !== id ? group.tabs.indexOf(old) : -1;
+      if (at >= 0) {
+        group.tabs[at] = id;
+        group.saved.delete(old!);
+      } else group.tabs.push(id);
+      group.preview = preview ? id : group.preview === id ? undefined : group.preview;
+      leave(from, id);
+      setActive(group);
+      open(group, id, true);
+      renderTabs(group);
+      save();
+    });
   }
 
   const renderAllTabs = () => { for (const group of leaves()) renderTabs(group); };

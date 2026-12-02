@@ -369,6 +369,32 @@
 }
 /* 開いているタブは、背景と文字色に加えて、下線(アクセント色)で示す。 */
 .desktop-tab[aria-selected="true"] { background: var(--sidebar); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+/* ドラッグ中のタブは薄くし、落とす位置(前か後)に縦線を出す。 */
+.desktop-tab { position: relative; }
+[data-tab-dragging] .cm-editor { pointer-events: none; }
+/* ペイン全体を囲む四角い枠。ヘッダーなど子要素の背景に隠れないよう、最前面に重ねる。 */
+.editor-group[data-drop-target] { position: relative; }
+.editor-group[data-drop-target]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  border: 2px solid var(--accent);
+  pointer-events: none;
+}
+.desktop-tab[data-drag-image] { background: var(--sidebar); color: var(--text); }
+.desktop-tab[data-dragging="true"] { opacity: 0.5; }
+.desktop-tab[data-drop]::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.desktop-tab[data-drop="before"]::after { inset-inline-start: -1px; }
+.desktop-tab[data-drop="after"]::after { inset-inline-end: -1px; }
 /* プレビュー中のタブは斜体。編集するかダブルクリックすると固定される。 */
 .desktop-tab[data-preview="true"] .desktop-tab-title { font-style: italic; }
 .desktop-tab-title {
