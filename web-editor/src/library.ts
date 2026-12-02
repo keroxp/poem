@@ -119,6 +119,10 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     entry.row.setAttribute("aria-expanded", String(!value));
   }
 
+  // 最後に選んだフォルダ。ここで新規メモを作ると空のフォルダにも入る。メモを開くと解除する。
+  let selectedGroup: string | undefined;
+  const selectGroup = (name: string | undefined) => { selectedGroup = name; };
+
   function groupRow(name: string) {
     const wrapper = document.createElement("div");
     wrapper.className = "desktop-group";
@@ -147,7 +151,8 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     items.append(...members.map(noteRow));
     wrapper.append(row, items);
     groupItems.set(name, { row, items });
-    row.addEventListener("click", () => setCollapsed(name, !collapsed.has(name)));
+    row.addEventListener("click", () => { selectGroup(name); setCollapsed(name, !collapsed.has(name)); });
+    row.addEventListener("focus", () => selectGroup(name));
     row.addEventListener("contextmenu", event => {
       event.preventDefault();
       event.stopPropagation();
@@ -223,6 +228,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
   // 文書を読み込んで、ペイン(指定がなければ操作中のペイン)に表示する。
   async function open(id: string, file?: NoteFile, focus = true, group = workspace.activeGroup(), mode?: "preview" | "pin"): Promise<boolean> {
     if (id === sampleId) {
+      selectGroup(undefined);
       requested.delete(group);
       workspace.show(group, id, undefined, mode);
       if (focus) group.view.focus();
@@ -235,6 +241,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     if (requested.get(group) !== ticket || !notes.has(id) || !workspace.contains(group)) return false;
     requested.delete(group);
     workspace.show(group, id, rows, mode);
+    selectGroup(undefined);
     const folder = notes.get(id)!.group;
     if (folder && collapsed.has(folder)) setCollapsed(folder, false);
     if (focus) group.view.focus();
@@ -383,6 +390,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     const created: string = await desktop.notes("createGroup", defaultGroupName());
     groups.push(created);
     groups.sort((a, b) => a.localeCompare(b, "ja"));
+    selectedGroup = created;
     render();
     groupItems.get(created)?.row.focus();
     return created;
@@ -400,6 +408,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
       const next: string = await desktop.notes("renameGroup", name, entered);
       current = next;
       groups[groups.indexOf(name)] = next;
+      if (selectedGroup === name) selectGroup(next);
       groups.sort((a, b) => a.localeCompare(b, "ja"));
       for (const item of notes.values()) if (item.group === name) item.group = next;
       for (const entry of [...undoTrash, ...redoTrash]) if (entry.group === name) entry.group = next;
@@ -427,6 +436,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     if (!groups.includes(name) || [...notes.values()].some(item => item.group === name)) { incomplete(); return; }
     await desktop.notes("deleteGroup", name);
     groups.splice(groups.indexOf(name), 1);
+    if (selectedGroup === name) selectGroup(undefined);
     collapsed.delete(name);
     render();
     $<HTMLElement>("[data-new-group]").focus();
@@ -525,7 +535,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
 
   const actions: Record<string, (id: string, arg?: string) => unknown> = {
     // 開いているメモがグループの中なら、同じグループに作る。
-    "new-note": () => create(notes.get(currentDocument())?.group ?? ""),
+    "new-note": () => create(selectedGroup && groups.includes(selectedGroup) ? selectedGroup : notes.get(currentDocument())?.group ?? ""),
     "new-note-in-group": (name: string) => create(name),
     "new-group": newGroup,
     "rename-group": renameGroup,
