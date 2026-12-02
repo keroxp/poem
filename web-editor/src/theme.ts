@@ -247,7 +247,7 @@ export function validateDecorations(input: unknown, problems: string[] = [], pat
 export function validateTheme(data: any): Theme {
   if (!isObject(data)) throw new ThemeError(["最上位はオブジェクトにしてください"]);
   const problems: string[] = [];
-  if (!["poem-theme", "narrative-theme"].includes(data.format)) {
+  if (data.format !== "poem-theme") {
     problems.push('format: "poem-theme" を指定してください');
   }
   if (data.version !== 1) problems.push("version: 1 を指定してください");
@@ -500,15 +500,9 @@ function readCustomizations<V>(input: unknown, themeIds: string[], valid: (key: 
 }
 
 // 保存された設定を読み取る。存在しないテーマを指していれば既定値に戻す。
-export function readSettings(saved: any, themeIds: string[], prefersDark = false): Settings {
-  let colorTheme = saved?.colorTheme;
-  let fallback = defaultSettings.colorTheme;
-  if (saved?.autoDetectColorScheme === true) {
-    colorTheme = prefersDark ? saved.preferredDarkColorTheme : saved.preferredLightColorTheme;
-    fallback = fallbackThemes[prefersDark ? "dark" : "light"];
-  }
+export function readSettings(saved: any, themeIds: string[]): Settings {
   return {
-    colorTheme: themeIds.includes(colorTheme) ? colorTheme : fallback,
+    colorTheme: themeIds.includes(saved?.colorTheme) ? saved.colorTheme : defaultSettings.colorTheme,
     colorCustomizations: readCustomizations<ColorCustomizations>(saved?.colorCustomizations, themeIds,
       (key, value) => Object.hasOwn(colorVariables, key) && isColor(value)),
     shapeCustomizations: readCustomizations<ShapeCustomizations>(saved?.shapeCustomizations, themeIds, validShape),
@@ -546,35 +540,4 @@ export function restoreUserTheme(userThemes: UserTheme[], settings: Settings, re
   if (removed.customizations) next.colorCustomizations[removed.item.id] = removed.customizations;
   if (removed.shapeCustomizations) next.shapeCustomizations[removed.item.id] = removed.shapeCustomizations;
   return { userThemes: themes, settings: next };
-}
-
-// ---- 旧設定（配色プリセット方式）からの移行 ----
-
-const legacyColors: Record<string, string> = {
-  background: "background", text: "foreground", accent: "accent", headingText: "heading.foreground",
-  quoteText: "quote.foreground", quoteBackground: "quote.background", quoteBar: "quote.border",
-  codeText: "codeBlock.foreground", codeBackground: "codeBlock.background",
-};
-
-// narrative-editor-settings-v2（v1）の内容を新しい設定にする。
-// 「システム」は移行時の外観に対応するテーマに固定する。
-// 個別に指定していた色は、そのテーマの配色カスタマイズにする。
-export function migrateLegacySettings(old: any, prefersDark = false): Settings | null {
-  if (!isObject(old)) return null;
-  const preset: string = builtinThemeIds.includes(old.preset) ? old.preset : "system";
-  const colors: Record<string, string> = {};
-  for (const [legacy, key] of Object.entries(legacyColors)) {
-    if (typeof old[legacy] === "string" && /^#[0-9a-f]{6}$/i.test(old[legacy])) colors[key] = old[legacy];
-  }
-  const targets = preset === "system" ? ["paper", "midnight"] : [preset];
-  const settings: Settings = {
-    ...defaultSettings,
-    colorTheme: preset === "system" ? fallbackThemes[prefersDark ? "dark" : "light"] : preset,
-    colorCustomizations: Object.keys(colors).length
-      ? Object.fromEntries(targets.map(id => [id, { ...colors }])) : {},
-  };
-  for (const key of Object.keys(typography)) {
-    settings[key] = normalizedTypography(key, old[key]);
-  }
-  return settings;
 }

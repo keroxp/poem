@@ -18,8 +18,6 @@ type NoteItem = NoteSummary;
 // ファイルの中身を除いた、一覧に持つ要約。
 const summaryOf = ({ text: _text, ...item }: NoteFile): NoteItem => item;
 const lastNote = "poem-selected-note";
-// 分割を入れる前のタブの保存先。ペインの並びが保存されていないときだけ読む。
-const legacyTabsKey = "poem-open-tabs";
 const collapsedKey = "poem-collapsed-groups";
 // 一覧のアイコンは、フォルダ・ファイル・見出しのボタンとも同じ寸法と線で描く。
 const fileIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
@@ -374,7 +372,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
   }
 
   const invalidGroupName = (name: string) =>
-    /[/\\:]/.test(name) || name.startsWith(".") || /\.(poem|narrative)$/.test(name) ? "グループ名に / \\ : 、先頭の . 、拡張子 .poem は使えません"
+    /[/\\:]/.test(name) || name.startsWith(".") || /\.poem$/.test(name) ? "グループ名に / \\ : 、先頭の . 、拡張子 .poem は使えません"
       : new TextEncoder().encode(name).length > 255 ? "グループ名が長すぎます" : "";
   const hasGroup = (name: string, except?: string) =>
     groups.some(group => group !== except && group.toLowerCase() === name.toLowerCase());
@@ -586,7 +584,7 @@ $(".desktop-sidebar").addEventListener("contextmenu", event => {
     groups.push(...result.groups);
     try { for (const name of JSON.parse(localStorage.getItem(collapsedKey) ?? "[]")) collapsed.add(name); } catch {}
     render();
-    const saved = localStorage.getItem(lastNote) ?? localStorage.getItem("narrative-selected-note");
+    const saved = localStorage.getItem(lastNote);
     const restored = workspace.restore(exists);
     if (restored) {
       // ペインごとに、前回表示していた文書を開く。
@@ -599,10 +597,6 @@ $(".desktop-sidebar").addEventListener("contextmenu", event => {
         if (first) await open(first, undefined, false);
       }
     } else {
-      try {
-        const legacy = JSON.parse(localStorage.getItem(legacyTabsKey) ?? "null");
-        workspace.setTabs(workspace.activeGroup(), (legacy?.tabs ?? []).filter(exists));
-      } catch {}
       const first = saved && notes.has(saved) ? saved : notes.keys().next().value;
       if (first) await open(first, undefined, false);
       else blank();

@@ -642,7 +642,6 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
     viewsOf: (id: string) => leaves().filter(group => group.doc === id).map(group => group.view),
     undo: (view: EditorView) => runHistory(view, undo),
     redo: (view: EditorView) => runHistory(view, redo),
-    setTabs(group: Group, tabs: string[]) { group.tabs = [...new Set(tabs)]; group.preview = undefined; renderTabs(group); save(); },
     enableTabs(tabSource: TabSource) { source = tabSource; renderAllTabs(); },
     renderTabs: renderAllTabs,
     refreshInert() { for (const group of leaves()) group.view.contentDOM.inert = group.doc === emptyDoc; },

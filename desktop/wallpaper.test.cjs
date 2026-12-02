@@ -27,7 +27,7 @@ test("ファイルをそのままコピーし、元ファイル削除後もMIME�
   await store.remove();
 });
 
-test("形式や20MBの上限でファイルを拒否せず、MIME情報のない既存ファイルも読み込む", async t => {
+test("形式や20MBの上限でファイルを拒否せず、MIME未指定でも保存できる", async t => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "poem-wallpaper-"));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
   const store = new Wallpaper(directory);
@@ -35,10 +35,6 @@ test("形式や20MBの上限でファイルを拒否せず、MIME情報のない
   const url = await store.save(bytes);
   assert.deepEqual(await fs.readFile(await asset(store)), bytes);
   assert.equal(await store.read(), url);
-  const legacy = new Wallpaper(path.join(directory, "legacy"));
-  await fs.mkdir(legacy.directory, { recursive: true });
-  await fs.writeFile(legacy.file, bytes);
-  assert.equal(await legacy.read(), url);
   await store.save(Buffer.from("browser decides whether this is an image"), "text/plain");
   assert.equal(await store.read(), `data:text/plain;base64,${Buffer.from("browser decides whether this is an image").toString("base64")}`);
 });
@@ -69,7 +65,6 @@ test("削除の確定に失敗したら画像を保持し、確定後の掃除�
   await assert.rejects(store.remove(), /rename failed/);
   assert.equal(await store.read(), previous);
   rename.mock.restore();
-  await fs.writeFile(store.file, "legacy");
   const rm = fs.rm;
   const cleanup = t.mock.method(fs, "rm", async (file, ...args) => {
     if (!String(file).endsWith(".tmp")) throw new Error("cleanup failed");

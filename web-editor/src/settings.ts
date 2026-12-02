@@ -11,13 +11,11 @@ import { notationRules, builtinRules } from "./notation-config.ts";
 import { addRules, maxCustomRules, parseRules, removeCustomRule, ruleProblem, setBuiltinEnabled } from "./notation-rules.ts";
 import { builtinThemes } from "./builtin-themes.ts";
 import {
-  addUserTheme, colorVariables, fontCss, groups, migrateLegacySettings, normalizedTypography,
+  addUserTheme, colorVariables, fontCss, groups, normalizedTypography,
   readSettings, readUserThemes, removeUserTheme, restoreUserTheme, shapeFields, themeCss, themeList, typography,
 } from "./theme.ts";
 
 const settingsKey = "poem-editor-settings-v3";
-const legacySettingsKey = "narrative-editor-settings-v2";
-const olderSettingsKey = "narrative-editor-settings-v1";
 const userThemesKey = "poem-editor-themes-v2";
 const maxThemeSize = 256 * 1024;
 const maxRuleFileSize = 256 * 1024;
@@ -29,28 +27,6 @@ function readJson(key: string): any {
   } catch {
     return null;
   }
-}
-
-// OS 連動を使っていた設定は、移行時のテーマを固定して保存する。
-function loadSettings(themeIds: string[]): Settings {
-  const current = readJson(settingsKey);
-  const saved = current ?? readJson("narrative-editor-settings-v3");
-  if (saved) {
-    const prefersDark = saved.autoDetectColorScheme === true && matchMedia("(prefers-color-scheme: dark)").matches;
-    const settings = readSettings(saved, themeIds, prefersDark);
-    if (!current || Object.hasOwn(saved, "autoDetectColorScheme")) {
-      localStorage.setItem(settingsKey, JSON.stringify(settings));
-    }
-    return settings;
-  }
-  let legacy = readJson(legacySettingsKey);
-  if (!legacy) {
-    legacy = readJson(olderSettingsKey);
-    if (legacy?.wrapWidth === 700) legacy.wrapWidth = (typography.wrapWidth as NumberField).value;
-  }
-  const migrated = legacy && migrateLegacySettings(legacy, matchMedia("(prefers-color-scheme: dark)").matches);
-  if (migrated) localStorage.setItem(settingsKey, JSON.stringify(migrated));
-  return migrated || readSettings(null, themeIds);
 }
 
 function variable(key: string) {
@@ -79,9 +55,9 @@ function newThemeId() {
 }
 
 export function installEditorSettings(view: Pick<EditorView, "focus" | "requestMeasure">, desktop: PoemDesktop, bindings: ReturnType<typeof createBindings>) {
-  let userThemes = readUserThemes(readJson(userThemesKey) ?? readJson("narrative-editor-themes-v2"));
+  let userThemes = readUserThemes(readJson(userThemesKey));
   let themes = themeList(builtinThemes, userThemes);
-  let settings = loadSettings(themes.map(theme => theme.id));
+  let settings = readSettings(readJson(settingsKey), themes.map(theme => theme.id));
   let lastRemoved: RemovedUserTheme | null = null;
   let nativeAppearance: { source: string; background: string } | undefined;
 
