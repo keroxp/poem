@@ -11,12 +11,14 @@ import { buildEditor, git, here, manifest, root, stageApp } from "./stage.mjs";
 const { values } = parseArgs({ options: { publish: { type: "string", default: "never" } } });
 if (!["always", "never"].includes(values.publish)) throw new Error("--publish は always か never を指定してください");
 
-const tag = process.env.GITHUB_REF_TYPE === "tag" ? process.env.GITHUB_REF_NAME : undefined;
-if (tag && tag !== `v${manifest.version}`) {
-  throw new Error(`タグ ${tag} が desktop/package.json の版 ${manifest.version} と一致しません`);
-}
+// 公開するのは、desktop/package.json の版と同じ名前のタグが付いた、未変更のコミットだけ。
+const versionTag = `v${manifest.version}`;
+const tag = git("tag", "--points-at", "HEAD").split("\n").includes(versionTag) ? versionTag : undefined;
 const dirty = Boolean(git("status", "--porcelain"));
-if (values.publish === "always" && dirty) throw new Error("未コミットの変更があるため公開できません");
+if (values.publish === "always") {
+  if (!tag) throw new Error(`HEAD にタグ ${versionTag} が付いていないため公開できません`);
+  if (dirty) throw new Error("未コミットの変更があるため公開できません");
+}
 
 const assets = path.join(here, "assets");
 const signed = Boolean(process.env.CSC_LINK || process.env.CSC_NAME);

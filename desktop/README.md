@@ -58,14 +58,14 @@ make dev
 
 macOS は署名用の証明書（`CSC_LINK` など）がなければアドホック署名になり、配布先では初回に右クリックから「開く」が必要です。
 
+各OSの成果物は、そのOSでビルドします。Windows 版は Wine があれば macOS・Linux でも作れます（NSIS のアンインストーラ生成に使います）。
+
 ### リリースの手順
 
 1. `desktop/package.json` の `version` を上げてコミットし、`main` に入れる。
-2. 同じ版のタグを付けて push する（例: `git tag v0.1.0 && git push origin v0.1.0`）。タグと `version` が一致しないとビルドが止まります。
-3. GitHub Actions の Release ワークフローが3つのOSでビルドし、GitHub Releases の下書きに成果物を上げる。
+2. そのコミットに同じ版のタグ（例: `v0.1.0`）を付けて push する。
+3. 各OSのビルド環境で、タグをチェックアウトして `GH_TOKEN=<トークン> npm --prefix desktop run release -- --publish always` を実行する。GitHub Releases の下書きに成果物が上がります。HEAD に `version` と同じタグがないとき、未コミットの変更があるときは公開せずに止まります。
 4. 下書きを確認して公開する。
-
-Actions の画面から Release ワークフローを手動で実行すると、公開せずにビルドだけ行い、成果物を artifact として7日間残します。
 
 パッケージにはエディタのHTML、CSS、JavaScriptを同梱します。Electronはこれらをアプリ内のプロトコルで読み込みます。[ElectronのプロトコルAPI](https://www.electronjs.org/docs/latest/api/protocol/)
 
