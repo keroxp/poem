@@ -7,7 +7,6 @@ function dataUrl(bytes, type) { return `data:${type || "application/octet-stream
 class Wallpaper {
   constructor(directory) {
     this.directory = path.join(directory, "wallpaper");
-    this.file = path.join(this.directory, "image"); // 従来の保存形式の読み込み用。
     this.current = path.join(this.directory, "current.json");
   }
   async record() {
@@ -22,15 +21,7 @@ class Wallpaper {
   }
   async read() {
     const record = await this.record();
-    if (record) return record.file === null ? null : dataUrl(await fs.readFile(path.join(this.directory, record.file)), record.type);
-    try {
-      const bytes = await fs.readFile(this.file);
-      let type = "";
-      try { type = await fs.readFile(this.file + ".type", "utf8"); }
-      catch (error) { if (error.code !== "ENOENT") throw error; }
-      return dataUrl(bytes, type);
-    }
-    catch (error) { if (error.code === "ENOENT") return null; throw error; }
+    return record?.file ? dataUrl(await fs.readFile(path.join(this.directory, record.file)), record.type) : null;
   }
   async publish(record) {
     const temporary = path.join(this.directory, `current-${randomUUID()}.tmp`);
@@ -41,10 +32,7 @@ class Wallpaper {
   }
   async cleanup(previous) {
     // 公開済みの状態は、古いファイルの掃除に失敗しても維持する。
-    await Promise.allSettled([
-      fs.rm(this.file, { force: true }), fs.rm(this.file + ".type", { force: true }),
-      ...(previous?.file ? [fs.rm(path.join(this.directory, previous.file), { force: true })] : []),
-    ]);
+    if (previous?.file) await fs.rm(path.join(this.directory, previous.file), { force: true }).catch(() => {});
   }
   async save(bytes, type = "") {
     const url = dataUrl(bytes, type);
@@ -67,7 +55,7 @@ class Wallpaper {
     await fs.mkdir(this.directory, { recursive: true });
     let previous;
     try { previous = await this.record(); } catch { /* 壊れた設定も削除できる。 */ }
-    // 削除を先に確定し、掃除に失敗しても旧形式の画像を復活させない。
+    // 削除を先に確定し、掃除に失敗しても画像を復活させない。
     await this.publish({ file: null, type: "" });
     await this.cleanup(previous);
     return null;

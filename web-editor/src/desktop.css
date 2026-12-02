@@ -255,7 +255,7 @@
 .desktop-group-icon { display: grid; place-items: center; }
 .desktop-group-icon .folder-open, .desktop-group-row[aria-expanded="true"] .desktop-group-icon .folder-closed { display: none; }
 .desktop-group-row[aria-expanded="true"] .desktop-group-icon .folder-open { display: block; }
-.desktop-group-row .list-row-label { font-weight: 600; }
+.desktop-group-row .list-row-label { font-weight: 400; }
 /* ドラッグ中のドロップ先。 */
 .desktop-group[data-drop-target] { background: color-mix(in srgb, var(--accent) 12%, transparent); outline: 2px solid var(--accent); outline-offset: -2px; }
 .desktop-library[data-drop-target] { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: var(--list-row-radius); }

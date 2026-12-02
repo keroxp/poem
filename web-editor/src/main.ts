@@ -24,10 +24,13 @@ import { wordMouseSelection } from "./words.ts";
 import { installOutlineView } from "./outline-view.ts";
 import { acceleratorFor, createBindings, formatKey, isMac } from "./keybindings.ts";
 import { installTools } from "./tools.ts";
+import { inFieldOutsideEditor, modalOpen, shortcutsBlocked, tabDigit } from "./shortcuts.ts";
 import type { PoemDesktop } from "./types.ts";
 import { activeEditor } from "./active-editor.ts";
 import type { Group, SplitDirection } from "./workspace.ts";
 import { createWorkspace, emptyDoc } from "./workspace.ts";
+import type { PanelLayout } from "./panel-layout.ts";
+import { clampSize, parseLayout } from "./panel-layout.ts";
 
 type Side = "left" | "right" | "bottom";
 interface SideSpec {
@@ -44,7 +47,6 @@ interface SideSpec {
   keys: [string, string];
   measure(box: DOMRect): number;
 }
-type Layout = Record<string, any>;
 type Command = (view: EditorView) => boolean;
 
 if (import.meta.env.DEV) (await import("./dev-desktop.ts")).installDevDesktop();
@@ -80,22 +82,13 @@ if (desktop) {
 function installSidebarLayout() {
   const root = document.documentElement;
   const key = "poem-sidebar-layout";
-  let layout: Layout = {};
-  try { layout = JSON.parse(localStorage.getItem(key) ?? "null") ?? {}; } catch {}
-  const clamp = (side: SideSpec, size: number) => Math.min(side.max, Math.max(side.min, Math.round(size)));
+  const clamp = (side: SideSpec, size: number) => clampSize(side.min, side.max, size);
   const sides: Record<Side, SideSpec> = {
     left: { aside: sidebar, toggle: ".sidebar-toggle:not([data-side])", min: 160, max: 480, open: "sidebarOpen", openDefault: true, variable: "--sidebar-width", width: "width", edge: (event: PointerEvent) => event.clientX, sign: 1, keys: ["ArrowLeft", "ArrowRight"], measure: (box: DOMRect) => box.width },
     right: { aside: $(".desktop-right-sidebar"), toggle: '.sidebar-toggle[data-side="right"]', min: 160, max: 480, open: "rightOpen", openDefault: false, variable: "--right-sidebar-width", width: "rightWidth", edge: (event: PointerEvent) => innerWidth - event.clientX, sign: -1, keys: ["ArrowLeft", "ArrowRight"], measure: (box: DOMRect) => box.width },
     bottom: { aside: $(".desktop-bottom-panel"), toggle: '.sidebar-toggle[data-side="bottom"]', min: 80, max: 520, open: "bottomOpen", openDefault: false, variable: "--bottom-panel-height", width: "bottomHeight", edge: (event: PointerEvent) => innerHeight - event.clientY - 32, sign: -1, keys: ["ArrowUp", "ArrowDown"], measure: (box: DOMRect) => box.height },
   };
-  if (layout.zenRestore) {
-    // ZENで隠したまま終了した場合は、隠す前の表示に戻す。
-    if (layout.formatOpen === false && Object.values(sides).every(side => layout[side.open] === false)) {
-      for (const side of Object.values(sides)) layout[side.open] = layout.zenRestore[side.open] === true;
-      layout.formatOpen = layout.zenRestore.formatOpen === true;
-    }
-    delete layout.zenRestore;
-  }
+  const layout: PanelLayout = parseLayout(localStorage.getItem(key));
   const apply = (persist = true) => {
     for (const side of Object.values(sides)) {
       const open = layout[side.open] ?? side.openDefault;
@@ -160,7 +153,7 @@ function installSidebarLayout() {
   updateToggleTitles();
   bindings.subscribe(updateToggleTitles);
   window.addEventListener("keydown", event => {
-    if (event.isComposing || document.querySelector("dialog[open]")) return;
+    if (shortcutsBlocked(event)) return;
     const id = bindings.match(event);
     const side = id ? toggles[id] : undefined;
     if (!side) return;
@@ -187,6 +180,7 @@ function installSidebarLayout() {
     };
     resizer.addEventListener("pointerup", release);
     resizer.addEventListener("pointercancel", release);
+    resizer.addEventListener("lostpointercapture", release);
     resizer.addEventListener("dblclick", () => { delete layout[side.width]; apply(); });
     resizer.addEventListener("keydown", event => {
       const step = ({ [side.keys[0]]: -16, [side.keys[1]]: 16 } as Record<string, number>)[event.key];
@@ -570,14 +564,14 @@ if (desktop?.notes) {
 }
 
 function split(direction: SplitDirection) {
-  if (document.querySelector("dialog[open]")) return;
+  if (modalOpen()) return;
   workspace.split(direction);
 }
 
 // 分割のキーは、フォーカスがエディタの外(一覧など)にあっても効かせる。
 if (desktop) {
   window.addEventListener("keydown", event => {
-    if (event.isComposing || document.querySelector("dialog[open]")) return;
+    if (shortcutsBlocked(event)) return;
     const id = bindings.match(event);
     const direction = id ? splitIds[id] : undefined;
     if (!direction) return;
@@ -591,15 +585,13 @@ if (desktop) {
 // 設定でこのキーをほかの操作に割り当てていれば、そちらを優先する。
 if (desktop) {
   window.addEventListener("keydown", event => {
-    if (event.isComposing || document.querySelector("dialog[open]")) return;
-    if (!/^Digit\d$/.test(event.code) || event.altKey || event.shiftKey) return;
-    if (!(isMac() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return;
-    if (bindings.match(event)) return;
+    if (shortcutsBlocked(event)) return;
+    const digit = tabDigit(event, isMac());
+    if (digit === undefined || bindings.match(event)) return;
     // 一覧の名前の変更など、エディタ外の入力欄では奪わない(フォーカスが外れると入力が確定してしまう)。
-    const target = event.target as Element;
-    if (target.closest?.("input, textarea, [contenteditable]") && !target.closest(".cm-editor")) return;
+    if (inFieldOutsideEditor(event.target as Element | null)) return;
     // 選べるタブがないときはキーを奪わない。
-    if (!workspace.selectTab(Number(event.code.slice(5)))) return;
+    if (!workspace.selectTab(digit)) return;
     event.preventDefault();
     event.stopPropagation();
   }, true);

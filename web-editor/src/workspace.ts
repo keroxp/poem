@@ -7,11 +7,12 @@ import { setActiveEditor } from "./active-editor.ts";
 import { formatKey } from "./keybindings.ts";
 import { createModel, editorState, mirrorSpec, needsSync, record, runOnModel } from "./doc-sync.ts";
 import type { Row } from "./note.ts";
+import type { RevivedLeaf, SplitTree } from "./split-tree.ts";
+import { clampRatio, edgesOf, leavesOf, mapTree, removeLeaf, reviveTree, serializeTree, splitLeaf } from "./split-tree.ts";
+import { addTab, neighbourTab, receiveTab, removeTab, reorderTab, tabAt } from "./tabs.ts";
 
 export type SplitDirection = "right" | "down";
-type Direction = "row" | "column";
-type Tree = { group: Group } | { direction: Direction; ratio: number; children: [Tree, Tree] };
-type SavedTree = { tabs: string[]; doc?: string | undefined; preview?: string | undefined } | { direction: Direction; ratio: number; children: [SavedTree, SavedTree] };
+type Tree = SplitTree<Group>;
 interface Saved { state: EditorState; scroll: StateEffect<unknown> }
 
 export interface Group {
@@ -51,8 +52,6 @@ interface Options {
 
 export const emptyDoc = "empty";
 const storageKey = "poem-editor-layout";
-const [minRatio, maxRatio] = [0.15, 0.85];
-const clampRatio = (ratio: number) => Math.min(maxRatio, Math.max(minRatio, ratio));
 const icon = (paths: string) => `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const plusIcon = icon('<path d="M12 5v14"/><path d="M5 12h14"/>');
 const splitRightIcon = icon('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/>');
@@ -73,7 +72,7 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
     group.element.remove();
   }
 
-  const leaves = (node: Tree = tree): Group[] => "group" in node ? [node.group] : node.children.flatMap(leaves);
+  const leaves = (node: Tree = tree): Group[] => leavesOf(node);
   const notifyActive = () => { for (const listener of activeListeners) listener(); };
 
   function ensureModel(id: string, initial?: Row[]) {
@@ -262,36 +261,23 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
   // プレビューのタブは to のプレビューを置き換え(位置を指定したらその位置へ)、固定タブはそのまま挿入する。
   function moveTab(from: Group, to: Group, id: string, target?: string, after = false) {
     if (!leaves().includes(from) || !leaves().includes(to) || !from.tabs.includes(id) || id === target) return;
-    let rest = to.tabs.filter(tab => tab !== id);
-    const place = (index: number) => target === undefined ? index : (() => {
-      const at = rest.indexOf(target);
-      return at < 0 ? -1 : after ? at + 1 : at;
-    })();
     if (from === to) {
-      const at = place(rest.length);
-      if (at < 0) return;
-      rest.splice(at, 0, id);
-      if (rest.every((tab, i) => tab === to.tabs[i])) return;
-      to.tabs = rest;
+      const tabs = reorderTab(to.tabs, id, target, after);
+      if (!tabs) return;
+      to.tabs = tabs;
       renderTabs(to);
       save();
       return;
     }
-    const preview = from.preview === id;
-    const old = preview && to.preview && to.preview !== id ? to.preview : undefined;
-    const had = to.tabs.indexOf(id);
-    const at = place(had >= 0 ? had : old ? rest.indexOf(old) : rest.length);
-    if (at < 0) return;
-    rest.splice(at, 0, id);
-    if (old) {
-      rest = rest.filter(tab => tab !== old);
-      to.saved.delete(old);
-    }
+    const change = receiveTab(to, id, from.preview === id, target, after);
+    if (!change) return;
+    const old = change.evicted;
+    if (old) to.saved.delete(old);
     // 選択範囲とスクロールを引き継ぐ。
     const state = from.doc === id ? { state: from.view.state, scroll: from.view.scrollSnapshot() } : from.saved.get(id);
     if (state && to.doc !== id && !to.saved.has(id)) to.saved.set(id, state);
-    to.tabs = rest;
-    to.preview = preview ? id : to.preview === id ? undefined : to.preview;
+    to.tabs = change.tabs;
+    to.preview = change.preview;
     leave(from, id);
     setActive(to);
     open(to, id, true);
@@ -381,22 +367,15 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
 
   const renderAllTabs = () => { for (const group of leaves()) renderTabs(group); };
 
-  function neighbour(group: Group, id: string) {
-    const at = group.tabs.indexOf(id);
-    const rest = visibleTabs(group).filter(tab => tab !== id);
-    return rest[Math.min(Math.max(at, 0), rest.length - 1)];
-  }
-
   // タブに残っているか。タブを閉じたあと、隣の文書の読み込み中は表示が残るが、開いているとは数えない。
   const isOpen = (id: string) => leaves().some(group => group.tabs.includes(id));
 
   // ペインから文書を外したあと、隣のタブを表示する。タブがなくなったら、ほかにペインがあれば閉じる。
   function leave(group: Group, id: string) {
     const showing = group.doc === id;
-    const next = showing ? neighbour(group, id) : undefined;
-    group.tabs = group.tabs.filter(tab => tab !== id);
+    const next = showing ? neighbourTab(group.tabs, visibleTabs(group), id) : undefined;
+    ({ tabs: group.tabs, preview: group.preview } = removeTab(group, id));
     group.saved.delete(id);
-    if (group.preview === id) group.preview = undefined;
     if (showing) {
       if (next) open(group, next, false);
       else if (leaves().length > 1) closeGroup(group);
@@ -433,7 +412,6 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
 
   // mode: "preview" ならプレビューで開く。"pin" なら固定にする。省略時は、すでにタブにあればプレビューの状態を変えない。
   function show(group: Group, id: string, initial?: Row[], mode?: "preview" | "pin") {
-    const preview = mode === "preview";
     if (!leaves().includes(group)) return;
     if (group.doc !== id) {
       const view = group.view;
@@ -445,22 +423,18 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
       group.saved.delete(id);
       group.doc = id;
       view.setState(saved?.state ?? editorState(model, extensions));
+      // 新規タブは先頭から始める。以前のタブのスクロール位置を引き継がない。
       view.scrollDOM.scrollTop = 0;
-      if (saved) view.dispatch({ effects: saved.scroll });
+      view.dispatch({ effects: saved ? saved.scroll : view.scrollSnapshot() });
     }
     group.view.contentDOM.inert = id === emptyDoc;
     group.element.dataset.empty = String(id === emptyDoc);
     if (source && id !== emptyDoc) {
-      if (!group.tabs.includes(id)) {
-        // プレビューで開くときは、既存のプレビューを同じ位置で差し替える。
-        const old = preview ? group.preview : undefined;
-        const at = old ? group.tabs.indexOf(old) : -1;
-        if (at >= 0) {
-          group.tabs[at] = id;
-          group.saved.delete(old!);
-        } else group.tabs.push(id);
-        group.preview = preview ? id : group.preview;
-      } else if (mode === "pin" && group.preview === id) group.preview = undefined;
+      // プレビューで開くときは、既存のプレビューを同じ位置で差し替える。
+      const change = addTab(group, id, mode);
+      if (change.evicted) group.saved.delete(change.evicted);
+      group.tabs = change.tabs;
+      group.preview = change.preview;
     }
     renderTabs(group);
     save();
@@ -468,15 +442,6 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
   }
 
   // ---- 分割 ----
-
-  function replaceLeaf(node: Tree, group: Group, make: (leaf: Tree) => Tree | null): Tree | null {
-    if ("group" in node) return node.group === group ? make(node) : node;
-    const [a, b] = node.children.map(child => replaceLeaf(child, group, make));
-    if (!a) return b!;
-    if (!b) return a;
-    node.children = [a, b];
-    return node;
-  }
 
   function split(direction: SplitDirection, from = active) {
     // 起動直後(一覧の読み込み前)など、入力できない状態のペインは分割しない。
@@ -488,11 +453,7 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
     group.view.setState(editorState(models.get(from.doc)!, extensions, from.view.state.selection));
     group.view.contentDOM.inert = false;
     group.element.dataset.empty = "false";
-    tree = replaceLeaf(tree, from, leaf => ({
-      direction: direction === "right" ? "row" : "column",
-      ratio: 0.5,
-      children: [leaf, { group }],
-    }))!;
+    tree = splitLeaf(tree, from, group, direction);
     layout();
     renderTabs(group);
     group.view.dispatch({ effects: scroll });
@@ -506,7 +467,7 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
     const all = leaves();
     if (all.length < 2 || !all.includes(group)) return;
     const index = all.indexOf(group);
-    tree = replaceLeaf(tree, group, () => null)!;
+    tree = removeLeaf(tree, group);
     const remaining = leaves();
     if (active === group) {
       const next = remaining[Math.min(index, remaining.length - 1)]!;
@@ -526,21 +487,12 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
     root.dataset.split = String(groups.length > 1);
     // エディタ部の上端に接するペインは、見出しを最上段の帯に置く。左上・右上の角のペインは、
     // サイドバーを閉じたとき、固定された開閉ボタンの分だけ見出しを空ける(desktop.css)。
-    const mark = (node: Tree, top: boolean, start: boolean, end: boolean) => {
-      if ("group" in node) {
-        const { classList } = node.group.element;
-        classList.toggle("edge-top", top);
-        classList.toggle("corner-start", top && start);
-        classList.toggle("corner-end", top && end);
-      } else if (node.direction === "row") {
-        mark(node.children[0], top, start, false);
-        mark(node.children[1], top, false, end);
-      } else {
-        mark(node.children[0], top, start, end);
-        mark(node.children[1], false, start, end);
-      }
-    };
-    mark(tree, true, true, true);
+    for (const [group, edges] of edgesOf(tree)) {
+      const { classList } = group.element;
+      classList.toggle("edge-top", edges.top);
+      classList.toggle("corner-start", edges.start);
+      classList.toggle("corner-end", edges.end);
+    }
     for (const [group, scroll] of scrolls) group.view.dispatch({ effects: scroll });
   }
 
@@ -585,6 +537,7 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
     };
     divider.addEventListener("pointerup", release);
     divider.addEventListener("pointercancel", release);
+    divider.addEventListener("lostpointercapture", release);
     divider.addEventListener("dblclick", () => { apply(0.5); save(); });
     divider.addEventListener("keydown", event => {
       const keys = node.direction === "row" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
@@ -603,47 +556,37 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
   let restoring = false;
   function save() {
     if (restoring || !source) return;
-    const serialize = (node: Tree): SavedTree => "group" in node
-      ? {
-        tabs: node.group.tabs,
-        doc: node.group.tabs.includes(node.group.doc) ? node.group.doc : undefined,
-        preview: node.group.preview && node.group.tabs.includes(node.group.preview) ? node.group.preview : undefined,
-      }
-      : { direction: node.direction, ratio: node.ratio, children: node.children.map(serialize) as [SavedTree, SavedTree] };
+    const saved = serializeTree(tree, group => ({
+      tabs: group.tabs,
+      doc: group.tabs.includes(group.doc) ? group.doc : undefined,
+      preview: group.preview && group.tabs.includes(group.preview) ? group.preview : undefined,
+    }));
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ tree: serialize(tree), active: leaves().indexOf(active) }));
+      localStorage.setItem(storageKey, JSON.stringify({ tree: saved, active: leaves().indexOf(active) }));
     } catch {}
   }
 
   /** 保存したペインの並びとタブを戻す。各ペインで表示する文書を返す(読み込みは呼び出し側で行う)。 */
   function restore(exists: (id: string) => boolean): { group: Group; doc: string | undefined }[] | null {
-    let saved: { tree?: SavedTree; active?: number } | null = null;
+    let saved: { tree?: unknown; active?: number } | null = null;
     try { saved = JSON.parse(localStorage.getItem(storageKey) ?? "null"); } catch {}
     if (!saved?.tree) return null;
     const first = active;
     const previous = leaves();
-    const targets = new Map<Group, string | undefined>();
-    const revive = (node: SavedTree): Tree | null => {
-      if ("tabs" in node) {
-        const tabs = Array.isArray(node.tabs) ? [...new Set(node.tabs.filter(id => typeof id === "string" && exists(id)))] : [];
-        if (!tabs.length) return null;
-        const group = createGroup();
-        group.tabs = tabs;
-        group.preview = typeof node.preview === "string" && tabs.includes(node.preview) ? node.preview : undefined;
-        targets.set(group, node.doc && tabs.includes(node.doc) ? node.doc : tabs[0]);
-        return { group };
-      }
-      if (!Array.isArray(node.children) || node.children.length !== 2) return null;
-      const a = revive(node.children[0]), b = revive(node.children[1]);
-      if (!a || !b) return a ?? b;
-      return { direction: node.direction === "column" ? "column" : "row", ratio: clampRatio(Number(node.ratio) || 0.5), children: [a, b] };
-    };
-    const revived = revive(saved.tree);
+    const shape = reviveTree(saved.tree, exists);
     // タブが1つも残らなかったときは、いまのペインをそのまま使う。
-    if (!revived) return [{ group: first, doc: undefined }];
+    if (!shape) return [{ group: first, doc: undefined }];
+    const targets = new Map<Group, string | undefined>();
+    const revive = (leaf: RevivedLeaf) => {
+      const group = createGroup();
+      group.tabs = leaf.tabs;
+      group.preview = leaf.preview;
+      targets.set(group, leaf.doc);
+      return group;
+    };
     restoring = true;
     try {
-      tree = revived;
+      tree = mapTree(shape, revive);
       layout();
       const groups = leaves();
       setActive(groups[Number(saved.active)] ?? groups[0]!);
@@ -687,8 +630,7 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
     closeTab,
     // 操作中のペインの n 番目(1 始まり)のタブを選ぶ。0 は右端のタブ。
     selectTab(n: number) {
-      const tabs = visibleTabs(active);
-      const id = n === 0 ? tabs.at(-1) : tabs[n - 1];
+      const id = tabAt(visibleTabs(active), n);
       if (!id) return false;
       source?.open(active, id, true);
       active.view.focus();
@@ -700,7 +642,6 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
     viewsOf: (id: string) => leaves().filter(group => group.doc === id).map(group => group.view),
     undo: (view: EditorView) => runHistory(view, undo),
     redo: (view: EditorView) => runHistory(view, redo),
-    setTabs(group: Group, tabs: string[]) { group.tabs = [...new Set(tabs)]; group.preview = undefined; renderTabs(group); save(); },
     enableTabs(tabSource: TabSource) { source = tabSource; renderAllTabs(); },
     renderTabs: renderAllTabs,
     refreshInert() { for (const group of leaves()) group.view.contentDOM.inert = group.doc === emptyDoc; },

@@ -1,0 +1,27 @@
+// ローカルビルド(package.mjs)とリリースビルド(release.mjs)で共通の、アプリ本体の組み立て。
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const here = path.dirname(fileURLToPath(import.meta.url));
+export const root = realpathSync(path.join(here, ".."));
+export const web = path.join(root, "web-editor");
+export const manifest = JSON.parse(readFileSync(path.join(here, "package.json"), "utf8"));
+export const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+
+export function buildEditor() {
+  execFileSync(process.execPath, [process.env.npm_execpath, "--prefix", web, "run", "build"], { stdio: "inherit" });
+}
+
+// main.cjs が読む build-info.json を含むアプリのソースを appDir に置く。
+export function stageApp(appDir, buildInfo) {
+  mkdirSync(appDir, { recursive: true });
+  for (const file of ["main.cjs", "preload.cjs", "notes.cjs", "wallpaper.cjs"]) cpSync(path.join(here, file), path.join(appDir, file));
+  cpSync(path.join(web, "dist"), path.join(appDir, "renderer"), { recursive: true });
+  writeFileSync(path.join(appDir, "package.json"), JSON.stringify({
+    name: manifest.name, productName: buildInfo.name, version: manifest.version, description: manifest.description,
+    author: manifest.author, homepage: manifest.homepage, main: "main.cjs",
+  }));
+  writeFileSync(path.join(appDir, "build-info.json"), JSON.stringify(buildInfo));
+}

@@ -1,8 +1,8 @@
 import type { EditorState } from "@codemirror/state";
 import { confirmDialog } from "./confirm-dialog.ts";
 import { $ } from "./dom.ts";
-import { bodyIsEmpty, bodyPreview, decodeRows, encodeNote, fileBodyIsEmpty } from "./note-file.ts";
-import type { NoteBody, NoteListResult, NoteSummary, PoemDesktop } from "./types.ts";
+import { bodyIsEmpty, bodyPreview, decodeNote, encodeNote, textBodyIsEmpty, textPreview } from "./note-file.ts";
+import type { NoteFile, NoteListResult, NoteSummary, PoemDesktop } from "./types.ts";
 import type { Group, Workspace } from "./workspace.ts";
 import { emptyDoc } from "./workspace.ts";
 
@@ -14,12 +14,10 @@ interface LibraryOptions {
 }
 interface TrashEntry { id: string; token: string; group: string }
 type NoteRecord = { title: string; preview?: string };
-type NoteItem = NoteSummary & Partial<Pick<NoteBody, "content">>;
-
-const seedId = "f3bf0ad0-360e-42a0-818a-1285687fc62e";
+type NoteItem = NoteSummary;
+// ファイルの中身を除いた、一覧に持つ要約。
+const summaryOf = ({ text: _text, ...item }: NoteFile): NoteItem => item;
 const lastNote = "poem-selected-note";
-// 分割を入れる前のタブの保存先。ペインの並びが保存されていないときだけ読む。
-const legacyTabsKey = "poem-open-tabs";
 const collapsedKey = "poem-collapsed-groups";
 // 一覧のアイコンは、フォルダ・ファイル・見出しのボタンとも同じ寸法と線で描く。
 const fileIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
@@ -66,7 +64,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
   async function discardIfEmpty(id: string) {
     if (!notes.has(id) || workspace.isOpen(id)) return;
     const state = workspace.model(id) ?? pending.get(id);
-    const empty = state ? bodyIsEmpty(state.doc) : fileBodyIsEmpty(await desktop.notes("open", id));
+    const empty = state ? bodyIsEmpty(state.doc) : textBodyIsEmpty((await desktop.notes("open", id) as NoteFile).text);
     if (empty && !workspace.isOpen(id)) await trash(id);
   }
 
@@ -119,6 +117,10 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     entry.row.setAttribute("aria-expanded", String(!value));
   }
 
+  // 最後に選んだフォルダ。ここで新規メモを作ると空のフォルダにも入る。メモを開くと解除する。
+  let selectedGroup: string | undefined;
+  const selectGroup = (name: string | undefined) => { selectedGroup = name; };
+
   function groupRow(name: string) {
     const wrapper = document.createElement("div");
     wrapper.className = "desktop-group";
@@ -147,7 +149,8 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     items.append(...members.map(noteRow));
     wrapper.append(row, items);
     groupItems.set(name, { row, items });
-    row.addEventListener("click", () => setCollapsed(name, !collapsed.has(name)));
+    row.addEventListener("click", () => { selectGroup(name); setCollapsed(name, !collapsed.has(name)); });
+    row.addEventListener("focus", () => selectGroup(name));
     row.addEventListener("contextmenu", event => {
       event.preventDefault();
       event.stopPropagation();
@@ -221,8 +224,9 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
   }
 
   // 文書を読み込んで、ペイン(指定がなければ操作中のペイン)に表示する。
-  async function open(id: string, file?: NoteBody, focus = true, group = workspace.activeGroup(), mode?: "preview" | "pin"): Promise<boolean> {
+  async function open(id: string, file?: NoteFile, focus = true, group = workspace.activeGroup(), mode?: "preview" | "pin"): Promise<boolean> {
     if (id === sampleId) {
+      selectGroup(undefined);
       requested.delete(group);
       workspace.show(group, id, undefined, mode);
       if (focus) group.view.focus();
@@ -231,10 +235,11 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     if (!notes.has(id)) return false;
     const ticket = Symbol();
     requested.set(group, ticket);
-    const rows = workspace.hasModel(id) ? undefined : decodeRows(file ?? await desktop.notes("open", id));
+    const rows = workspace.hasModel(id) ? undefined : decodeNote((file ?? await desktop.notes("open", id) as NoteFile).text);
     if (requested.get(group) !== ticket || !notes.has(id) || !workspace.contains(group)) return false;
     requested.delete(group);
     workspace.show(group, id, rows, mode);
+    selectGroup(undefined);
     const folder = notes.get(id)!.group;
     if (folder && collapsed.has(folder)) setCollapsed(folder, false);
     if (focus) group.view.focus();
@@ -249,7 +254,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
       for (const [id, state] of [...pending]) {
         if (!notes.has(id)) continue;
         try {
-          await desktop.notes("save", encodeNote(state, id));
+          await desktop.notes("save", id, encodeNote(state));
           if (pending.get(id) === state) pending.delete(id);
         } catch (error) {
           console.error(error);
@@ -288,12 +293,12 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
   }
 
   async function create(group = "") {
-    const file = await desktop.notes("create", group || undefined);
+    const file: NoteFile = await desktop.notes("create", group || undefined);
     const id = file.id.toLowerCase();
     file.group = group;
     const previous = [...notes];
     notes.clear();
-    notes.set(id, file);
+    notes.set(id, summaryOf(file));
     for (const [key, item] of previous) notes.set(key, item);
     if (group) setCollapsed(group, false);
     render();
@@ -301,7 +306,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     const pane = workspace.activeGroup();
     if (await open(id, file, true, pane)) {
       const { view } = pane;
-      view.dispatch({ selection: { anchor: view.state.doc.line(Math.min(2, view.state.doc.lines)).from }, scrollIntoView: true });
+      view.dispatch({ selection: { anchor: view.state.doc.line(Math.min(2, view.state.doc.lines)).from } });
     }
   }
 
@@ -367,7 +372,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
   }
 
   const invalidGroupName = (name: string) =>
-    /[/\\:]/.test(name) || name.startsWith(".") || /\.(poem|narrative)$/.test(name) ? "グループ名に / \\ : 、先頭の . 、拡張子 .poem は使えません"
+    /[/\\:]/.test(name) || name.startsWith(".") || /\.poem$/.test(name) ? "グループ名に / \\ : 、先頭の . 、拡張子 .poem は使えません"
       : new TextEncoder().encode(name).length > 255 ? "グループ名が長すぎます" : "";
   const hasGroup = (name: string, except?: string) =>
     groups.some(group => group !== except && group.toLowerCase() === name.toLowerCase());
@@ -383,6 +388,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     const created: string = await desktop.notes("createGroup", defaultGroupName());
     groups.push(created);
     groups.sort((a, b) => a.localeCompare(b, "ja"));
+    selectedGroup = created;
     render();
     groupItems.get(created)?.row.focus();
     return created;
@@ -400,6 +406,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
       const next: string = await desktop.notes("renameGroup", name, entered);
       current = next;
       groups[groups.indexOf(name)] = next;
+      if (selectedGroup === name) selectGroup(next);
       groups.sort((a, b) => a.localeCompare(b, "ja"));
       for (const item of notes.values()) if (item.group === name) item.group = next;
       for (const entry of [...undoTrash, ...redoTrash]) if (entry.group === name) entry.group = next;
@@ -427,6 +434,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     if (!groups.includes(name) || [...notes.values()].some(item => item.group === name)) { incomplete(); return; }
     await desktop.notes("deleteGroup", name);
     groups.splice(groups.indexOf(name), 1);
+    if (selectedGroup === name) selectGroup(undefined);
     collapsed.delete(name);
     render();
     $<HTMLElement>("[data-new-group]").focus();
@@ -504,8 +512,8 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
             groups.sort((a, b) => a.localeCompare(b, "ja"));
           } catch (error) { console.error(error); }
         }
-        const item = await desktop.notes("restore", entry.id, entry.token, entry.group || undefined);
-        notes.set(entry.id, item);
+        const item: NoteFile = await desktop.notes("restore", entry.id, entry.token, entry.group || undefined);
+        notes.set(entry.id, summaryOf(item));
         if (item.group && !groups.includes(item.group)) { groups.push(item.group); groups.sort((a, b) => a.localeCompare(b, "ja")); }
         render();
         await open(entry.id, item, false);
@@ -525,7 +533,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
 
   const actions: Record<string, (id: string, arg?: string) => unknown> = {
     // 開いているメモがグループの中なら、同じグループに作る。
-    "new-note": () => create(notes.get(currentDocument())?.group ?? ""),
+    "new-note": () => create(selectedGroup && groups.includes(selectedGroup) ? selectedGroup : notes.get(currentDocument())?.group ?? ""),
     "new-note-in-group": (name: string) => create(name),
     "new-group": newGroup,
     "rename-group": renameGroup,
@@ -570,13 +578,13 @@ $(".desktop-sidebar").addEventListener("contextmenu", event => {
   });
   workspace.onActive(updateSelection);
   workspace.activeView().contentDOM.inert = true;
-  desktop.notes("list", encodeNote(seed, seedId)).then(async (result: NoteListResult) => {
+  desktop.notes("list", encodeNote(seed)).then(async (result: NoteListResult) => {
     skipped = result.skipped;
-    for (const item of result.notes) notes.set(item.id, item);
+    for (const { text, ...item } of result.notes) notes.set(item.id, text === undefined ? item : { ...item, preview: textPreview(text) });
     groups.push(...result.groups);
     try { for (const name of JSON.parse(localStorage.getItem(collapsedKey) ?? "[]")) collapsed.add(name); } catch {}
     render();
-    const saved = localStorage.getItem(lastNote) ?? localStorage.getItem("narrative-selected-note");
+    const saved = localStorage.getItem(lastNote);
     const restored = workspace.restore(exists);
     if (restored) {
       // ペインごとに、前回表示していた文書を開く。
@@ -589,10 +597,6 @@ $(".desktop-sidebar").addEventListener("contextmenu", event => {
         if (first) await open(first, undefined, false);
       }
     } else {
-      try {
-        const legacy = JSON.parse(localStorage.getItem(legacyTabsKey) ?? "null");
-        workspace.setTabs(workspace.activeGroup(), (legacy?.tabs ?? []).filter(exists));
-      } catch {}
       const first = saved && notes.has(saved) ? saved : notes.keys().next().value;
       if (first) await open(first, undefined, false);
       else blank();

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  addUserTheme, baseColorKeys, builtinThemeIds, colorVariables, decorationTargets, decorationCss, defaultColors, defaultSettings, fontCss, migrateLegacySettings,
+  addUserTheme, baseColorKeys, builtinThemeIds, colorVariables, decorationTargets, decorationCss, defaultColors, defaultSettings, fontCss,
   parseTheme, readSettings, readUserThemes, removeUserTheme, resolveColors, restoreUserTheme, ThemeError,
   themeCss, themeList, validateTheme,
 } from "../src/theme.ts";
@@ -90,7 +90,7 @@ test("同梱のサンプルを読み込める", () => {
   assert.equal(sample.name, "夜の読書");
   assert.equal(sample.type, "dark");
   assert.equal(Object.keys(sample.decorations).length, 8);
-  assert.deepEqual(parseTheme(source.replace('"poem-theme"', '"narrative-theme"')), sample);
+  assert.ok(problems(source.replace('"poem-theme"', '"narrative-theme"')).some(line => line.startsWith("format")));
   assert.equal(themeCss(validateTheme(builtins["night-reading"])), themeCss(sample));
 });
 
@@ -111,18 +111,9 @@ test("読み込んだテーマは組み込みテーマと同じ一覧に追加�
   assert.throws(() => addUserTheme(userThemes, names, "{", "x", "user-c"), ThemeError);
 });
 
-test("従来のOS連動は移行時に固定し、手動選択と新規設定はOSの外観から独立する", () => {
-  const previous = {
-    autoDetectColorScheme: true, colorTheme: "paper",
-    preferredLightColorTheme: "sepia", preferredDarkColorTheme: "eight-bit",
-  };
-  assert.equal(readSettings(previous, builtinThemeIds, false).colorTheme, "sepia");
-  const migrated = readSettings(previous, builtinThemeIds, true);
-  assert.equal(migrated.colorTheme, "eight-bit");
-  assert.deepEqual(readSettings(migrated, builtinThemeIds, false), migrated);
-  assert.equal(readSettings({ ...previous, autoDetectColorScheme: false }, builtinThemeIds, true).colorTheme, "paper");
-  assert.equal(readSettings({ autoDetectColorScheme: true }, builtinThemeIds, true).colorTheme, "midnight");
-  assert.equal(readSettings(null, builtinThemeIds, true).colorTheme, "paper");
+test("保存したテーマを使い、新規設定ではペーパーを使う", () => {
+  assert.equal(readSettings({ colorTheme: "eight-bit" }, builtinThemeIds).colorTheme, "eight-bit");
+  assert.equal(readSettings(null, builtinThemeIds).colorTheme, "paper");
 });
 
 test("読み込んだテーマを削除して元に戻せる", () => {
@@ -190,21 +181,6 @@ test("壊れた保存内容は読み飛ばす", () => {
   assert.deepEqual(settings.colorCustomizations, {});
 });
 
-test("旧設定（配色プリセット）から移行する", () => {
-  const system = migrateLegacySettings({ preset: "system", accent: "#123456", fontSize: 18, quoteBar: "#000000" })!;
-  assert.equal(system.colorTheme, "paper");
-  assert.equal(migrateLegacySettings({ preset: "system" }, true)!.colorTheme, "midnight");
-  assert.equal(system.fontSize, 18);
-  assert.deepEqual(system.colorCustomizations, {
-    paper: { accent: "#123456", "quote.border": "#000000" },
-    midnight: { accent: "#123456", "quote.border": "#000000" },
-  });
-  const sepia = migrateLegacySettings({ preset: "sepia" })!;
-  assert.equal(sepia.colorTheme, "sepia");
-  assert.deepEqual(sepia.colorCustomizations, {});
-  assert.equal(migrateLegacySettings(null), null);
-});
-
 test("装飾ごとに使えるプロパティを限る", () => {
   const { decorations } = parseTheme(theme({
     decorations: { emphasis: { textEmphasisStyle: "open sesame", textEmphasisColor: "#ff0000" }, ruby: { color: "#00ff00" } },
@@ -219,8 +195,8 @@ test("装飾ごとに使えるプロパティを限る", () => {
   assert.equal(decorationCss({ bold: { borderRadius: 2 } }), "");
 });
 
-test("引用とコードブロックの行の高さを旧設定から引き継ぐ", () => {
-  const settings = migrateLegacySettings({ preset: "paper", quoteHeight: 30, codeHeight: 99 })!;
+test("保存した引用とコードブロックの行の高さを範囲内に収める", () => {
+  const settings = readSettings({ quoteHeight: 30, codeHeight: 99 }, builtinThemeIds);
   assert.equal(settings.quoteHeight, 30);
   assert.equal(settings.codeHeight, 56);
   assert.equal(readSettings(null, builtinThemeIds).codeHeight, 22);

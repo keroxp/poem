@@ -10,10 +10,12 @@ const { Wallpaper } = require("./wallpaper.cjs");
 const devServer = process.env.VITE_DEV_SERVER_URL && new URL(process.env.VITE_DEV_SERVER_URL);
 const build = devServer ? JSON.parse(process.env.POEM_DEV_BUILD) : require("./build-info.json");
 const rendererPath = path.join(__dirname, "renderer");
-// 既存のエディタ設定が保存されているオリジンを引き継ぐ。
-const scheme = "narrative-app";
+const scheme = "poem-app";
 const origin = `${scheme}://editor`;
 const mac = process.platform === "darwin";
+const linuxIcon = process.platform === "linux"
+  ? path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, "assets"), "poem.png")
+  : undefined;
 let editorWindow;
 let closing;
 let allowClose = false;
@@ -21,11 +23,8 @@ let allowClose = false;
 app.setName(build.name);
 const appData = app.getPath("appData");
 app.setPath("userData", path.join(appData, ...(
-  build.worktreeId ? ["Narrative Worktrees", build.worktreeId] : ["Narrative"]
+  build.worktreeId ? ["Poem Worktrees", build.worktreeId] : ["Poem"]
 )));
-const trialProfile = path.join(appData, ...(
-  build.worktreeId ? ["Narrative Electron Worktrees", build.worktreeId] : ["Narrative Electron"]
-));
 
 protocol.registerSchemesAsPrivileged([{
   scheme, privileges: { standard: true, secure: true, supportFetchAPI: true },
@@ -136,7 +135,7 @@ function requestClose(action) {
 }
 
 function registerNotes() {
-  const notes = new Notes(app.getPath("userData"), trialProfile);
+  const notes = new Notes(app.getPath("userData"));
   const operations = {
     list: seed => notes.list(seed),
     open: id => notes.open(id),
@@ -145,14 +144,13 @@ function registerNotes() {
     renameGroup: (name, next) => notes.renameGroup(name, next),
     deleteGroup: name => notes.deleteGroup(name),
     move: (id, group) => notes.move(id, group),
-    save: file => notes.save(file),
+    save: (id, text) => notes.save(id, text),
     trash: id => notes.trash(id),
     restore: (id, token, group) => notes.restore(id, token, group),
     reveal: async id => {
       if (id) {
-        const file = await notes.existingPath(id);
         await notes.open(id);
-        shell.showItemInFolder(file);
+        shell.showItemInFolder(notes.path(id));
       } else {
         const error = await shell.openPath(notes.library);
         if (error) throw new Error(error);
@@ -190,7 +188,7 @@ function registerNotes() {
       ]).popup({ window: editorWindow });
       return;
     }
-    try { notes.path(id); } catch { return; }
+    if (!notes.has(id)) return;
     const current = typeof context.group === "string" ? context.group : "";
     const targets = [{ label: "(グループなし)", group: "" }, ...groups.map(name => ({ label: name, group: name }))]
       .filter(target => target.group !== current);
@@ -339,6 +337,7 @@ function createWindow(background = false) {
     transparent: false,
     backgroundColor: "#faf9f6",
     ...(mac ? { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 19, y: 13 } } : {}),
+    ...(linuxIcon ? { icon: linuxIcon } : {}),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       nodeIntegration: false,

@@ -1,67 +1,69 @@
 // Electronなしのブラウザ確認用に、preloadが公開する window.poemDesktop を代替する。
 // 開発サーバー(import.meta.env.DEV)だけで読み込まれ、本番ビルドには含まれない。
 // メモはlocalStorageに保存する。URLに ?desktop=off を付けるとWeb単体の表示になる。
-import type { NoteBody, NoteFile, NoteNode, NoteMenuContext, NoteSummary, PoemDesktop } from "./types.ts";
+import type { NoteFile, NoteListEntry, NoteMenuContext, PoemDesktop } from "./types.ts";
 import { devWallpaper } from "./dev-wallpaper.ts";
+import { parseNote } from "./note-format.ts";
 
-type StoredNote = NoteBody & { group?: string };
+// text はファイルの中身(NOTE_FORMAT.md)。ブラウザ確認ではヘッダーと改行コードはそのまま保存する。
+interface StoredNote { id: string; text: string; modified: number; group?: string }
 interface Store { notes: Record<string, StoredNote>; trash: Record<string, StoredNote>; groups?: string[] }
 
-const storeKey = "poem-dev-desktop";
-const referenceEpoch = Date.UTC(2001, 0, 1);
+// 旧形式(JSON)のころの保存先は読まない。
+const storeKey = "poem-dev-desktop-v1";
+const newNote = "<!-- poem 1\n-->\n# 無題のメモ\n\n";
 
 export function installDevDesktop() {
   const params = new URLSearchParams(location.search);
   if (window.poemDesktop || params.get("desktop") === "off") return;
 
   const load = (): Store => {
-    try {
-      const saved = localStorage.getItem(storeKey) ?? localStorage.getItem("narrative-dev-desktop");
-      return JSON.parse(saved ?? "null") ?? { notes: {}, trash: {} };
-    }
+    try { return JSON.parse(localStorage.getItem(storeKey) ?? "null") ?? { notes: {}, trash: {} }; }
     catch { return { notes: {}, trash: {} }; }
   };
   const store = load();
   const persist = () => localStorage.setItem(storeKey, JSON.stringify(store));
-  const preview = (roots: NoteNode[]): string => {
-    for (const node of roots) {
-      const text = (node.runs ?? []).map(run => run.text).join("").trim() || preview(node.children ?? []);
-      if (text) return text.slice(0, 60);
-    }
-    return "";
+  const titleOf = (text: string) => { try { return parseNote(text).title; } catch { return ""; } };
+  const entry = ({ id, text, modified, group }: StoredNote): NoteListEntry => {
+    const title = titleOf(text);
+    return { id, title, modified, group: group ?? "", ...(title.trim() ? {} : { text }) };
   };
-  const summary = ({ id, title, modified, content, group }: StoredNote): NoteSummary => ({ id, title, modified, preview: title.trim() ? "" : preview(content?.roots ?? []), group: group ?? "" });
+  const file = (item: StoredNote): NoteFile => ({ ...entry(item), text: item.text });
 
   const editListeners: ((command: string, id?: string, arg?: string) => void)[] = [];
   const emit = (command: string, id?: string, arg?: string) => editListeners.forEach(listener => listener(command, id, arg));
 
   const notes: Record<string, (...args: any[]) => unknown> = {
-    list(seed: NoteFile) {
+    list(seed: string) {
       if (!Object.keys(store.notes).length) {
-        store.notes[seed.note.id.toLowerCase()] = { ...seed.note, id: seed.note.id.toLowerCase() };
+        const id = crypto.randomUUID();
+        store.notes[id] = { id, text: seed, modified: Date.now() };
         persist();
       }
       const list = Object.values(store.notes).sort((a, b) => b.modified - a.modified);
       const groups = [...new Set([...(store.groups ?? []), ...list.map(item => item.group ?? "").filter(Boolean)])]
         .sort((a, b) => a.localeCompare(b, "ja"));
-      return { notes: list.map(summary), groups, skipped: 0 };
+      return { notes: list.map(entry), groups, skipped: 0 };
     },
-    open: (id: string) => structuredClone(store.notes[id]),
+    open(id: string) {
+      const item = store.notes[id];
+      if (!item) throw Object.assign(new Error("Note not found"), { code: "ENOENT" });
+      return file(item);
+    },
     create(group?: string) {
-      const item: StoredNote = {
-        id: crypto.randomUUID(), title: "無題のメモ", content: { roots: [{ runs: [], children: [] }] },
-        modified: (Date.now() - referenceEpoch) / 1000, group: group ?? "",
-      };
+      const item: StoredNote = { id: crypto.randomUUID(), text: newNote, modified: Date.now(), group: group ?? "" };
       store.notes[item.id] = item;
       persist();
-      return structuredClone(item);
+      return file(item);
     },
-    save({ note }: NoteFile) {
-      const id = note.id.toLowerCase();
-      if (!store.notes[id]) throw new Error("Note not found");
-      store.notes[id] = { ...note, id, group: store.notes[id]!.group ?? "" };
+    save(id: string, text: string) {
+      parseNote(text);
+      const item = store.notes[id];
+      if (!item) throw new Error("Note not found");
+      store.notes[id] = { ...item, text, modified: Date.now() };
       persist();
-      return summary(store.notes[id]!);
+      const { text: _, ...summary } = entry(store.notes[id]!);
+      return summary;
     },
     trash(id: string) {
       const token = crypto.randomUUID();
@@ -98,12 +100,13 @@ export function installDevDesktop() {
     restore(id: string, token: string, group?: string) {
       const item = store.trash[token];
       if (!item || item.id !== id) throw new Error("Trash entry does not match note");
+      if (store.notes[id]) throw Object.assign(new Error("Note already exists"), { code: "EEXIST" });
       const known = new Set([...(store.groups ?? []), ...Object.values(store.notes).map(note => note.group ?? "")]);
       item.group = group && known.has(group) ? group : "";
       store.notes[id] = item;
       delete store.trash[token];
       persist();
-      return structuredClone(item);
+      return file(item);
     },
     reveal: () => console.info("[dev-desktop] reveal: ブラウザ確認ではFinderを開きません"),
   };
