@@ -428,7 +428,7 @@ const extensions: Extension[] = [
   Prec.high(customKeys),
   Prec.high(keymap.of([...searchKeymap, ...fixedKeys])),
   keymap.of([...defaultKeymap, ...historyKeys]),
-  EditorView.contentAttributes.compute(["doc"], state => state.doc.line(1).length ? {} : { "aria-placeholder": "タイトルを入力" }),
+  EditorView.contentAttributes.compute(["doc"], state => state.doc.line(1).length ? {} as Record<string, string> : { "aria-placeholder": "タイトルを入力" }),
   noteDecorations,
   notationCheck,
   scrollPastEnd(),
