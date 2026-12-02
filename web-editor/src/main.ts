@@ -184,6 +184,7 @@ function installSidebarLayout() {
     };
     resizer.addEventListener("pointerup", release);
     resizer.addEventListener("pointercancel", release);
+    resizer.addEventListener("lostpointercapture", release);
     resizer.addEventListener("dblclick", () => { delete layout[side.width]; apply(); });
     resizer.addEventListener("keydown", event => {
       const step = ({ [side.keys[0]]: -16, [side.keys[1]]: 16 } as Record<string, number>)[event.key];

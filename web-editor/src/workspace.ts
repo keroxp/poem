@@ -585,6 +585,7 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
     };
     divider.addEventListener("pointerup", release);
     divider.addEventListener("pointercancel", release);
+    divider.addEventListener("lostpointercapture", release);
     divider.addEventListener("dblclick", () => { apply(0.5); save(); });
     divider.addEventListener("keydown", event => {
       const keys = node.direction === "row" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];

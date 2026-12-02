@@ -136,6 +136,7 @@ export function installTools(panels: Panels) {
     };
     splitter.addEventListener("pointerup", release);
     splitter.addEventListener("pointercancel", release);
+    splitter.addEventListener("lostpointercapture", release);
     splitter.addEventListener("dblclick", () => setRatio(0.5));
     splitter.addEventListener("keydown", event => {
       const step = ({ [vertical ? "ArrowLeft" : "ArrowUp"]: -0.05, [vertical ? "ArrowRight" : "ArrowDown"]: 0.05 } as Record<string, number>)[event.key];
