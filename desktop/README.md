@@ -12,8 +12,6 @@
 
 ビルドだけを行うには `./scripts/build-app.sh` を使います。起動中の同じワークツリー版は `./scripts/run-app.sh --restart` でビルドし直せます。バックグラウンドでの起動には `--background` を付けます。macOSのアプリは `.build/` 直下に生成されます。初回のビルド時に npm の依存関係とElectronランタイムを取得します。
 
-旧アプリ「Narrative」が起動中の場合は、閉じてから Poem を起動してください。
-
 macOSのローカルビルドはアドホック署名です。ウィンドウ左下にワークツリーのブランチ名が表示され、アプリメニューの「このアプリについて」でコミットを確認できます。
 
 ## ホットリロードで開発する
@@ -32,7 +30,7 @@ make dev
 
 「ファイル」メニューの「新規メモ」（⌘N）か、文書一覧の「+」でメモを作成できます。メモは編集が一段落すると自動保存され、アプリを閉じる際には残りの変更を書き込みます。「保存」（⌘S）で今すぐ保存できます。
 
-「保存先を表示」から、そのワークツリーのElectron版が使う `Notes` フォルダを開けます。macOSの主チェックアウトの `main` では `~/Library/Application Support/Narrative/Notes/`、ワークツリー版では `~/Library/Application Support/Narrative Worktrees/<ID>/Notes/` に保存します。Poem は既存のメモと設定を引き継ぐため、これまでの保存先を使います。メモは1件ずつ `.poem` ファイルに保存し、ファイル名にはタイトルを使います（同じ名前があれば ` 2` などを付けます）。形式は Markdown に似せたテキストで、[web-editor/NOTE_FORMAT.md](../web-editor/NOTE_FORMAT.md) にまとめています。旧形式（JSON）のメモは `node web-editor/scripts/migrate-legacy-notes.ts <保存先のフォルダ>` で一度だけ変換します。アプリは旧形式を読みません。
+「保存先を表示」から、そのワークツリーのElectron版が使う `Notes` フォルダを開けます。macOSの主チェックアウトの `main` では `~/Library/Application Support/Narrative/Notes/`、ワークツリー版では `~/Library/Application Support/Narrative Worktrees/<ID>/Notes/` に保存します。メモは1件ずつ `.poem` ファイルに保存し、ファイル名にはタイトルを使います（同じ名前があれば ` 2` などを付けます）。形式は Markdown に似せたテキストで、[web-editor/NOTE_FORMAT.md](../web-editor/NOTE_FORMAT.md) にまとめています。
 
 一覧のメモを右クリックすると、名前の変更、ファイルの表示、ゴミ箱への移動ができます。ゴミ箱はElectron版の保存先にある `Trash` フォルダです。一覧にフォーカスした状態で ⌘Z / ⇧⌘Z を押すと、ゴミ箱への移動を取り消し・やり直しできます。履歴と長文サンプルの編集内容はウィンドウを開いている間保持されます。
 
@@ -43,6 +41,8 @@ make dev
 ## Windows・Linuxでのビルド
 
 対象OSで `npm --prefix web-editor ci` と `npm --prefix desktop ci` を実行し、続いて `npm --prefix desktop run package` を実行します。出力は `.build/electron/` 以下です。
+
+Windowsでは [ICO](assets/poem.ico) を実行ファイルに埋め込みます。Linuxでは [透過PNG](assets/poem.png) を `resources/poem.png` に同梱し、ウィンドウアイコンに使います。配布用ランチャーには同じPNGか、拡大縮小できる [SVG原稿](assets/poem.svg) を使えます。
 
 パッケージにはエディタのHTML、CSS、JavaScriptを同梱します。Electronはこれらをアプリ内のプロトコルで読み込みます。[ElectronのプロトコルAPI](https://www.electronjs.org/docs/latest/api/protocol/)
 

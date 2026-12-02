@@ -181,10 +181,9 @@ test("automatic links trim punctuation, and removal disables detection until und
   const links = Array.from(automaticLinks(state, state.doc.line(2)));
   assert.equal(links[0].value, "https://example.org/path");
   assert.equal(linkAddress("javascript:alert(1)"), null);
-  for (const scheme of ["poem", "narrative"]) {
-    assert.equal(linkAddress(`${scheme}://page?title=example`)!.searchParams.get("title"), "example");
-    assert.equal(linkAddress(`${scheme}://page`), null);
-  }
+  assert.equal(linkAddress("poem://page?title=example")!.searchParams.get("title"), "example");
+  assert.equal(linkAddress("poem://page"), null);
+  assert.equal(linkAddress("narrative://page?title=example"), null);
   view.at(2, 8);
   const context = linkContext(view)!;
   saveLink(view, context, context.label, null);

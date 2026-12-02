@@ -423,8 +423,9 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
       group.saved.delete(id);
       group.doc = id;
       view.setState(saved?.state ?? editorState(model, extensions));
+      // 新規タブは先頭から始める。以前のタブのスクロール位置を引き継がない。
       view.scrollDOM.scrollTop = 0;
-      if (saved) view.dispatch({ effects: saved.scroll });
+      view.dispatch({ effects: saved ? saved.scroll : view.scrollSnapshot() });
     }
     group.view.contentDOM.inert = id === emptyDoc;
     group.element.dataset.empty = String(id === emptyDoc);
@@ -641,7 +642,6 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
     viewsOf: (id: string) => leaves().filter(group => group.doc === id).map(group => group.view),
     undo: (view: EditorView) => runHistory(view, undo),
     redo: (view: EditorView) => runHistory(view, redo),
-    setTabs(group: Group, tabs: string[]) { group.tabs = [...new Set(tabs)]; group.preview = undefined; renderTabs(group); save(); },
     enableTabs(tabSource: TabSource) { source = tabSource; renderAllTabs(); },
     renderTabs: renderAllTabs,
     refreshInert() { for (const group of leaves()) group.view.contentDOM.inert = group.doc === emptyDoc; },

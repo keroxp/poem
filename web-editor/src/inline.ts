@@ -163,10 +163,10 @@ export function serializeRange(state: EditorState, from: number, to: number) {
 
 export function linkAddress(address: string) {
   const text = address.trim();
-  if (/\s/u.test(text) || !/^(?:https?:\/\/|poem:\/\/|narrative:\/\/)/i.test(text)) return null;
+  if (/\s/u.test(text) || !/^(?:https?:\/\/|poem:\/\/)/i.test(text)) return null;
   try {
     const url = new URL(text);
-    if (["poem:", "narrative:"].includes(url.protocol)) {
+    if (url.protocol === "poem:") {
       return url.hostname === "page" && url.searchParams.get("title") ? url : null;
     }
     return url.hostname ? url : null;

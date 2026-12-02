@@ -10,6 +10,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = realpathSync(path.join(here, ".."));
 const web = path.join(root, "web-editor");
 const mac = process.platform === "darwin";
+const windows = process.platform === "win32";
+const linux = process.platform === "linux";
 const destination = path.join(root, ".build", ...(mac ? [] : ["electron"]));
 const manifest = JSON.parse(readFileSync(path.join(here, "package.json"), "utf8"));
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
@@ -90,6 +92,8 @@ try {
         optionsForFile: () => ({ hardenedRuntime: false, entitlements: ["com.apple.security.cs.allow-jit"] }),
       },
     } : {}),
+    ...(windows ? { icon: path.join(here, "assets", "poem.ico") } : {}),
+    ...(linux ? { extraResource: path.join(here, "assets", "poem.png") } : {}),
   });
   const artifact = mac ? path.join(packed, `${name}.app`) : packed;
   const output = path.join(destination, path.basename(artifact));

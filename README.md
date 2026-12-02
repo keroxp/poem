@@ -13,6 +13,7 @@ Node.js 22.18 以降と Xcode Command Line Tools が必要です。リポジト�
 初回は npm の依存関係と Electron ランタイムを取得します。ビルドだけなら `./scripts/build-app.sh`、起動中の同じワークツリー版を更新するには `./scripts/run-app.sh --restart` を使います。最前面に出さずに起動するには `--background` を付けます。
 
 - [デスクトップ版の保存先、設定、Windows・Linuxでのビルド](desktop/README.md)
+- [デザインガイド](DESIGN.md)
 - [編集操作、Web版の起動、長文の計測結果](web-editor/README.md)
 - [ワークツリーごとのアプリと保存先](AGENTS.md)
 

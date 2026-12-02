@@ -14,6 +14,9 @@ const rendererPath = path.join(__dirname, "renderer");
 const scheme = "narrative-app";
 const origin = `${scheme}://editor`;
 const mac = process.platform === "darwin";
+const linuxIcon = process.platform === "linux"
+  ? path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, "assets"), "poem.png")
+  : undefined;
 let editorWindow;
 let closing;
 let allowClose = false;
@@ -329,6 +332,7 @@ function createWindow(background = false) {
     transparent: true,
     backgroundColor: "#00000000",
     ...(mac ? { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 19, y: 13 } } : {}),
+    ...(linuxIcon ? { icon: linuxIcon } : {}),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       nodeIntegration: false,
