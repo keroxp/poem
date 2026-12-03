@@ -200,8 +200,8 @@ export const shapeFields: Record<string, { label: string; css: string; value: nu
   borderWidth: { label: "枠線の太さ", css: "--theme-border-width", value: 1, min: 1, max: 4 },
   explorerPadding: { label: "サイドバーの余白", css: "--theme-explorer-padding", value: 8, min: 0, max: 32 },
   explorerGap: { label: "サイドバーの項目間隔", css: "--theme-explorer-gap", value: 16, min: 0, max: 40 },
-  explorerSplitGap: { label: "道具の境目の余白", css: "--theme-explorer-split-gap", value: 16, min: 0, max: 40 },
-  explorerBorderWidth: { label: "サイドバーの枠線の太さ", css: "--theme-explorer-border-width", value: 1, min: 0, max: 4 },
+  explorerSplitGap: { label: "道具の境目のドラッグ領域", css: "--theme-explorer-split-gap", value: 16, min: 0, max: 40 },
+  explorerBorderWidth: { label: "道具メニューの枠線の太さ", css: "--theme-explorer-border-width", value: 1, min: 0, max: 4 },
 };
 
 function validShape(key: string, value: unknown): value is number {
@@ -356,15 +356,29 @@ export function decorationCss(decorations: Decorations, inlineCodeRadius?: numbe
   return rules.join("\n");
 }
 
+/** 設定UI・テーマ出力・単体ブラウザ表示で共有する形状の既定値。 */
+export function resolveShape(theme?: Pick<Theme, "shape">, customizations: ShapeCustomizations = {}) {
+  const shape: Record<string, number> = Object.fromEntries(Object.entries(shapeFields).map(([key, field]) => [key, field.value]));
+  for (const source of [theme?.shape ?? {}, customizations]) {
+    for (const [key, value] of Object.entries(source)) if (validShape(key, value)) shape[key] = value;
+  }
+  return shape;
+}
+
+export function shapeDefaultsCss() {
+  return `:root {\n${Object.entries(resolveShape()).map(([key, value]) => `  ${shapeFields[key]!.css}: ${value}px;`).join("\n")}\n}`;
+}
+
 // テーマを1枚のスタイルシートにする。`:root:root` で style.css の既定値より優先する。
 export function themeCss(theme: Theme, colorCustomizations?: ColorCustomizations, shapeCustomizations?: ShapeCustomizations) {
-  const shape: Record<string, number> = Object.fromEntries(Object.entries({ ...theme.shape, ...shapeCustomizations })
-    .filter(([key, value]) => validShape(key, value)));
+  const shape = resolveShape(theme, shapeCustomizations);
   const variables = Object.entries(resolveColors(theme, colorCustomizations))
     .concat(Object.entries(shape).map(([key, value]): [string, string] => [shapeFields[key]!.css, value + "px"]))
-    .concat(shape.explorerSplitGap === 0 ? [["--theme-explorer-connected", "1"]] : [])
+    .concat([["--theme-explorer-connected", shape.explorerSplitGap === 0 ? "1" : "0"]])
     .map(([variable, value]) => `  ${variable}: ${value};`).join("\n");
-  const decorations = decorationCss(theme.decorations, shape.inlineCodeRadius);
+  // 既定の角丸で、テーマが装飾側に明記した角丸まで上書きしない。
+  const explicitRadius = shapeCustomizations?.inlineCodeRadius ?? theme.shape.inlineCodeRadius;
+  const decorations = decorationCss(theme.decorations, validShape("inlineCodeRadius", explicitRadius) ? explicitRadius : undefined);
   return `:root:root {\n  color-scheme: ${theme.type};\n${variables}\n}` + (decorations ? "\n" + decorations : "");
 }
 

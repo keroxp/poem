@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   addUserTheme, baseColorKeys, builtinThemeIds, colorVariables, decorationTargets, decorationCss, defaultColors, defaultSettings, fontCss,
-  parseTheme, readSettings, readUserThemes, removeUserTheme, resolveColors, restoreUserTheme, ThemeError,
+  parseTheme, readSettings, readUserThemes, removeUserTheme, resolveColors, resolveShape, restoreUserTheme, shapeDefaultsCss, shapeFields, ThemeError,
   themeCss, themeList, validateTheme,
 } from "../src/theme.ts";
 import type { ColorCustomizations, Theme } from "../src/theme.ts";
@@ -15,6 +15,32 @@ const problems = (source: string) => {
   try { parseTheme(source); } catch (error) { assert.ok(error instanceof ThemeError); return (error as ThemeError).problems; }
   assert.fail("エラーになるはずです");
 };
+
+test("省略した形状は設定UIと同じ既定値で出力し、CSS固有のfallbackに依存しない", () => {
+  const parsed = parseTheme(theme());
+  const resolved = resolveShape(parsed);
+  assert.equal(resolved.controlRadius, 6);
+  assert.equal(resolved.panelRadius, 14);
+  const css = themeCss(parsed);
+  const defaults = shapeDefaultsCss();
+  for (const [key, field] of Object.entries(shapeFields)) {
+    assert.equal(resolved[key], field.value);
+    assert.ok(css.includes(`${field.css}: ${field.value}px;`));
+    assert.ok(defaults.includes(`${field.css}: ${field.value}px;`));
+  }
+});
+
+test("形状の既定値よりテーマと利用者設定を優先し、0pxと接続状態を保持する", () => {
+  const parsed = parseTheme(theme({ shape: { controlRadius: 0, panelRadius: 8, explorerSplitGap: 0 } }));
+  const resolved = resolveShape(parsed, { panelRadius: 0, borderWidth: 3, controlRadius: -1 });
+  assert.equal(resolved.controlRadius, 0);
+  assert.equal(resolved.panelRadius, 0);
+  assert.equal(resolved.borderWidth, 3);
+  assert.equal(resolved.explorerBorderWidth, 1);
+  assert.match(themeCss(parsed), /--theme-explorer-connected: 1;/);
+  assert.match(themeCss(parseTheme(theme())), /--theme-explorer-connected: 0;/);
+  assert.match(themeCss(parsed, {}, { panelRadius: 0 }), /--theme-panel-radius: 0px;/);
+});
 
 test("組み込みテーマは同じ JSON 形式で、全項目を書き、既定の配色と一致する", () => {
   for (const id of builtinThemeIds) {

@@ -1,3 +1,4 @@
+import { iconNode } from "./icons.ts";
 // Electronなしのブラウザ確認用に、preloadが公開する window.poemDesktop を代替する。
 // 開発サーバー(import.meta.env.DEV)だけで読み込まれ、本番ビルドには含まれない。
 // メモはlocalStorageに保存する。URLに ?desktop=off を付けるとWeb単体の表示になる。
@@ -118,14 +119,14 @@ export function installDevDesktop() {
     const targets = ["", ...groups].filter(group => group !== (context.group ?? ""));
     // 「グループへ移動」は、押すとグループの一覧に入る(ドリルダウン)。
     const moveItems: MenuItem[] = [
-      ["‹ 戻る", "back"], null,
+      ["戻る", "back"], null,
       ...targets.map((group): MenuItem => [group || "(グループなし)", "move-note", group]),
       ...(targets.length ? [null] : []),
       ["新規グループ", "move-note-new-group"],
     ];
     const rootItems: MenuItem[] = id !== undefined ? [
       ["名前を変更…", "rename-note"],
-      ["グループへ移動 ›", "drill"],
+      ["グループへ移動", "drill"],
       ["Finderで表示", "reveal-note"], null, ["ゴミ箱に入れる", "trash-note"],
     ] : context.group !== undefined ? [
       ["新規メモ", "new-note-in-group"], ["名前を変更…", "rename-group"], null, ["グループを削除…", "delete-group"],
@@ -146,7 +147,7 @@ export function installDevDesktop() {
     Object.assign(menu.style, {
       position: "fixed", zIndex: 1000, left: `${lastPointer.x}px`, top: `${lastPointer.y}px`,
       minWidth: "180px", padding: "4px", background: "Canvas", color: "CanvasText",
-      border: "1px solid GrayText", borderRadius: "6px", boxShadow: "0 6px 20px #0004", font: "13px system-ui",
+      border: "1px solid GrayText", borderRadius: "var(--theme-control-radius)", boxShadow: "0 6px 20px #0004", font: "13px system-ui",
     });
     const fill = (items: MenuItem[]) => {
       menu.replaceChildren();
@@ -161,7 +162,9 @@ export function installDevDesktop() {
         button.type = "button";
         button.setAttribute("role", "menuitem");
         button.textContent = item[0];
-        Object.assign(button.style, { display: "block", width: "100%", padding: "6px 10px", textAlign: "left",
+        if (item[1] === "back") button.prepend(iconNode("chevronLeft"));
+        if (item[1] === "drill") button.append(iconNode("chevronRight"));
+        Object.assign(button.style, { display: "flex", alignItems: "center", justifyContent: item[1] === "drill" ? "space-between" : "flex-start", gap: "4px", width: "100%", padding: "6px 10px", textAlign: "left",
           border: 0, background: "transparent", color: "inherit", font: "inherit", cursor: "default" });
         button.addEventListener("click", () => {
           if (item[1] === "drill") fill(subItems);

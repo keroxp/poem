@@ -20,7 +20,7 @@ const summaryOf = ({ text: _text, ...item }: NoteFile): NoteItem => item;
 const lastNote = "poem-selected-note";
 const collapsedKey = "poem-collapsed-groups";
 // 一覧のアイコンは、フォルダ・ファイル・見出しのボタンとも同じ寸法と線で描く。
-const fileIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+const fileIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
 const dragType = "application/x-poem-note";
 // 一覧に固定で並ぶ長文サンプルも、メモと同じようにタブで開く。
 const sampleId = "long";
@@ -133,7 +133,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     chevron.className = "desktop-group-icon list-row-icon";
     chevron.setAttribute("aria-hidden", "true");
     // 閉じたフォルダと開いたフォルダ。どちらを見せるかは aria-expanded で切り替える。
-    const svg = (body: string, cls: string) => `<svg class="${cls}" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+    const svg = (body: string, cls: string) => `<svg class="${cls}" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
     chevron.innerHTML = svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', "folder-closed") +
       svg('<path d="M3 17V6a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v2"/><path d="M3.5 19h14.2a1 1 0 0 0 1-.7l2.2-7a1 1 0 0 0-1-1.3H6.2a1 1 0 0 0-1 .7z"/>', "folder-open");
     const label = document.createElement("span");

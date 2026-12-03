@@ -1,4 +1,7 @@
 import "./settings.css";
+import { bindDialog } from "./dialog.ts";
+import { confirmDialog } from "./confirm-dialog.ts";
+import { iconNode } from "./icons.ts";
 import { installWallpaper } from "./wallpaper.ts";
 import { installBackground } from "./background.ts";
 import type { EditorView } from "@codemirror/view";
@@ -12,7 +15,7 @@ import { addRules, maxCustomRules, parseRules, removeCustomRule, ruleProblem, se
 import { builtinThemes } from "./builtin-themes.ts";
 import {
   addUserTheme, colorVariables, fontCss, groups, normalizedTypography,
-  readSettings, readUserThemes, removeUserTheme, restoreUserTheme, shapeFields, themeCss, themeList, typography,
+  readSettings, readUserThemes, removeUserTheme, resolveShape, restoreUserTheme, shapeFields, themeCss, themeList, typography,
 } from "./theme.ts";
 
 const settingsKey = "poem-editor-settings-v3";
@@ -181,10 +184,12 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
       const value = customizations()[name] ?? style.getPropertyValue(colorVariables[name]).trim();
       input.value = value === "transparent" ? paper : hex(value, paper);
     }
-    const shape = { ...theme.shape, ...shapeCustomizations() };
+    const shapeOverrides = shapeCustomizations();
+    const shape = resolveShape(theme, shapeOverrides);
     for (const [key, input] of shapeControls) {
-      const themeRadius = key === "inlineCodeRadius" ? theme.decorations.inlineCode?.borderRadius : undefined;
-      input.value = String(shape[key] ?? themeRadius ?? (key === "explorerBorderWidth" ? shape.borderWidth : undefined) ?? shapeFields[key]!.value);
+      const themeRadius = key === "inlineCodeRadius" && shapeOverrides[key] === undefined && theme.shape[key] === undefined
+        ? theme.decorations.inlineCode?.borderRadius : undefined;
+      input.value = String(themeRadius ?? shape[key]);
     }
     syncResetButtons();
     renderThemes();
@@ -238,6 +243,8 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
   }
 
   for (const [key, field] of Object.entries(shapeFields)) {
+    // 旧テーマの互換キー。分割境界の操作領域は現在すべて共通値。
+    if (key === "explorerSplitGap") continue;
     const label = document.createElement("label");
     label.textContent = field.label;
     const input = document.createElement("input");
@@ -492,6 +499,7 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     // 一覧を作り直すとフォーカスが外れるので、操作中の要素を覚えて戻す。
     const active = document.activeElement as HTMLElement | null;
     const focusKey = active && ruleList.contains(active) ? active.dataset.focusKey : undefined;
+    const focusIndex = focusKey ? [...ruleList.children].findIndex(item => item.contains(active)) : -1;
     const wasFooter = active === enableRules || active === clearRules;
     const { book, rules } = notationRules;
     const custom = new Set(book.custom.map(rule => rule.actual));
@@ -506,8 +514,10 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     ruleList.replaceChildren(...matched.slice(0, ruleLimit).map(({ rule, builtin, enabled }) => {
       const item = document.createElement("li");
       item.dataset.enabled = String(enabled);
-      const label = document.createElement("label");
+      const label = document.createElement(builtin ? "label" : "div");
+      label.className = "proofreading-rule-label";
       const text = document.createElement("span");
+      text.className = "proofreading-rule-text";
       text.textContent = `${rule.actual} → ${rule.replacement}`;
       text.title = text.textContent;
       if (builtin) {
@@ -523,22 +533,29 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
         });
         label.append(check, text);
       } else {
-        label.append(text);
+        const state = document.createElement("span");
+        state.setAttribute("aria-hidden", "true");
+        label.append(state, text);
       }
       const kind = document.createElement("small");
       kind.textContent = builtin ? "標準" : "追加";
       item.append(label, kind);
+      const actions = document.createElement("span");
+      actions.className = "proofreading-rule-actions";
       if (!builtin) {
         const remove = document.createElement("button");
         remove.type = "button";
-        remove.textContent = "削除";
+        remove.className = "list-row-action";
+        remove.append(iconNode("trash"));
+        remove.title = `「${rule.actual}」のルールを削除`;
         remove.dataset.focusKey = "custom:" + rule.actual;
         remove.setAttribute("aria-label", `「${rule.actual}」のルールを削除`);
         remove.addEventListener("click", () => {
           applyRules(removeCustomRule(notationRules.book, rule.actual), `「${rule.actual}」を削除しました`);
         });
-        item.append(remove);
+        actions.append(remove);
       }
+      item.append(actions);
       return item;
     }));
     ruleMore.hidden = matched.length <= ruleLimit;
@@ -546,7 +563,10 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     enableRules.disabled = !book.disabled.length;
     clearRules.disabled = !book.custom.length;
     if (focusKey || (wasFooter && (active as HTMLButtonElement).disabled)) {
-      (ruleList.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focusKey ?? "")}"]`) ?? ruleFilter).focus();
+      // 削除された行の位置を引き継ぐ。末尾なら前の行、一覧が空なら絞り込み欄へ戻す。
+      const neighbor = focusIndex < 0 ? null : ruleList.children.item(Math.min(focusIndex, ruleList.children.length - 1));
+      (ruleList.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focusKey ?? "")}"]`) ??
+        neighbor?.querySelector<HTMLElement>("[data-focus-key]") ?? ruleFilter).focus();
     }
   }
 
@@ -596,9 +616,9 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
   enableRules.addEventListener("click", () => {
     applyRules({ ...notationRules.book, disabled: [] }, "標準ルールをすべて有効にしました");
   });
-  clearRules.addEventListener("click", () => {
+  clearRules.addEventListener("click", async () => {
     const count = notationRules.book.custom.length;
-    if (!confirm(`追加した${count.toLocaleString("ja")}件のルールをすべて削除しますか？`)) return;
+    if (!await confirmDialog({ title: "追加した校正ルールを削除しますか？", message: `追加した${count.toLocaleString("ja")}件のルールをすべて削除します。`, confirmLabel: "削除", destructive: true })) return;
     applyRules({ ...notationRules.book, custom: [] }, `${count.toLocaleString("ja")}件のルールを削除しました`);
   });
 
@@ -619,10 +639,10 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
   dialog.addEventListener("cancel", event => {
     if (recording) { event.preventDefault(); stopRecording(); }
   });
+  const settingsSurface = bindDialog(dialog, { initialFocus: () => $("[data-close-settings]", dialog), restoreFocus: () => view.focus() });
   dialog.addEventListener("close", () => {
     stopRecording();
     lastRemoved = null;
-    view.focus();
   });
   apply();
 
@@ -671,7 +691,7 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     ruleLimit = ruleListLimit;
     sync();
     selectTab(tab);
-    dialog.showModal();
+    settingsSurface.show();
   }
 
   return {

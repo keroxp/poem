@@ -18,6 +18,8 @@ import { makeLongSample, shortSample } from "./sample.ts";
 import "./style.css";
 import "./desktop.css";
 import "./list.css";
+import "./dialog.css";
+import { bindDialog } from "./dialog.ts";
 import { installEditorSettings } from "./settings.ts";
 import { installLibrary } from "./library.ts";
 import { wordMouseSelection } from "./words.ts";
@@ -31,6 +33,13 @@ import type { Group, SplitDirection } from "./workspace.ts";
 import { createWorkspace, emptyDoc } from "./workspace.ts";
 import type { PanelLayout } from "./panel-layout.ts";
 import { clampSize, parseLayout } from "./panel-layout.ts";
+import { shapeDefaultsCss } from "./theme.ts";
+import "./ui.css";
+
+// デスクトップモックを使わないブラウザ表示にも、同じ形状の既定値を適用する。
+const uiDefaults = document.createElement("style");
+uiDefaults.textContent = shapeDefaultsCss();
+document.head.append(uiDefaults);
 
 type Side = "left" | "right" | "bottom";
 interface SideSpec {
@@ -216,11 +225,11 @@ const lineCount = $("#line-count");
 const dialog = $<HTMLDialogElement>("#link-dialog");
 const linkLabel = $<HTMLInputElement>("#link-label");
 const addressInput = $<HTMLInputElement>("#link-address");
-const linkError = $("#link-error");
 const linkRemove = $("#link-remove");
 const formatNumber = new Intl.NumberFormat("ja");
 interface Context { from: number; to: number; doc: EditorState["doc"]; view: EditorView }
 let activeLink: (ReturnType<typeof linkContext> & Context) | undefined;
+const linkSurface = bindDialog(dialog, { initialFocus: () => addressInput, restoreFocus: () => (activeLink?.view ?? view()).focus() });
 let outlineView: ReturnType<typeof installOutlineView> | null | undefined;
 let library: ReturnType<typeof installLibrary> | undefined;
 
@@ -299,6 +308,7 @@ const rubyDialog = $<HTMLDialogElement>("#ruby-dialog");
 const rubyReading = $<HTMLInputElement>("#ruby-reading");
 const rubyRemove = $("#ruby-remove");
 let activeRuby: (NonNullable<ReturnType<typeof rubyContext>> & { doc: EditorState["doc"]; view: EditorView }) | undefined;
+const rubySurface = bindDialog(rubyDialog, { initialFocus: () => rubyReading, restoreFocus: () => (activeRuby?.view ?? view()).focus() });
 
 function editRuby(view: EditorView) {
   const context = rubyContext(view);
@@ -309,8 +319,7 @@ function editRuby(view: EditorView) {
   rubyRemove.hidden = !context.reading;
   $("#ruby-title").textContent = context.reading ? "ルビを編集" : "ルビを追加";
   $("#ruby-save").textContent = context.reading ? "保存" : "追加";
-  rubyDialog.showModal();
-  rubyReading.focus();
+  rubySurface.show();
   return true;
 }
 
@@ -337,13 +346,10 @@ function editLink(view: EditorView) {
   activeLink = { ...context, doc: view.state.doc, view };
   linkLabel.value = context.label;
   addressInput.value = context.address;
-  linkError.hidden = true;
-  addressInput.removeAttribute("aria-invalid");
   linkRemove.hidden = !context.address;
   $("#link-title").textContent = context.address ? "リンクを編集" : "リンクを追加";
   $("#link-save").textContent = context.address ? "保存" : "追加";
-  dialog.showModal();
-  addressInput.focus();
+  linkSurface.show();
   return true;
 }
 
@@ -687,10 +693,7 @@ $("#link-form").addEventListener("submit", event => {
   event.preventDefault();
   const url = linkAddress(addressInput.value);
   if (!url) {
-    linkError.textContent = "有効なリンク先を入力してください。";
-    linkError.hidden = false;
-    addressInput.setAttribute("aria-invalid", "true");
-    addressInput.focus();
+    linkSurface.showError("有効なリンク先を入力してください。", addressInput);
     return;
   }
   if (activeLink && activeLink.doc === activeLink.view.state.doc) saveLink(activeLink.view, activeLink, linkLabel.value || url.href, url);
@@ -700,7 +703,6 @@ linkRemove.addEventListener("click", () => {
   if (activeLink && activeLink.doc === activeLink.view.state.doc) saveLink(activeLink.view, activeLink, activeLink.label, null);
   dialog.close();
 });
-$("#link-cancel").addEventListener("click", () => dialog.close());
 $("#ruby-form").addEventListener("submit", event => {
   event.preventDefault();
   if (activeRuby && activeRuby.doc === activeRuby.view.state.doc) saveRuby(activeRuby.view, activeRuby, rubyReading.value.trim());
@@ -710,12 +712,9 @@ rubyRemove.addEventListener("click", () => {
   if (activeRuby && activeRuby.doc === activeRuby.view.state.doc) saveRuby(activeRuby.view, activeRuby, "");
   rubyDialog.close();
 });
-$("#ruby-cancel").addEventListener("click", () => rubyDialog.close());
 rubyDialog.addEventListener("close", () => {
-  (activeRuby?.view ?? view()).focus();
   activeRuby = undefined;
 });
 dialog.addEventListener("close", () => {
-  (activeLink?.view ?? view()).focus();
   activeLink = undefined;
 });

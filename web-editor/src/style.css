@@ -34,13 +34,13 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-inline: clamp(14px, 3vw, 26px);
+  padding-inline: var(--bar-padding-inline);
 }
 
 .toolbar {
-  min-height: 55px;
-  padding-block: 9px;
-  border-bottom: var(--theme-border-width, 1px) solid var(--border);
+  min-height: var(--bar-height-normal);
+  padding-block: 0;
+  border-bottom: var(--divider-width) solid var(--border);
 }
 
 .wordmark, .sample-picker {
@@ -61,7 +61,7 @@ body {
   place-items: center;
   width: 24px;
   height: 24px;
-  border-radius: var(--theme-control-radius, 6px);
+  border-radius: var(--theme-control-radius);
   color: var(--text);
   background: var(--mark);
   font-family: Georgia, serif;
@@ -96,8 +96,8 @@ select {
   appearance: none;
   max-width: 100%;
   padding: 0.42rem 1.7rem 0.42rem 0.65rem;
-  border: var(--theme-border-width, 1px) solid var(--border);
-  border-radius: var(--theme-control-radius, 6px);
+  border: var(--theme-border-width) solid var(--border);
+  border-radius: var(--theme-control-radius);
   color: var(--text);
   background: var(--surface);
   font: inherit;
@@ -105,14 +105,11 @@ select {
   cursor: pointer;
 }
 
-select:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 
 .status {
-  min-height: 33px;
-  border-top: var(--theme-border-width, 1px) solid var(--border);
+  height: var(--bar-height-info);
+  min-height: var(--bar-height-info);
+  border-top: var(--divider-width) solid var(--border);
   color: var(--muted);
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
@@ -134,10 +131,10 @@ select:focus-visible {
 /* 最上段の帯ではペインの見出しがウィンドウのドラッグ領域になるので、境界線は除く。 */
 .editor-divider, .editor-divider::before { -webkit-app-region: no-drag; }
 .editor-divider::before { content: ""; position: absolute; }
-.editor-split[data-direction="row"] > .editor-divider { width: max(1px, var(--theme-border-width, 1px)); cursor: col-resize; }
-.editor-split[data-direction="row"] > .editor-divider::before { inset: 0 -3px; }
-.editor-split[data-direction="column"] > .editor-divider { height: max(1px, var(--theme-border-width, 1px)); cursor: row-resize; }
-.editor-split[data-direction="column"] > .editor-divider::before { inset: -3px 0; }
+.editor-split[data-direction="row"] > .editor-divider { width: var(--divider-width); cursor: col-resize; }
+.editor-split[data-direction="row"] > .editor-divider::before { inset-block: 0; left: 50%; width: var(--divider-hit-size); transform: translateX(-50%); }
+.editor-split[data-direction="column"] > .editor-divider { height: var(--divider-width); cursor: row-resize; }
+.editor-split[data-direction="column"] > .editor-divider::before { inset-inline: 0; top: 50%; height: var(--divider-hit-size); transform: translateY(-50%); }
 .editor-divider:hover, .editor-divider:focus-visible, .editor-divider.dragging { background: var(--accent); outline: 0; }
 #editor .cm-editor.cm-focused { outline: none; }
 
@@ -241,8 +238,8 @@ select:focus-visible {
 #editor .note-block-start::before { inset-block-start: var(--block-margin); }
 #editor .note-block-end::before { inset-block-end: var(--block-margin); }
 #editor .note-code::before { background: var(--code); }
-#editor .note-code.note-block-start::before { border-start-start-radius: var(--theme-code-block-radius, 5px); border-start-end-radius: var(--theme-code-block-radius, 5px); }
-#editor .note-code.note-block-end::before { border-end-start-radius: var(--theme-code-block-radius, 5px); border-end-end-radius: var(--theme-code-block-radius, 5px); }
+#editor .note-code.note-block-start::before { border-start-start-radius: var(--theme-code-block-radius); border-start-end-radius: var(--theme-code-block-radius); }
+#editor .note-code.note-block-end::before { border-end-start-radius: var(--theme-code-block-radius); border-end-end-radius: var(--theme-code-block-radius); }
 #editor .note-quote::before { inset-inline-end: auto; width: 3px; background: var(--markup); }
 
 /* コピーのボタンは、ブロックの一行目の高さの中央に置く。 */
@@ -254,8 +251,9 @@ select:focus-visible {
   inset-inline-end: 6px;
   display: grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--control-size-inline);
+  height: var(--control-size-inline);
+  min-height: var(--control-size-inline);
   padding: 0;
   border-color: transparent;
   color: var(--muted);
@@ -280,7 +278,7 @@ select:focus-visible {
 
 .note-inline-code {
   margin-inline: 0.15em;
-  border-radius: var(--theme-inline-code-radius, 4px);
+  border-radius: var(--theme-inline-code-radius);
   padding: 0.12em 0.4em;
   box-decoration-break: clone;
   background: var(--code);
@@ -289,8 +287,8 @@ select:focus-visible {
 }
 
 button, .editor-actions summary {
-  border: var(--theme-border-width, 1px) solid var(--border);
-  border-radius: var(--theme-control-radius, 6px);
+  border: var(--theme-border-width) solid var(--border);
+  border-radius: var(--theme-control-radius);
   padding: 0.36rem 0.55rem;
   color: var(--text);
   background: var(--surface);
@@ -298,19 +296,13 @@ button, .editor-actions summary {
   cursor: pointer;
 }
 
-button:hover, .editor-actions summary:hover { border-color: var(--markup); }
 
 /*
  * バーのボタン(.bar-button): 上端バー・ステータスバー・文字装飾バー・タブの閉じる・パネル見出し・検索バー。
  * ふだんの見た目は各バーで決め、ホバーと開いているメニューのボタンはここでそろえる。
  * 押した状態(aria-pressed)の色は各バーの指定が優先する。
  */
-.bar-button:hover, .bar-button[aria-haspopup][aria-expanded="true"] {
-  border-color: var(--border);
-  background: var(--surface);
-  color: var(--text);
-}
-button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--accent); }
+/* ボタンの共通状態は ui.css。 */
 
 .editor-actions {
   display: flex;
@@ -334,8 +326,8 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px 
   width: max-content;
   max-width: calc(100vw - 28px);
   padding: 4px;
-  border: var(--theme-border-width, 1px) solid var(--border);
-  border-radius: var(--theme-panel-radius, 7px);
+  border: var(--theme-border-width) solid var(--border);
+  border-radius: var(--theme-panel-radius);
   background: var(--paper);
   box-shadow: 0 4px 14px #0002;
 }
@@ -346,37 +338,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px 
   background: transparent;
 }
 
-.action-menu button:hover, .action-menu button:focus-visible { background: var(--surface); }
-
-#link-dialog, #ruby-dialog {
-  width: min(440px, calc(100vw - 32px));
-  border: var(--theme-border-width, 1px) solid var(--border);
-  border-radius: var(--theme-panel-radius, 12px);
-  padding: 22px;
-  color: var(--text);
-  background: var(--paper);
-}
-
-#link-dialog::backdrop, #ruby-dialog::backdrop { background: #0006; }
-#link-form, #ruby-form { display: grid; gap: 12px; }
-#link-form h2, #ruby-form h2 { margin: 0; font-size: 1.125rem; }
-#link-form label, #ruby-form label { display: grid; gap: 4px; font-size: 0.875rem; }
-
-#link-form input, #ruby-form input {
-  width: 100%;
-  padding: 0.4rem;
-  border: var(--theme-border-width, 1px) solid var(--border);
-  border-radius: var(--theme-control-radius, 5px);
-  color: var(--text);
-  background: var(--surface);
-  font: inherit;
-}
-
-#link-error { margin: 0; color: var(--error); font-size: 0.875rem; }
-.dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
-#ruby-base { margin: 0; color: var(--muted); font-size: 0.875rem; }
-#link-remove, #ruby-remove { margin-inline-end: auto; }
-#link-save, #ruby-save { border-color: var(--accent); color: var(--accent); }
+.action-menu button:enabled:hover, .action-menu button:focus-visible { background: var(--surface); }
 
 @media (max-width: 660px) {
   .toolbar { flex-wrap: wrap; }
@@ -398,15 +360,6 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px 
   #editor .cm-content { padding-top: 24px; }
 }
 
-.editor-actions button[aria-pressed="true"], .pane-toolbar button[aria-pressed="true"] {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
-}
-
-.emphasis-icon { text-emphasis: filled sesame; text-emphasis-position: over right; }
-.ruby-icon { ruby-position: over; }
-.ruby-icon rt { font-size: 0.5em; font-family: inherit; }
 
 /* 検索・置換バー(⌘F)。エディタの上端に出す。 */
 #editor .cm-panels {
@@ -415,50 +368,51 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px 
   border: 0;
   font-size: 0.8125rem;
 }
-#editor .cm-panels-top { border-bottom: var(--theme-border-width, 1px) solid var(--border); }
+#editor .cm-panels-top { box-shadow: inset 0 calc(-1 * var(--divider-width)) 0 var(--border); }
 
 .find-bar {
   display: grid;
-  gap: 6px;
+  gap: 0;
   width: min(100%, 720px);
   margin-inline: auto;
-  padding: 8px 12px;
+  padding: 0 var(--bar-padding-inline);
 }
-.find-row { display: flex; align-items: center; gap: 4px; }
+.find-row { display: flex; align-items: center; gap: 4px; height: var(--bar-height-normal); }
 .find-row[hidden] { display: none; }
 .find-replace-row { padding-inline-start: 28px; }
 
 .find-input {
   flex: 1;
   min-width: 0;
+  height: var(--control-height-field);
   padding: 0.3rem 0.5rem;
-  border: var(--theme-border-width, 1px) solid var(--border);
-  border-radius: var(--theme-control-radius, 5px);
+  border: var(--theme-border-width) solid var(--border);
+  border-radius: var(--theme-control-radius);
   color: var(--text);
   background: var(--surface);
   font: inherit;
 }
-.find-input:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
-.find-input[aria-invalid] { border-color: var(--error); }
 
 .find-bar button {
-  min-width: 26px;
+  min-width: var(--control-size-icon);
+  min-height: var(--control-size-icon);
   padding: 0.25rem 0.4rem;
-  border: var(--theme-border-width, 1px) solid transparent;
-  border-radius: var(--theme-control-radius, 5px);
+  border: var(--theme-border-width) solid transparent;
+  border-radius: var(--theme-control-radius);
   color: var(--text);
   background: transparent;
   font: inherit;
   line-height: 1.2;
   cursor: pointer;
 }
-.find-bar button:focus-visible { outline: 2px solid var(--accent); }
-.find-bar .find-option[aria-pressed="true"] {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+.find-bar button:has(> svg) {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--control-size-icon);
+  height: var(--control-size-icon);
+  padding: 0;
 }
-.find-option[data-option="wholeWord"] { text-decoration: underline; }
 .find-toggle { color: var(--muted); }
 .find-count { min-width: 5.5em; padding-inline: 4px; color: var(--muted); text-align: end; white-space: nowrap; }
 .find-replace-row .find-action { white-space: nowrap; }
@@ -477,8 +431,8 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px 
 }
 
 #editor .cm-tooltip:has(.notation-tooltip) {
-  border: var(--theme-border-width, 1px) solid var(--border);
-  border-radius: var(--theme-control-radius, 6px);
+  border: var(--theme-border-width) solid var(--border);
+  border-radius: var(--theme-control-radius);
   background: var(--surface);
   color: var(--text);
 }
@@ -493,15 +447,22 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px 
 
 .notation-tooltip .notation-fix {
   border: 0;
-  border-radius: var(--theme-control-radius, 6px);
-  padding: 4px 6px;
+  border-radius: var(--theme-control-radius);
+  min-height: var(--control-size-inline);
+  padding: 3px 7px;
   background: transparent;
   color: var(--accent);
   font: inherit;
-  font-size: inherit;
+  font-size: var(--control-font-inline);
+  line-height: 1.25;
   cursor: pointer;
 }
 
-.notation-tooltip .notation-fix:hover { background: var(--paper); }
+.notation-tooltip .notation-fix:enabled:hover { background: var(--control-active-background); }
 
 #editor .cm-placeholder { pointer-events: none; white-space: nowrap; }
+
+/* 文字装飾は文字自体で効果を示す。 */
+.emphasis-icon { text-emphasis: filled sesame; text-emphasis-position: over right; }
+.ruby-icon { ruby-position: over; }
+.ruby-icon rt { font-size: 0.5em; font-family: inherit; }

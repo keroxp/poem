@@ -44,7 +44,7 @@
 .wallpaper-options { display: grid; gap: 7px; }
 .wallpaper-position-preview { position: sticky; top: 18px; min-width: 0; }
 .wallpaper-position-preview:has(.wallpaper-preview[hidden]) { display: none; }
-.wallpaper-preview { display: block; width: 100%; height: auto; aspect-ratio: var(--wallpaper-preview-ratio, 16 / 10); object-fit: var(--wallpaper-fit, cover); object-position: var(--wallpaper-position, center); border-radius: 6px; outline: 1px solid var(--border); background: var(--paper); touch-action: none; user-select: none; }
+.wallpaper-preview { display: block; width: 100%; height: auto; aspect-ratio: var(--wallpaper-preview-ratio, 16 / 10); object-fit: var(--wallpaper-fit, cover); object-position: var(--wallpaper-position, center); border-radius: var(--theme-control-radius); outline: 1px solid var(--border); background: var(--paper); touch-action: none; user-select: none; }
 .wallpaper-position-preview p { margin: 8px 0; color: var(--muted); font-size: 12px; }
 .wallpaper-preview[data-movable="true"] { cursor: grab; }
 .wallpaper-preview[data-dragging="true"] { cursor: grabbing; }
@@ -133,18 +133,12 @@
   width: min(900px, calc(100% - 32px));
   /* タブごとに中身の高さが違っても、ダイアログの高さが変わらないよう固定する。 */
   height: min(820px, calc(100dvh - 44px));
-  border: var(--theme-border-width, 1px) solid var(--border);
-  border-radius: var(--theme-panel-radius, 14px);
   padding: 0;
   overflow: hidden;
-  color: var(--text);
-  background: var(--paper);
 }
 
 /* ヘッダーとタブは固定し、スクロールするのは本文(各パネル)だけにする。 */
 #editor-settings[open] { display: flex; flex-direction: column; }
-
-#editor-settings::backdrop { background: color-mix(in srgb, var(--paper) 16%, #0009); }
 
 #editor-settings > header {
   flex: none;
@@ -152,8 +146,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 6px 10px 6px 20px;
-  border-bottom: var(--theme-border-width, 1px) solid var(--border);
+  height: var(--bar-height-normal);
+  padding: 0 10px 0 20px;
+  border-bottom: var(--divider-width) solid var(--border);
   background: var(--paper);
 }
 
@@ -180,8 +175,8 @@
   min-width: 0;
   gap: 7px;
   margin: 0;
-  border: var(--theme-border-width, 1px) solid var(--border);
-  border-radius: var(--theme-panel-radius, 8px);
+  border: var(--theme-border-width) solid var(--border);
+  border-radius: var(--theme-panel-radius);
   padding: 8px 10px 10px;
   font-size: 0.875rem;
 }
@@ -198,9 +193,9 @@
 
 .settings-fields input, .settings-fields select {
   width: 100%;
-  min-height: 29px;
-  border: var(--theme-border-width, 1px) solid var(--border);
-  border-radius: var(--theme-control-radius, 5px);
+  min-height: var(--control-height-field);
+  border: var(--theme-border-width) solid var(--border);
+  border-radius: var(--theme-control-radius);
   padding: 3px 6px;
   color: var(--text);
   background: var(--surface);
@@ -210,13 +205,12 @@
 .settings-fields input[type="color"] { justify-self: end; max-width: 57px; padding: 2px; cursor: pointer; }
 .settings-fields select { appearance: auto; }
 .settings-fields button { justify-self: start; font-size: 0.8125rem; }
-.settings-fields button:disabled { opacity: 0.52; cursor: default; }
 
 .settings-preview {
   position: sticky;
   top: 18px;
-  border: var(--theme-border-width, 1px) solid var(--border);
-  border-radius: var(--theme-panel-radius, 9px);
+  border: var(--theme-border-width) solid var(--border);
+  border-radius: var(--theme-panel-radius);
   padding: 14px;
   font-family: var(--editor-body-font);
   font-size: var(--editor-font-size);
@@ -226,10 +220,10 @@
 
 .settings-preview h3, .settings-preview p { margin: 0 0 9px; }
 .settings-preview blockquote { margin: 0 0 9px; border-inline-start: 3px solid; padding-inline-start: 8px; }
-.settings-preview pre { margin: 0 0 9px; border-radius: var(--theme-code-block-radius, 4px); padding: 4px 7px; white-space: pre-wrap; }
+.settings-preview pre { margin: 0 0 9px; border-radius: var(--theme-code-block-radius); padding: 4px 7px; white-space: pre-wrap; }
 .settings-preview > span { text-decoration: underline; }
 
-.theme-installed { display: grid; gap: 6px; margin-top: 4px; border-top: var(--theme-border-width, 1px) solid var(--border); padding-top: 8px; }
+.theme-installed { display: grid; gap: 6px; margin-top: 4px; border-top: var(--divider-width) solid var(--border); padding-top: 8px; }
 .theme-installed h3 { margin: 0; font-size: inherit; font-weight: 600; }
 .theme-installed ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .theme-installed li { display: flex; align-items: center; gap: 8px; min-height: 28px; }
@@ -248,15 +242,16 @@
   flex: none;
   display: flex;
   gap: 4px;
-  padding: 8px 20px 0;
-  border-bottom: var(--theme-border-width, 1px) solid var(--border);
+  height: var(--bar-height-normal);
+  padding: 0 20px;
+  border-bottom: var(--divider-width) solid var(--border);
 }
 
 .settings-tabs button {
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;
-  padding: 6px 10px;
+  padding: 4px 10px;
   color: var(--muted);
   background: none;
   font-size: 0.875rem;
@@ -275,8 +270,8 @@
 
 .shortcut-group {
   margin: 0;
-  border: var(--theme-border-width, 1px) solid var(--border);
-  border-radius: var(--theme-panel-radius, 8px);
+  border: var(--theme-border-width) solid var(--border);
+  border-radius: var(--theme-panel-radius);
   padding: 6px 10px 8px;
 }
 
@@ -287,8 +282,8 @@
 
 .shortcut-keys {
   min-width: 92px;
-  border: var(--theme-border-width, 1px) solid var(--border);
-  border-radius: var(--theme-control-radius, 5px);
+  border: var(--theme-border-width) solid var(--border);
+  border-radius: var(--theme-control-radius);
   padding: 3px 8px;
   color: var(--text);
   background: var(--surface);
@@ -302,12 +297,11 @@
 
 .settings-proofreading { display: grid; gap: 12px; padding: 14px 20px 22px; font-size: 0.875rem; }
 .settings-proofreading button { justify-self: start; font-size: 0.8125rem; }
-.settings-proofreading button:disabled { opacity: 0.52; cursor: default; }
 .settings-proofreading input[type="text"], .settings-proofreading input[type="search"] {
   min-width: 0;
-  min-height: 29px;
-  border: var(--theme-border-width, 1px) solid var(--border);
-  border-radius: var(--theme-control-radius, 5px);
+  min-height: var(--control-height-field);
+  border: var(--theme-border-width) solid var(--border);
+  border-radius: var(--theme-control-radius);
   padding: 3px 6px;
   color: var(--text);
   background: var(--surface);
@@ -328,16 +322,33 @@
   padding: 0;
   max-height: 320px;
   overflow-y: auto;
-  border: var(--theme-border-width, 1px) solid var(--border);
-  border-radius: var(--theme-panel-radius, 8px);
+  border: var(--theme-border-width) solid var(--border);
+  border-radius: var(--theme-control-radius);
   list-style: none;
 }
-.proofreading-list li { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 10px; }
-.proofreading-list li + li { border-top: var(--theme-border-width, 1px) solid var(--border); }
-.proofreading-list li > label { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; cursor: pointer; }
-.proofreading-list li > label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.proofreading-list li[data-enabled="false"] > label > span { color: var(--muted); text-decoration: line-through; }
-.proofreading-list li > small { color: var(--muted); }
+.proofreading-list li { display: grid; grid-template-columns: minmax(0, 1fr) 32px var(--control-size-inline); align-items: center; gap: 8px; min-height: 32px; padding: 2px 10px; }
+.proofreading-list li:hover, .proofreading-list li:focus-within { background: var(--surface); }
+.proofreading-list li + li { border-top: var(--divider-width) solid var(--border); }
+.proofreading-rule-label { display: grid; grid-template-columns: var(--icon-size) minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; }
+label.proofreading-rule-label { cursor: pointer; }
+.proofreading-rule-label input { width: var(--icon-size); height: var(--icon-size); margin: 0; }
+.proofreading-rule-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proofreading-list li[data-enabled="false"] .proofreading-rule-text { color: var(--muted); text-decoration: line-through; }
+.proofreading-list li > small { color: var(--muted); font-size: var(--control-font-inline); white-space: nowrap; }
+.proofreading-rule-actions { display: grid; place-items: center; width: var(--control-size-inline); height: var(--control-size-inline); }
+/* 行内操作は通常ボタンより小さくし、32pxのセル内に上下4pxの余白を残す。 */
+.proofreading-list .list-row-action {
+  display: grid;
+  place-items: center;
+  width: var(--control-size-inline);
+  height: var(--control-size-inline);
+  min-height: var(--control-size-inline);
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--control-font-inline);
+  line-height: 1.25;
+}
+.proofreading-list .list-row-action:enabled:hover { color: var(--error); }
 .proofreading-footer { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* モーダルの設定画面はウィンドウ上端のドラッグ領域と重なっても操作できるようにする。 */

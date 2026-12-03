@@ -1,4 +1,5 @@
 import type { EditorState } from "@codemirror/state";
+import { iconNode } from "./icons.ts";
 import type { EditorView, Panel, ViewUpdate } from "@codemirror/view";
 import { SearchQuery, closeSearchPanel, findNext, findPrevious, getSearchQuery, openSearchPanel, replaceAll, replaceNext, search, setSearchQuery } from "@codemirror/search";
 
@@ -35,9 +36,9 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, attributes: Reco
   return node;
 }
 
-const option = (name: string, label: string, title: string) =>
-  element("button", { type: "button", class: "find-option bar-button", "data-option": name, title, "aria-label": title, "aria-pressed": "false" }, label);
-const action = (name: string, label: string, title: string) =>
+const option = (name: "caseSensitive" | "wholeWord" | "regexp", title: string) =>
+  element("button", { type: "button", class: "find-option bar-button", "data-option": name, title, "aria-label": title, "aria-pressed": "false" }, iconNode(name));
+const action = (name: string, label: Node | string, title: string) =>
   element("button", { type: "button", class: "find-action bar-button", "data-action": name, title, "aria-label": title }, label);
 
 class FindPanel implements Panel {
@@ -55,15 +56,15 @@ class FindPanel implements Panel {
     this.input = element("input", { class: "find-input", type: "text", placeholder: "検索", "aria-label": "検索", "main-field": "true", spellcheck: "false" });
     this.replaceInput = element("input", { class: "find-input", type: "text", placeholder: "置換後", "aria-label": "置換後の文字列", spellcheck: "false" });
     this.count = element("span", { class: "find-count", role: "status", "aria-live": "polite" });
-    this.toggle = element("button", { type: "button", class: "find-toggle bar-button", title: "置換を表示（⌥⌘F）", "aria-label": "置換を表示", "aria-expanded": "false" }, "›");
+    this.toggle = element("button", { type: "button", class: "find-toggle bar-button", title: "置換を表示（⌥⌘F）", "aria-label": "置換を表示", "aria-expanded": "false" }, iconNode("chevronRight"));
     this.replaceRow = element("div", { class: "find-row find-replace-row", hidden: "" },
       this.replaceInput, action("replace", "置換", "置換して次へ（Enter）"), action("replace-all", "すべて置換", "すべて置換（⌥⌘Enter）"));
     this.dom = element("div", { class: "find-bar", role: "search" },
       element("div", { class: "find-row" },
         this.toggle, this.input,
-        option("caseSensitive", "Aa", "大文字と小文字を区別"), option("wholeWord", "ab", "単語単位で検索"), option("regexp", ".*", "正規表現"),
+        option("caseSensitive", "大文字と小文字を区別"), option("wholeWord", "単語単位で検索"), option("regexp", "正規表現"),
         this.count,
-        action("previous", "↑", "前の一致（⇧⌘G）"), action("next", "↓", "次の一致（⌘G）"), action("close", "×", "閉じる（Esc）")),
+        action("previous", iconNode("arrowUp"), "前の一致（⇧⌘G）"), action("next", iconNode("arrowDown"), "次の一致（⌘G）"), action("close", iconNode("close"), "閉じる（Esc）")),
       this.replaceRow);
     this.query = getSearchQuery(view.state);
     this.sync();
@@ -100,7 +101,8 @@ class FindPanel implements Panel {
   showReplace(show = true, focus = false) {
     this.replaceRow.hidden = !show;
     this.toggle.setAttribute("aria-expanded", String(show));
-    this.toggle.textContent = show ? "⌄" : "›";
+    this.toggle.replaceChildren(iconNode(show ? "chevronDown" : "chevronRight"));
+    this.toggle.setAttribute("aria-label", show ? "置換を隠す" : "置換を表示");
     if (focus && show) this.replaceInput.focus();
   }
 
