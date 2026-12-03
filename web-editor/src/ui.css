@@ -1,0 +1,63 @@
+/* 操作部品の用途別寸法。形状の既定値はtheme.tsのshapeFieldsから生成する。 */
+:root {
+  --control-size-inline: 24px;
+  --icon-size: 16px;
+  --divider-width: 1px;
+  --divider-hit-size: 7px;
+  --bar-padding-inline: 8px;
+  --bar-height-top: 38px;
+  --bar-height-normal: 36px;
+  --bar-height-info: 32px;
+  --control-size-icon: 26px;
+  --control-height-normal: 32px;
+  --control-height-field: 30px;
+  --control-font-inline: 0.75rem;
+  --control-focus-width: 2px;
+  --control-focus-offset: 2px;
+  --control-disabled-opacity: 0.52;
+  --control-active-background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+
+/* 操作・一覧アイコンは外枠の寸法によらず同じ描画サイズを使う。 */
+:is(button, .list-row-icon) svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+button { min-height: var(--control-height-normal); }
+button:enabled:hover, .editor-actions summary:hover { border-color: var(--markup); }
+.bar-button:enabled:hover, .bar-button[aria-haspopup][aria-expanded="true"] {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+:is(button, summary, input, select, textarea):focus-visible {
+  outline: var(--control-focus-width) solid var(--accent);
+  outline-offset: var(--control-focus-offset);
+}
+/* 一覧・検索内では、コンテナで欠けないよう枠を内側に描く。 */
+.list-row:focus-visible, .list-row:has(> .list-row-main:focus-visible), .tool-menu .list-row:focus-visible, .find-input:focus-visible {
+  outline: var(--control-focus-width) solid var(--accent);
+  outline-offset: calc(-1 * var(--control-focus-width));
+}
+.list-row-main:focus-visible { outline: 0; }
+/* 押下済みのバー操作はhover中も押下状態を優先する。 */
+:is(.bar-button, .editor-actions button, .pane-toolbar button, .find-option)[aria-pressed="true"],
+:is(.bar-button, .editor-actions button, .pane-toolbar button, .find-option)[aria-pressed="true"]:enabled:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--control-active-background);
+}
+:is(.bar-button, .editor-actions button, .pane-toolbar button, .find-option)[aria-pressed="mixed"],
+:is(.bar-button, .editor-actions button, .pane-toolbar button, .find-option)[aria-pressed="mixed"]:enabled:hover {
+  border-color: var(--accent);
+  border-style: dashed;
+  color: var(--accent);
+  background: var(--control-active-background);
+}
+button:disabled { opacity: var(--control-disabled-opacity); cursor: default; }
+:is(input, select, textarea):disabled { opacity: var(--control-disabled-opacity); cursor: default; }
+:is(input, select, textarea)[aria-invalid]:not([aria-invalid="false"]) { border-color: var(--error); }
+:is(input, select, textarea)[aria-invalid]:not([aria-invalid="false"]):focus-visible { outline-color: var(--error); }

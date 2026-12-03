@@ -1,0 +1,40 @@
+/* 小型の入力・通知・確認と、大型設定画面の共通サーフェス。 */
+.app-dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  border: var(--theme-border-width) solid var(--border);
+  border-radius: var(--theme-panel-radius);
+  padding: 22px;
+  color: var(--text);
+  background: var(--paper);
+  -webkit-app-region: no-drag;
+}
+.app-dialog::backdrop { background: #0006; }
+.dialog-title { margin: 0 0 12px; font-size: 1.125rem; }
+.dialog-form, .dialog-content { display: grid; gap: 12px; min-width: 0; }
+.dialog-form > .dialog-title { margin: 0; }
+.dialog-content { font-size: 0.875rem; line-height: 1.6; }
+.dialog-content:empty { display: none; }
+.dialog-content p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dialog-content label { display: grid; gap: 4px; min-width: 0; }
+.dialog-content input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-height-field);
+  padding: 0.4rem;
+  border: var(--theme-border-width) solid var(--border);
+  border-radius: var(--theme-control-radius);
+  color: var(--text);
+  background: var(--surface);
+  font: inherit;
+}
+.dialog-description { color: var(--muted); }
+.dialog-error { margin: 0; color: var(--error); font-size: 0.875rem; }
+.dialog-error[hidden] { display: none; }
+.dialog-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+.dialog-form > .dialog-actions { margin-top: 0; }
+.dialog-secondary { margin-inline-end: auto; }
+.dialog-primary { border-color: var(--accent); color: var(--accent); }
+.app-dialog [data-destructive] { border-color: var(--error); color: var(--error); }
+.app-dialog [data-destructive]:focus-visible { outline-color: var(--error); }

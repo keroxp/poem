@@ -19,7 +19,7 @@
   --list-row-height: 34px;
   --list-row-pad: 9px;
   --list-row-gap: 2px;
-  --list-row-radius: var(--theme-control-radius, 6px);
+  --list-row-radius: var(--theme-control-radius);
   --list-font-size: 0.875rem;
   --list-meta-font-size: 0.75rem;
   --list-icon-gap: 8px;
@@ -31,7 +31,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 2px;
-  min-height: 28px;
+  height: var(--bar-height-normal);
+  min-height: var(--bar-height-normal);
+  flex-shrink: 0;
   margin-block-end: 4px;
 }
 .panel-header h2 {
@@ -72,12 +74,12 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 26px;
+  width: var(--control-size-icon);
   min-width: 0;
-  height: 26px;
+  height: var(--control-size-icon);
   min-height: 0;
   padding: 0;
-  border: var(--theme-border-width, 1px) solid transparent;
+  border: var(--theme-border-width) solid transparent;
   border-radius: var(--list-row-radius);
   background: transparent;
   color: var(--muted);
@@ -89,7 +91,7 @@
   flex-direction: column;
   gap: var(--list-row-gap);
   margin: 0;
-  padding: 0;
+  padding: var(--list-view-padding, 0);
   list-style: none;
 }
 
@@ -113,8 +115,8 @@
   text-align: start;
   cursor: pointer;
 }
-.list-row:hover { background: var(--surface); }
-.list-row[aria-current] { color: var(--selected-text); background: var(--selected); }
+.list-row:not(:disabled):hover { background: var(--surface); }
+.list-row[aria-current]:not([aria-current="false"]):not([aria-current=""]) { color: var(--selected-text); background: var(--selected); }
 .list-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .list-row-icon { flex: none; opacity: 0.72; }
@@ -131,7 +133,7 @@
   font-size: var(--list-meta-font-size);
   font-variant-numeric: tabular-nums;
 }
-.list-row[aria-current] .list-row-meta { color: inherit; opacity: 0.8; }
+.list-row[aria-current]:not([aria-current="false"]):not([aria-current=""]) .list-row-meta { color: inherit; opacity: 0.8; }
 
 /* 操作ボタンを持つ行。行全体がホバーの対象になり、主ボタンは行いっぱいに広がる。 */
 li.list-row { cursor: default; padding-inline-end: 3px; }
@@ -151,28 +153,29 @@ li.list-row { cursor: default; padding-inline-end: 3px; }
   text-align: start;
   cursor: pointer;
 }
-.list-row-main:hover { border-color: transparent; }
+.list-row-main:enabled:hover { border-color: transparent; }
 .list-row-main:focus-visible { outline: 0; }
 .list-row:has(> .list-row-main:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .list-row-action {
   flex: none;
-  min-height: 0;
+  min-height: var(--control-size-inline);
   padding: 3px 7px;
   border: 0;
-  border-radius: calc(var(--list-row-radius) - 2px);
+  border-radius: var(--theme-control-radius);
   color: var(--accent);
   background: transparent;
   font: inherit;
-  font-size: var(--list-meta-font-size);
+  font-size: var(--control-font-inline);
+  line-height: 1.25;
   cursor: pointer;
 }
-.list-row-action:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.list-row-action:enabled:hover { background: var(--control-active-background); }
 
 .list-row-more { flex: none; justify-content: center; color: var(--accent); font-size: var(--list-meta-font-size); }
 .list-row-more[hidden] { display: none; }
 
 /* メニューの行。選択中は背景ではなく先頭の印で示す。 */
-.list-row[role^="menuitem"]::before { flex: none; width: 1em; text-align: center; }
-.list-row[role^="menuitem"][aria-checked="true"]::before { content: "✓"; }
-.list-row[role^="menuitem"][aria-checked="false"]::before { content: ""; }
+
+.menu-check { display: grid; place-items: center; }
+.list-row[aria-checked="false"] > .menu-check { visibility: hidden; }

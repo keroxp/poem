@@ -1,4 +1,6 @@
 import "./settings.css";
+import { bindDialog } from "./dialog.ts";
+import { confirmDialog } from "./confirm-dialog.ts";
 import { installWallpaper } from "./wallpaper.ts";
 import { installBackground } from "./background.ts";
 import type { EditorView } from "@codemirror/view";
@@ -238,6 +240,8 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
   }
 
   for (const [key, field] of Object.entries(shapeFields)) {
+    // 旧テーマの互換キー。分割境界の操作領域は現在すべて共通値。
+    if (key === "explorerSplitGap") continue;
     const label = document.createElement("label");
     label.textContent = field.label;
     const input = document.createElement("input");
@@ -531,6 +535,7 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
       if (!builtin) {
         const remove = document.createElement("button");
         remove.type = "button";
+        remove.className = "list-row-action";
         remove.textContent = "削除";
         remove.dataset.focusKey = "custom:" + rule.actual;
         remove.setAttribute("aria-label", `「${rule.actual}」のルールを削除`);
@@ -596,9 +601,9 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
   enableRules.addEventListener("click", () => {
     applyRules({ ...notationRules.book, disabled: [] }, "標準ルールをすべて有効にしました");
   });
-  clearRules.addEventListener("click", () => {
+  clearRules.addEventListener("click", async () => {
     const count = notationRules.book.custom.length;
-    if (!confirm(`追加した${count.toLocaleString("ja")}件のルールをすべて削除しますか？`)) return;
+    if (!await confirmDialog({ title: "追加した校正ルールを削除しますか？", message: `追加した${count.toLocaleString("ja")}件のルールをすべて削除します。`, confirmLabel: "削除", destructive: true })) return;
     applyRules({ ...notationRules.book, custom: [] }, `${count.toLocaleString("ja")}件のルールを削除しました`);
   });
 
@@ -619,10 +624,10 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
   dialog.addEventListener("cancel", event => {
     if (recording) { event.preventDefault(); stopRecording(); }
   });
+  const settingsSurface = bindDialog(dialog, { initialFocus: () => $("[data-close-settings]", dialog), restoreFocus: () => view.focus() });
   dialog.addEventListener("close", () => {
     stopRecording();
     lastRemoved = null;
-    view.focus();
   });
   apply();
 
@@ -671,7 +676,7 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     ruleLimit = ruleListLimit;
     sync();
     selectTab(tab);
-    dialog.showModal();
+    settingsSurface.show();
   }
 
   return {

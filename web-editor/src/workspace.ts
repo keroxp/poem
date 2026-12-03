@@ -52,7 +52,7 @@ interface Options {
 
 export const emptyDoc = "empty";
 const storageKey = "poem-editor-layout";
-const icon = (paths: string) => `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const icon = (paths: string) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const plusIcon = icon('<path d="M12 5v14"/><path d="M5 12h14"/>');
 const splitRightIcon = icon('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/>');
 const splitDownIcon = icon('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18"/>');

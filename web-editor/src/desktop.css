@@ -10,14 +10,14 @@
   --sidebar: color-mix(in srgb, var(--text) 5%, var(--paper));
   --selected: color-mix(in srgb, var(--accent) 22%, var(--paper));
   --selected-text: color-mix(in srgb, var(--text) 68%, var(--accent));
-  --top-band: 38px;
-  --bottom-band: 32px;
+  --top-band: var(--bar-height-top);
+  --bottom-band: var(--bar-height-info);
   --sidebar-width: clamp(184px, 21vw, 244px);
   --right-sidebar-default: clamp(184px, 21vw, 244px);
   /* エクスプローラ系UI(サイドバー・下パネル)の余白と枠線。テーマの shape で変える。 */
-  --ex-pad: var(--theme-explorer-padding, 8px);
-  --ex-gap: var(--theme-explorer-gap, 16px);
-  --ex-border: var(--theme-explorer-border-width, var(--theme-border-width, 1px));
+  --ex-pad: var(--theme-explorer-padding);
+  --ex-gap: var(--theme-explorer-gap);
+  --ex-border: var(--theme-explorer-border-width);
 }
 
 .desktop body {
@@ -36,11 +36,11 @@
   grid-row: 1 / -1;
   position: relative;
   min-width: 0;
-  padding: calc(var(--ex-pad) + 6px) var(--ex-pad) calc(var(--ex-pad) + 1px);
-  border-inline-start: var(--theme-border-width, 1px) solid var(--border);
+  padding: 0;
+  border-inline-start: var(--divider-width) solid var(--border);
   background: var(--sidebar);
 }
-.desktop-right-sidebar .desktop-sidebar-resizer { inset-inline-end: auto; inset-inline-start: -3px; }
+.desktop-right-sidebar .desktop-sidebar-resizer { inset-inline-end: auto; inset-inline-start: calc((var(--divider-width) - var(--divider-hit-size)) / 2); }
 .desktop-right-sidebar[hidden] { display: none; }
 
 .desktop-bottom-panel {
@@ -48,24 +48,21 @@
   position: relative;
   min-height: 0;
   overflow: auto;
-  border-top: var(--ex-border) solid var(--border);
+  border-top: var(--divider-width) solid var(--border);
   background: var(--sidebar);
 }
 .desktop:not([data-bottom-open="true"]) .desktop-bottom-panel, .desktop-bottom-panel[hidden] { display: none; }
 .desktop-bottom-panel .desktop-sidebar-resizer {
-  inset: -3px 0 auto 0;
+  inset: calc((var(--divider-width) - var(--divider-hit-size)) / 2) 0 auto 0;
   width: auto;
-  height: 7px;
+  height: var(--divider-hit-size);
   cursor: row-resize;
 }
-.desktop-bottom-panel .desktop-sidebar-resizer::after { inset: 3px 0 auto 0; width: auto; height: 1px; }
+.desktop-bottom-panel .desktop-sidebar-resizer::after { inset: calc((var(--divider-hit-size) - var(--divider-width)) / 2) 0 auto 0; width: auto; height: var(--divider-width); }
 .status-left { display: flex; align-items: center; gap: 6px; }
-.desktop .status .sidebar-toggle { width: 24px; height: 24px; }
-.desktop .status .sidebar-toggle svg { width: 15px; height: 15px; }
-.desktop .status .status-button { width: 24px; height: 24px; }
+.desktop .status .sidebar-toggle { width: var(--control-size-inline); height: var(--control-size-inline); min-height: var(--control-size-inline); }
+.desktop .status .status-button { width: var(--control-size-inline); height: var(--control-size-inline); min-height: var(--control-size-inline); }
 .desktop .status .status-button[hidden] { display: none; }
-.desktop .status .status-button svg { width: 15px; height: 15px; }
-.status-button[aria-pressed="true"] { color: var(--selected-text); }
 
 .desktop-sidebar {
   grid-column: 1;
@@ -73,8 +70,8 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: calc(var(--ex-pad) + 6px) var(--ex-pad) calc(var(--ex-pad) + 1px);
-  border-inline-end: var(--ex-border) solid var(--border);
+  padding: 0;
+  border-inline-end: var(--divider-width) solid var(--border);
   background: var(--sidebar);
 }
 
@@ -82,7 +79,7 @@
 
 
 /* 最上段は3ペイン共通の高さ(タブ行と同じ)で空け、ウィンドウをドラッグできるようにする。 */
-.desktop-sidebar, .desktop-right-sidebar { position: relative; padding-top: calc(var(--top-band) + var(--ex-gap) * 0.75); padding-bottom: var(--bottom-band); }
+.desktop-sidebar, .desktop-right-sidebar { position: relative; }
 .desktop-sidebar::before, .desktop-right-sidebar::before {
   content: "";
   position: absolute;
@@ -109,23 +106,23 @@
   display: flex;
   align-items: center;
   height: var(--bottom-band);
-  padding-inline: 8px;
+  padding-inline: var(--bar-padding-inline);
   -webkit-app-region: no-drag;
 }
 /* ボタンは下部パネルの開閉ボタン(.status .sidebar-toggle)と同じ見た目にする。 */
 .desktop-sidebar-footer > button {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: var(--control-size-icon);
+  height: var(--control-size-icon);
+  min-height: var(--control-size-icon);
   padding: 0;
-  border: var(--theme-border-width, 1px) solid transparent;
-  border-radius: var(--theme-control-radius, 6px);
+  border: var(--theme-border-width) solid transparent;
+  border-radius: var(--theme-control-radius);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
 }
-.desktop-sidebar-footer > button svg { width: 15px; height: 15px; }
 
 /* 一覧の行・見出しの見た目は list.css にまとめてある。ここでは各一覧に固有のものだけを書く。 */
 .desktop-note-icon { display: grid; place-items: center; }
@@ -135,10 +132,10 @@
 .desktop .toolbar {
   grid-area: 2 / 2;
   min-height: 0;
-  height: 44px;
+  height: var(--bar-height-normal);
   padding-block: 0;
   justify-content: center;
-  padding-inline: 12px;
+  padding-inline: var(--bar-padding-inline);
   -webkit-app-region: drag;
 }
 
@@ -159,16 +156,16 @@
   align-items: center;
   gap: 2px;
   padding-inline-end: 7px;
-  border-inline-end: var(--theme-border-width, 1px) solid var(--border);
+  border-inline-end: var(--divider-width) solid var(--border);
 }
 
 .desktop .editor-actions > button, .desktop .editor-actions summary, .desktop-format button {
-  min-height: 32px;
+  min-height: var(--control-size-icon);
   border-color: transparent;
   background: transparent;
 }
 
-.desktop .editor-actions > button:hover, .desktop .editor-actions summary:hover, .desktop .editor-actions details[open] summary {
+.desktop .editor-actions > button:enabled:hover, .desktop .editor-actions summary:hover, .desktop .editor-actions details[open] summary {
   border-color: var(--border);
   background: var(--surface);
 }
@@ -176,7 +173,7 @@
 .desktop-format button {
   display: grid;
   place-items: center;
-  width: 31px;
+  width: var(--control-size-icon);
   padding: 0;
   font-family: Georgia, serif;
   font-size: 1rem;
@@ -184,28 +181,8 @@
 
 .desktop-format code { font-size: 0.75rem; }
 
-.desktop-link-icon {
-  position: relative;
-  width: 19px;
-  height: 11px;
-  transform: rotate(-38deg);
-}
-
-.desktop-link-icon::before, .desktop-link-icon::after {
-  position: absolute;
-  top: 2px;
-  width: 11px;
-  height: 7px;
-  border: 1px solid currentColor;
-  border-radius: 5px;
-  content: "";
-}
-
-.desktop-link-icon::before { left: 0; }
-.desktop-link-icon::after { right: 0; }
-
 .desktop #editor { grid-area: 1 / 2 / 4 / 3; }
-.desktop .status { grid-area: 5 / 2; min-height: 0; padding-inline: 8px; }
+.desktop .status { grid-area: 5 / 2; min-height: 0; padding-inline: var(--bar-padding-inline); }
 .desktop .toolbar, .desktop .status { background: var(--paper); }
 
 .desktop #editor .cm-scroller {
@@ -231,13 +208,12 @@
 
 .desktop #editor .note-list::before { color: var(--accent); }
 .desktop #editor .block-copy { background: transparent; }
-.desktop #editor .block-copy:hover { background: var(--surface); }
+.desktop #editor .block-copy:enabled:hover { background: var(--surface); }
 
 @media (max-width: 820px) {
   .desktop .editor-actions { gap: 2px; }
   .desktop .editor-actions > button, .desktop .editor-actions summary { padding-inline: 5px; }
   .desktop-format { padding-inline-end: 4px; }
-  .desktop-format button { width: 26px; }
   .desktop-note-size { display: none; }
 }
 
@@ -271,30 +247,16 @@
   font: inherit;
   color: var(--text);
   background: var(--paper);
-  border: var(--theme-border-width, 1px) solid var(--accent);
-  border-radius: var(--theme-control-radius, 5px);
+  border: var(--theme-border-width) solid var(--accent);
+  border-radius: var(--theme-control-radius);
 }
-.list-row-input:focus { outline: none; }
-
-.confirm-dialog {
-  width: min(440px, calc(100vw - 32px));
-  border: var(--theme-border-width, 1px) solid var(--border);
-  border-radius: var(--theme-panel-radius, 12px);
-  padding: 20px;
-  color: var(--text);
-  background: var(--paper);
-}
-.confirm-dialog h2 { margin: 0 0 10px; font-size: 1.125rem; }
-.confirm-dialog p { margin: 0 0 14px; font-size: 0.875rem; line-height: 1.6; }
-.confirm-dialog::backdrop { background: #0006; }
-.confirm-dialog [data-destructive] { color: #b3261e; }
 
 .desktop-sidebar { position: relative; }
 .desktop-sidebar-resizer {
   position: absolute;
   inset-block: 0;
-  inset-inline-end: -3px;
-  width: 7px;
+  inset-inline-end: calc((var(--divider-width) - var(--divider-hit-size)) / 2);
+  width: var(--divider-hit-size);
   cursor: col-resize;
   z-index: 2;
   -webkit-app-region: no-drag;
@@ -303,8 +265,8 @@
   content: "";
   position: absolute;
   inset-block: 0;
-  inset-inline-start: 3px;
-  width: 1px;
+  inset-inline-start: calc((var(--divider-hit-size) - var(--divider-width)) / 2);
+  width: var(--divider-width);
   background: transparent;
 }
 .desktop-sidebar-resizer:hover::after, .desktop-sidebar-resizer:focus-visible::after, .desktop-sidebar-resizer.dragging::after {
@@ -336,17 +298,17 @@
 .sidebar-toggle, .topbar-button {
   display: none;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: var(--control-size-icon);
+  height: var(--control-size-icon);
+  min-height: var(--control-size-icon);
   padding: 0;
-  border: var(--theme-border-width, 1px) solid transparent;
-  border-radius: var(--theme-control-radius, 6px);
+  border: var(--theme-border-width) solid transparent;
+  border-radius: var(--theme-control-radius);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
 }
 .desktop .sidebar-toggle, .desktop .topbar-button { display: grid; }
-.sidebar-toggle[aria-pressed="true"] { color: var(--selected-text); }
 
 /* タブは必要な幅だけ取り、新規メモのボタンを最後のタブのすぐ横に置く。 */
 .desktop-tabs {
@@ -367,7 +329,7 @@
   width: 240px;
   min-width: 96px;
   height: 100%;
-  border-inline-end: var(--theme-border-width, 1px) solid var(--border);
+  border-inline-end: var(--divider-width) solid var(--border);
   color: var(--muted);
   cursor: default;
 }
@@ -422,12 +384,13 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: var(--control-size-icon);
+  height: var(--control-size-icon);
+  min-height: var(--control-size-icon);
   margin-inline-end: 4px;
   padding: 0;
-  border: var(--theme-border-width, 1px) solid transparent;
-  border-radius: var(--theme-control-radius, 6px);
+  border: var(--theme-border-width) solid transparent;
+  border-radius: var(--theme-control-radius);
   background: transparent;
   color: var(--muted);
   opacity: 0;
@@ -448,8 +411,15 @@
 .desktop-right-sidebar > .desktop-tool { flex: 1 1 0; min-height: 0; }
 .desktop-right-sidebar > .desktop-tool + .desktop-tool { margin-block-start: var(--ex-gap); }
 .desktop-tool:not([data-panel="left"]) { margin-block-start: 0; }
-.desktop-bottom-panel { display: flex; gap: 0; padding: calc(var(--ex-pad) * 0.85) var(--ex-pad); }
+.desktop-bottom-panel { display: flex; gap: 0; padding: 0; }
 .desktop-bottom-panel > .desktop-tool { flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; }
+/* 外枠・分割線は端まで広げ、内容だけに余白を持たせる。 */
+:is(.desktop-sidebar, .desktop-right-sidebar, .desktop-bottom-panel) > .desktop-tool > .panel-header { padding-inline: var(--bar-padding-inline); }
+:is(.desktop-sidebar, .desktop-right-sidebar, .desktop-bottom-panel) > .desktop-tool > .list-view { --list-view-padding: 0 var(--ex-pad) var(--ex-pad); }
+:is(.desktop-sidebar, .desktop-right-sidebar, .desktop-bottom-panel) > .desktop-tool > .list-row {
+  width: calc(100% - var(--ex-pad) * 2);
+  margin-inline: var(--ex-pad);
+}
 .desktop-sidebar > .outline-panel { flex: 1; margin-block-start: 0; }
 .desktop-sidebar > .desktop-notes + .outline-panel { margin-block-start: var(--ex-gap); }
 
@@ -457,15 +427,16 @@
   position: fixed;
   z-index: 20;
   min-width: 150px;
-  padding: 4px;
+  --list-view-padding: 4px;
+  padding: var(--list-view-padding);
   border: var(--ex-border) solid var(--border);
-  border-radius: var(--theme-panel-radius, 8px);
+  border-radius: var(--theme-panel-radius);
   background: var(--paper);
   box-shadow: 0 6px 24px color-mix(in srgb, var(--text) 18%, transparent);
 }
 .tool-menu[hidden] { display: none; }
 .tool-menu .list-row { padding-inline-start: 6px; }
-.tool-menu .list-row:focus-visible { outline: 0; background: var(--surface); }
+.tool-menu .list-row:focus-visible { background: var(--surface); }
 
 /* スクロール: 道具の本体は残りの高さに収め、一覧だけをスクロールさせる。 */
 .desktop-tool { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
@@ -481,32 +452,45 @@
 .desktop-tool.collapsed { flex: 0 0 auto !important; }
 .desktop-tool.collapsed > :not(header) { display: none; }
 
-/* 道具の境目。余白(--ex-split)の中央に線を引く。余白が0のテーマでは線そのものが境目になり、端まで連結する。 */
-.desktop {
-  --ex-split: var(--theme-explorer-split-gap, 16px);
-  --ex-connected: var(--theme-explorer-connected, 0);
+/* 境界の線幅と、全リサイズ境界で共有する当たり領域を分離する。 */
+.tool-splitter {
+  position: relative;
+  flex: none;
+  z-index: 1;
+  -webkit-app-region: no-drag;
 }
-.tool-splitter { position: relative; flex: none; -webkit-app-region: no-drag; }
-.tool-splitter::after { content: ""; position: absolute; background: var(--border); }
+.tool-splitter::after { content: ""; position: absolute; inset: 0; background: var(--border); pointer-events: none; }
+.tool-splitter::before { content: ""; position: absolute; }
 .tool-splitter[aria-orientation="horizontal"] {
-  height: max(var(--ex-border), calc(var(--ex-split) + 1px * (1 - var(--ex-connected))), 1px);
-  margin-inline: calc(var(--ex-pad) * -1 * var(--ex-connected));
+  height: var(--divider-width);
+  margin-inline: 0;
   cursor: row-resize;
 }
-.tool-splitter[aria-orientation="horizontal"]::after { inset: calc(50% - max(1px, var(--ex-border)) / 2) 0 auto 0; height: max(1px, var(--ex-border)); }
-.tool-splitter[aria-orientation="horizontal"]::before { content: ""; position: absolute; inset: -4px 0; }
+.tool-splitter[aria-orientation="horizontal"]::before {
+  inset-inline: 0;
+  top: 50%;
+  height: var(--divider-hit-size);
+  transform: translateY(-50%);
+}
 .tool-splitter[aria-orientation="vertical"] {
-  width: max(var(--ex-border), calc(var(--ex-split) + 5px * (1 - var(--ex-connected))), 1px);
-  margin-block: calc(var(--ex-pad) * -0.85 * var(--ex-connected));
+  width: var(--divider-width);
+  margin-block: 0;
   cursor: col-resize;
 }
-.tool-splitter[aria-orientation="vertical"]::after { inset: 0 auto 0 calc(50% - max(1px, var(--ex-border)) / 2); width: max(1px, var(--ex-border)); }
-.tool-splitter[aria-orientation="vertical"]::before { content: ""; position: absolute; inset: 0 -4px; }
+.tool-splitter[aria-orientation="vertical"]::before {
+  inset-block: 0;
+  left: 50%;
+  width: var(--divider-hit-size);
+  transform: translateX(-50%);
+}
 .tool-splitter:hover::after, .tool-splitter:focus-visible::after, .tool-splitter.dragging::after { background: var(--accent); }
 .tool-splitter:focus-visible { outline: 0; }
 .desktop-sidebar > .tool-splitter + .desktop-tool { margin-block-start: 0; }
-.desktop-sidebar > .tool-splitter + .desktop-tool, .desktop-right-sidebar > .tool-splitter + .desktop-tool { padding-block-start: calc(var(--ex-gap) * 0.5 * var(--ex-connected)); }
-.desktop-sidebar > .desktop-tool:has(+ .tool-splitter), .desktop-right-sidebar > .desktop-tool:has(+ .tool-splitter) { padding-block-end: calc(var(--ex-gap) * 0.5 * var(--ex-connected)); }
+
+/* 上下の帯は最初・最後の道具の外側で確保し、サイドバー外枠はpadding 0に保つ。
+   footerやresizerのDOM順に依存せず、移動後も道具だけを数える。 */
+:is(.desktop-sidebar, .desktop-right-sidebar) > :nth-child(1 of .desktop-tool) { margin-block-start: var(--top-band); }
+:is(.desktop-sidebar, .desktop-right-sidebar) > :nth-last-child(1 of .desktop-tool) { margin-block-end: var(--bottom-band); }
 
 /* 校正の状況の文は、見出しの横の件数に任せて見えなくする(読み上げ用には残す)。 */
 #notation-status {
@@ -534,15 +518,13 @@
   flex: none;
   align-items: stretch;
   min-width: 0;
-  height: 34px;
-  padding-inline: 0 6px;
-  border-bottom: var(--theme-border-width, 1px) solid var(--border);
+  height: var(--bar-height-normal);
+  padding-inline: 0 var(--bar-padding-inline);
+  border-bottom: var(--divider-width) solid var(--border);
   background: var(--paper);
 }
-.desktop .editor-group-header .desktop-tabs { margin-inline-start: 0; }
+.desktop .editor-group-header .desktop-tabs { margin-inline: 0; }
 .editor-group-header > .editor-split-button { margin-inline-start: auto; }
-.desktop .editor-group:not(.edge-top) > .editor-group-header > .topbar-button { width: 26px; height: 26px; }
-.desktop .editor-group:not(.edge-top) > .editor-group-header > .topbar-button svg { width: 15px; height: 15px; }
 .desktop .editor-group.edge-top > .editor-group-header { height: var(--top-band); -webkit-app-region: drag; }
 /* サイドバーを閉じたときは、固定したボタンの分だけ角のペインの見出しを空ける。ドラッグ領域にはしない。 */
 .desktop[data-sidebar-open="false"] .editor-group.corner-start > .editor-group-header::before,
@@ -562,11 +544,11 @@
   flex: none;
   align-items: center;
   justify-content: safe center;
-  height: 44px;
-  padding-inline: 12px;
+  height: var(--bar-height-normal);
+  padding-inline: var(--bar-padding-inline);
   overflow-x: auto;
   scrollbar-width: none;
-  border-bottom: var(--theme-border-width, 1px) solid var(--border);
+  border-bottom: var(--divider-width) solid var(--border);
   background: var(--paper);
   -webkit-app-region: no-drag;
 }

@@ -1,3 +1,4 @@
+import { iconMarkup } from "./icons.ts";
 // サイドバーの道具(文書一覧・アウトライン)を、左・右・下のどこへでも移せるようにする。
 // 同じパネルに2つ置いたときは、境目をドラッグして比率を変え、それぞれ折りたためる。
 type Side = "left" | "right" | "bottom";
@@ -33,8 +34,8 @@ function readSaved() {
   };
 }
 
-const chevron = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
-const dots = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>';
+const chevron = iconMarkup("chevronDown");
+const dots = iconMarkup("more");
 
 export function installTools(panels: Panels) {
   const hosts: Record<Side, HTMLElement> = {
@@ -187,6 +188,10 @@ export function installTools(panels: Panels) {
       item.setAttribute("role", "menuitemradio");
       item.setAttribute("aria-checked", String(state[name] === side));
       item.textContent = label;
+      const mark = document.createElement("span");
+      mark.className = "menu-check list-row-icon";
+      mark.innerHTML = iconMarkup("check");
+      item.prepend(mark);
       item.addEventListener("click", () => {
         move(name, side);
         closeMenu();
