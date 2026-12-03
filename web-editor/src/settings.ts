@@ -1,6 +1,7 @@
 import "./settings.css";
 import { bindDialog } from "./dialog.ts";
 import { confirmDialog } from "./confirm-dialog.ts";
+import { iconNode } from "./icons.ts";
 import { installWallpaper } from "./wallpaper.ts";
 import { installBackground } from "./background.ts";
 import type { EditorView } from "@codemirror/view";
@@ -510,8 +511,10 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     ruleList.replaceChildren(...matched.slice(0, ruleLimit).map(({ rule, builtin, enabled }) => {
       const item = document.createElement("li");
       item.dataset.enabled = String(enabled);
-      const label = document.createElement("label");
+      const label = document.createElement(builtin ? "label" : "div");
+      label.className = "proofreading-rule-label";
       const text = document.createElement("span");
+      text.className = "proofreading-rule-text";
       text.textContent = `${rule.actual} → ${rule.replacement}`;
       text.title = text.textContent;
       if (builtin) {
@@ -527,23 +530,29 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
         });
         label.append(check, text);
       } else {
-        label.append(text);
+        const state = document.createElement("span");
+        state.setAttribute("aria-hidden", "true");
+        label.append(state, text);
       }
       const kind = document.createElement("small");
       kind.textContent = builtin ? "標準" : "追加";
       item.append(label, kind);
+      const actions = document.createElement("span");
+      actions.className = "proofreading-rule-actions";
       if (!builtin) {
         const remove = document.createElement("button");
         remove.type = "button";
         remove.className = "list-row-action";
-        remove.textContent = "削除";
+        remove.append(iconNode("trash"));
+        remove.title = `「${rule.actual}」のルールを削除`;
         remove.dataset.focusKey = "custom:" + rule.actual;
         remove.setAttribute("aria-label", `「${rule.actual}」のルールを削除`);
         remove.addEventListener("click", () => {
           applyRules(removeCustomRule(notationRules.book, rule.actual), `「${rule.actual}」を削除しました`);
         });
-        item.append(remove);
+        actions.append(remove);
       }
+      item.append(actions);
       return item;
     }));
     ruleMore.hidden = matched.length <= ruleLimit;
