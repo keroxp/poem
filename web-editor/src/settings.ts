@@ -15,7 +15,7 @@ import { addRules, maxCustomRules, parseRules, removeCustomRule, ruleProblem, se
 import { builtinThemes } from "./builtin-themes.ts";
 import {
   addUserTheme, colorVariables, fontCss, groups, normalizedTypography,
-  readSettings, readUserThemes, removeUserTheme, restoreUserTheme, shapeFields, themeCss, themeList, typography,
+  readSettings, readUserThemes, removeUserTheme, resolveShape, restoreUserTheme, shapeFields, themeCss, themeList, typography,
 } from "./theme.ts";
 
 const settingsKey = "poem-editor-settings-v3";
@@ -184,10 +184,12 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
       const value = customizations()[name] ?? style.getPropertyValue(colorVariables[name]).trim();
       input.value = value === "transparent" ? paper : hex(value, paper);
     }
-    const shape = { ...theme.shape, ...shapeCustomizations() };
+    const shapeOverrides = shapeCustomizations();
+    const shape = resolveShape(theme, shapeOverrides);
     for (const [key, input] of shapeControls) {
-      const themeRadius = key === "inlineCodeRadius" ? theme.decorations.inlineCode?.borderRadius : undefined;
-      input.value = String(shape[key] ?? themeRadius ?? (key === "explorerBorderWidth" ? shape.borderWidth : undefined) ?? shapeFields[key]!.value);
+      const themeRadius = key === "inlineCodeRadius" && shapeOverrides[key] === undefined && theme.shape[key] === undefined
+        ? theme.decorations.inlineCode?.borderRadius : undefined;
+      input.value = String(themeRadius ?? shape[key]);
     }
     syncResetButtons();
     renderThemes();

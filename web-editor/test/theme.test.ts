@@ -36,6 +36,7 @@ test("形状の既定値よりテーマと利用者設定を優先し、0pxと�
   assert.equal(resolved.controlRadius, 0);
   assert.equal(resolved.panelRadius, 0);
   assert.equal(resolved.borderWidth, 3);
+  assert.equal(resolved.explorerBorderWidth, 1);
   assert.match(themeCss(parsed), /--theme-explorer-connected: 1;/);
   assert.match(themeCss(parseTheme(theme())), /--theme-explorer-connected: 0;/);
   assert.match(themeCss(parsed, {}, { panelRadius: 0 }), /--theme-panel-radius: 0px;/);
