@@ -497,6 +497,7 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     // 一覧を作り直すとフォーカスが外れるので、操作中の要素を覚えて戻す。
     const active = document.activeElement as HTMLElement | null;
     const focusKey = active && ruleList.contains(active) ? active.dataset.focusKey : undefined;
+    const focusIndex = focusKey ? [...ruleList.children].findIndex(item => item.contains(active)) : -1;
     const wasFooter = active === enableRules || active === clearRules;
     const { book, rules } = notationRules;
     const custom = new Set(book.custom.map(rule => rule.actual));
@@ -560,7 +561,10 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     enableRules.disabled = !book.disabled.length;
     clearRules.disabled = !book.custom.length;
     if (focusKey || (wasFooter && (active as HTMLButtonElement).disabled)) {
-      (ruleList.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focusKey ?? "")}"]`) ?? ruleFilter).focus();
+      // 削除された行の位置を引き継ぐ。末尾なら前の行、一覧が空なら絞り込み欄へ戻す。
+      const neighbor = focusIndex < 0 ? null : ruleList.children.item(Math.min(focusIndex, ruleList.children.length - 1));
+      (ruleList.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focusKey ?? "")}"]`) ??
+        neighbor?.querySelector<HTMLElement>("[data-focus-key]") ?? ruleFilter).focus();
     }
   }
 
