@@ -1,5 +1,9 @@
 {
   "[zig]": {
     "editor.inlayHints.enabled": "off"
+  },
+  "github.copilot.enable": {
+    "markdown": false,
+    "plaintext": false
   }
 }
