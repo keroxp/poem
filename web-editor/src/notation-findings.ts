@@ -8,7 +8,7 @@ export interface Rule { actual: string; replacement: string }
 export interface Finding extends Rule { from: number; to: number }
 interface Span { from: number; to: number }
 
-/** 本文の行だけを校正する。見出しや引用などの行は対象外。 */
+/** 本文の行だけを校正する。トピックや引用などの行は対象外。 */
 export function checkableLine(state: EditorState, line: { from: number }) {
   return lineStyle(state.field(note).rows, line.from).kind === "text";
 }

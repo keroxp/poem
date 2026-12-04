@@ -3,7 +3,8 @@ import test from "node:test";
 import { EditorState } from "@codemirror/state";
 import type { TransactionSpec } from "@codemirror/state";
 import type { Row, RowStyle } from "../src/note.ts";
-import { createNote, plain } from "../src/note.ts";
+import { createNote, note, plain } from "../src/note.ts";
+import { firstEmptyTopic } from "../src/decorations.ts";
 import { collectHeadings, patchHeadings } from "../src/outline-view.ts";
 
 const row = (text: string, style: RowStyle = plain): Row => ({ text, style });
@@ -52,4 +53,13 @@ test("patching after edits matches a full scan", () => {
     headings = patchHeadings(headings, transaction.changes, state);
     assert.deepEqual(headings, collectHeadings(state));
   }
+});
+
+test("the topic placeholder goes on the first empty root line, only while there is no topic", () => {
+  const rowsOf = (...texts: Row[]) => { const state = stateOf([row("Title"), ...texts]); return firstEmptyTopic(state, state.field(note).rows); };
+  const empty = row("");
+  assert.equal(rowsOf(row("child", { kind: "text", depth: 1 }), row("", { kind: "text", depth: 1 }), row("", { kind: "quote", depth: 0 }), empty, empty), 5);
+  assert.equal(rowsOf(empty, row("Topic")), 0);
+  assert.equal(rowsOf(row("  "), empty), 3);
+  assert.equal(rowsOf(), 0);
 });
