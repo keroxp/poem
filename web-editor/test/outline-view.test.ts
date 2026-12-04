@@ -60,6 +60,6 @@ test("the topic placeholder goes on the first empty root line, only while there 
   const empty = row("");
   assert.equal(rowsOf(row("child", { kind: "text", depth: 1 }), row("", { kind: "text", depth: 1 }), row("", { kind: "quote", depth: 0 }), empty, empty), 5);
   assert.equal(rowsOf(empty, row("Topic")), 0);
-  assert.equal(rowsOf(row("  "), empty), 2);
+  assert.equal(rowsOf(row("  "), empty), 3);
   assert.equal(rowsOf(), 0);
 });

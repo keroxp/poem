@@ -141,7 +141,7 @@ export function firstEmptyTopic(state: EditorState, rows: Parameters<typeof line
     const style = lineStyle(rows, line.from);
     if (style.kind !== "text" || style.depth) continue;
     if (line.text.trim()) return 0;
-    if (!empty) empty = n;
+    if (!empty && !line.length) empty = n;
   }
   return empty;
 }
