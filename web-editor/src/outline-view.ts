@@ -10,7 +10,7 @@ const itemLimit = 1000;
 
 const isHeading = (style: RowStyle, from: number, text: string) => from > 0 && style.kind === "text" && style.depth === 0 && Boolean(text.trim());
 
-// 見出し(ルートの通常行)を、本文の先頭から順に取り出す。先頭行はタイトルなので含めない。
+// トピック(ルートの通常行)を、本文の先頭から順に取り出す。先頭行はタイトルなので含めない。
 // 通常行は note の rows に載らないため、載っていない行として数える。
 export function collectHeadings(state: EditorState) {
   const marked = new Set<number>();
@@ -24,7 +24,7 @@ export function collectHeadings(state: EditorState) {
   return headings;
 }
 
-// 編集で変わった行とその前後だけを数え直し、ほかの見出しは位置をずらして引き継ぐ。
+// 編集で変わった行とその前後だけを数え直し、ほかのトピックは位置をずらして引き継ぐ。
 export function patchHeadings(headings: Heading[], changes: ChangeSet, state: EditorState) {
   const { doc } = state;
   let start = Infinity, end = -1;
@@ -92,7 +92,7 @@ export function installOutlineView(editor: () => EditorView) {
     if (!open()) return;
     headings ??= collectHeadings(editor().state);
     const shown = headings.slice(0, itemLimit);
-    // 見出しの文字が変わらない編集では、ボタンを作り直さない。
+    // トピックの文字が変わらない編集では、ボタンを作り直さない。
     const key = shown.map(heading => heading.text).join("\n");
     if (key !== shownKey) {
       list.replaceChildren(...shown.map((heading, index) => {
@@ -130,7 +130,7 @@ export function installOutlineView(editor: () => EditorView) {
 
   return {
     // 文書が変わったとき。
-    // 文書が変わったら、見出しがなくても一覧を作り直す(空の文書へ切り替えたとき、前の見出しを残さない)。
+    // 文書が変わったら、トピックがなくても一覧を作り直す(空の文書へ切り替えたとき、前のトピックを残さない)。
     refresh() { headings = null; shownKey = "\0"; schedule(); },
     update(update: ViewUpdate) {
       const restored = update.transactions.some(tr => tr.effects.some(effect => effect.is(setNote)));
