@@ -134,13 +134,13 @@ function sameBlock(style: RowStyle, other: RowStyle) {
 }
 
 // トピックが1つもないときだけ、タイトルより後で最初に現れる階層も種類もない空の行を返す。トピックが書かれる場所として案内する。
-function firstEmptyTopic(state: EditorState, rows: Parameters<typeof lineStyle>[0]) {
+export function firstEmptyTopic(state: EditorState, rows: Parameters<typeof lineStyle>[0]) {
   let empty = 0;
   for (let n = 2; n <= state.doc.lines; n++) {
     const line = state.doc.line(n);
     const style = lineStyle(rows, line.from);
     if (style.kind !== "text" || style.depth) continue;
-    if (line.length) return 0;
+    if (line.text.trim()) return 0;
     if (!empty) empty = n;
   }
   return empty;
@@ -171,13 +171,12 @@ function decorateRow(decorations: Range<Decoration>[], state: EditorState, line:
   }
 }
 
-function viewportDecorations(view: EditorView) {
+function viewportDecorations(view: EditorView, emptyTopic: number) {
   const decorations: Range<Decoration>[] = [];
   const { state } = view;
   const { doc } = state;
   const { rows, inline } = state.field(note);
   let lastLine = 0;
-  const emptyTopic = firstEmptyTopic(state, rows);
   // 表示範囲が空でもタイトル行の装飾は必ず付ける。
   if (!view.visibleRanges.some(range => range.from <= doc.line(1).to)) {
     decorations.push(title.range(0));
@@ -224,16 +223,20 @@ function viewportDecorations(view: EditorView) {
 
 export const noteDecorations = ViewPlugin.fromClass(class {
   decorations: DecorationSet;
+  // 文書全体を調べるので、スクロールのたびではなく、文書か行の種類が変わったときだけ求める。
+  emptyTopic: number;
 
   constructor(view: EditorView) {
-    this.decorations = viewportDecorations(view);
+    this.emptyTopic = firstEmptyTopic(view.state, view.state.field(note).rows);
+    this.decorations = viewportDecorations(view, this.emptyTopic);
   }
 
   update(update: ViewUpdate) {
     const before = update.startState.field(note);
     const after = update.state.field(note);
+    if (update.docChanged || before.rows !== after.rows) this.emptyTopic = firstEmptyTopic(update.state, after.rows);
     if (update.docChanged || update.viewportChanged || before.rows !== after.rows || before.inline !== after.inline) {
-      this.decorations = viewportDecorations(update.view);
+      this.decorations = viewportDecorations(update.view, this.emptyTopic);
     }
   }
 }, { decorations: plugin => plugin.decorations });
