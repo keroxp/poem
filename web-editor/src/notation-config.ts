@@ -1,39 +1,48 @@
-// 校正ルールの保存先。標準ルールと利用者の設定を合わせた、いま有効なルールを配る。
+// 校正ルールの保存先。利用者のルールの一覧を保存し、変更を通知する。
 import type { Rule } from "./notation-findings.ts";
-import type { RuleBook } from "./notation-rules.ts";
-import { activeRules, readRuleBook } from "./notation-rules.ts";
-import builtinSource from "./notation-rules.tsv?raw";
+import { readRules } from "./notation-rules.ts";
+import initialSource from "./initial-notation-rules.tsv?raw";
 
-const storageKey = "poem-notation-rules-v1";
+const storageKey = "poem-notation-rules-v2";
+const legacyStorageKey = "poem-notation-rules-v1"; // 標準ルールと追加ルールを分けていた形式
 
-export const builtinRules: Rule[] = builtinSource.trimEnd().split("\n").map(line => {
+const initialRules: Rule[] = initialSource.trimEnd().split("\n").map(line => {
   const [actual, replacement] = line.split("\t") as [string, string];
   return { actual, replacement };
 });
 
-function load(): RuleBook {
+function read(key: string): unknown {
   try {
-    return readRuleBook(JSON.parse(localStorage.getItem(storageKey) ?? "null"));
+    return JSON.parse(localStorage.getItem(key) ?? "null");
   } catch {
-    return readRuleBook(null);
+    return null;
   }
 }
 
-let book = load();
-let rules = activeRules(builtinRules, book);
+function load(): Rule[] {
+  const saved = read(storageKey);
+  if (Array.isArray(saved)) return readRules(saved);
+  // 旧形式からは、無効にしていない初期ルールと追加したルールを引き継ぐ。
+  const legacy = read(legacyStorageKey) as { disabled?: unknown; custom?: unknown } | null;
+  if (!legacy || typeof legacy !== "object") return initialRules;
+  const custom = readRules(legacy.custom);
+  const disabled = Array.isArray(legacy.disabled) ? legacy.disabled : [];
+  const overridden = new Set(custom.map(rule => rule.actual));
+  return [...custom, ...initialRules.filter(rule => !overridden.has(rule.actual) && !disabled.includes(rule.actual))];
+}
+
+let rules = load();
 const listeners = new Set<() => void>();
 
 export const notationRules = {
-  get book() { return book; },
   /** いま有効なルール。変更のたびに新しい配列になる。 */
   get rules() { return rules; },
   /** 反映して保存する。保存できなくてもこの起動中は反映し、保存できたかを返す。 */
-  set(next: RuleBook): boolean {
+  set(next: Rule[]): boolean {
     let saved = true;
-    book = next;
-    rules = activeRules(builtinRules, book);
+    rules = next;
     try {
-      localStorage.setItem(storageKey, JSON.stringify(book));
+      localStorage.setItem(storageKey, JSON.stringify(rules));
     } catch {
       saved = false;
     }

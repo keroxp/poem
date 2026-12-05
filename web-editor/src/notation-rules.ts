@@ -1,13 +1,10 @@
 // 校正ルールの読み込み・編集・照合に使う純粋な処理。DOMや保存先に依存しないのでテストから直接使える。
 import type { Rule } from "./notation-findings.ts";
 
-/** 標準ルールのうち無効にしたものと、利用者が足したルール。 */
-export interface RuleBook { disabled: string[]; custom: Rule[] }
 export interface ParsedRules { rules: Rule[]; problems: string[] }
 
 export const maxRuleLength = 64;
-export const maxCustomRules = 5000;
-export const emptyRuleBook: RuleBook = { disabled: [], custom: [] };
+export const maxRules = 5000;
 
 /** 検出する表記と置換後の表記が使えるかを確かめ、使えなければ理由を返す。 */
 export function ruleProblem(actual: string, replacement: string): string | null {
@@ -93,46 +90,31 @@ function parseLines(source: string): ParsedRules {
   return { rules: collected.rules, problems: [...problems, ...collected.problems] };
 }
 
-/** 保存された値を RuleBook に直す。壊れた項目は捨てる。 */
-export function readRuleBook(value: unknown): RuleBook {
-  const saved = (value && typeof value === "object" ? value : {}) as { disabled?: unknown; custom?: unknown };
-  const disabled = Array.isArray(saved.disabled)
-    ? [...new Set(saved.disabled.filter((actual): actual is string => typeof actual === "string"))] : [];
-  const custom = Array.isArray(saved.custom)
-    ? collect(saved.custom.slice(0, maxCustomRules).map((rule, index) =>
-      [index, (rule as Rule | null)?.actual, (rule as Rule | null)?.replacement])).rules : [];
-  return { disabled, custom };
+/** 保存された値をルールの一覧に直す。壊れた項目は捨てる。 */
+export function readRules(value: unknown): Rule[] {
+  if (!Array.isArray(value)) return [];
+  return collect(value.slice(0, maxRules).map((rule, index) =>
+    [index, (rule as Rule | null)?.actual, (rule as Rule | null)?.replacement])).rules;
 }
 
-/** 利用者のルールは標準ルールを同じ表記で上書きする。 */
-export function activeRules(builtin: Rule[], book: RuleBook): Rule[] {
-  const custom = new Set(book.custom.map(rule => rule.actual));
-  const disabled = new Set(book.disabled);
-  return [...book.custom, ...builtin.filter(rule => !custom.has(rule.actual) && !disabled.has(rule.actual))];
-}
-
-export function addRules(book: RuleBook, rules: Rule[]): { book: RuleBook; added: number; updated: number; overflow: number } {
-  const custom = new Map(book.custom.map(rule => [rule.actual, rule]));
+/** 同じ表記のルールは置換後を更新する。上限を超える分は追加しない。 */
+export function addRules(current: Rule[], rules: Rule[]): { rules: Rule[]; added: number; updated: number; overflow: number } {
+  const byActual = new Map(current.map(rule => [rule.actual, rule]));
   let added = 0, updated = 0, overflow = 0;
   for (const rule of rules) {
-    if (custom.has(rule.actual)) {
-      if (custom.get(rule.actual)!.replacement !== rule.replacement) updated++;
-    } else if (custom.size >= maxCustomRules) {
+    if (byActual.has(rule.actual)) {
+      if (byActual.get(rule.actual)!.replacement !== rule.replacement) updated++;
+    } else if (byActual.size >= maxRules) {
       overflow++;
       continue;
     } else added++;
-    custom.set(rule.actual, rule);
+    byActual.set(rule.actual, rule);
   }
-  return { book: { ...book, custom: [...custom.values()] }, added, updated, overflow };
+  return { rules: [...byActual.values()], added, updated, overflow };
 }
 
-export function removeCustomRule(book: RuleBook, actual: string): RuleBook {
-  return { ...book, custom: book.custom.filter(rule => rule.actual !== actual) };
-}
-
-export function setBuiltinEnabled(book: RuleBook, actual: string, enabled: boolean): RuleBook {
-  const rest = book.disabled.filter(name => name !== actual);
-  return { ...book, disabled: enabled ? rest : [...rest, actual] };
+export function removeRule(current: Rule[], actual: string): Rule[] {
+  return current.filter(rule => rule.actual !== actual);
 }
 
 /** 本文から違反を探す正規表現。長い表記を先に試す。ルールがなければ null。 */
