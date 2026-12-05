@@ -48,13 +48,36 @@ make dev
 
 | OS | 成果物 | アーキテクチャ |
 |---|---|---|
-| macOS | `.dmg`・`.zip`（自動更新用） | arm64・x64 |
+| macOS | `.dmg` | arm64・x64 |
 | Windows | NSIS インストーラ（`-setup.exe`） | x64・arm64 |
 | Linux | AppImage | x64・arm64 |
 
 保存先は、macOS では主チェックアウトの `main` と同じ `~/Library/Application Support/Poem/`、Windows では `%APPDATA%\Poem\`、Linux では `~/.config/Poem/` です。配布版を手元で起動すると通常版のメモを使うので、動作確認はワークツリー版で行ってください。
 
-macOS は署名用の証明書（`CSC_LINK` など）がなければアドホック署名になり、配布先では初回に右クリックから「開く」が必要です。
+自動更新の仕組みはないため、更新用のファイル（macOS の `.zip`、差分更新用の `.blockmap`）は作りません。Electron の言語リソースは日本語と英語だけを同梱します。
+
+アプリの `resources/licenses/` に、Poem のライセンス（`LICENSE.txt`）と、エディタに含まれるライブラリのライセンス表示（`THIRD_PARTY_NOTICES.txt`）を同梱します。後者はビルド時に `web-editor/package-lock.json` から作ります。アプリでは「ヘルプ」メニューの「ライセンス情報」で開けます。
+
+### 署名と公証
+
+証明書と資格情報は環境変数で渡します。リポジトリには置きません。
+
+| 対象 | 環境変数 |
+|---|---|
+| macOS の署名 | `CSC_LINK`（Developer ID Application 証明書の `.p12`、パスかbase64）と `CSC_KEY_PASSWORD`。キーチェーンにある証明書を使うなら `CSC_NAME`（証明書名） |
+| macOS の公証 | 次のどれか1組: `APPLE_API_KEY`（`.p8` のパス）・`APPLE_API_KEY_ID`・`APPLE_API_ISSUER` / `APPLE_ID`・`APPLE_APP_SPECIFIC_PASSWORD`・`APPLE_TEAM_ID` / `APPLE_KEYCHAIN_PROFILE`（`xcrun notarytool store-credentials` で保存した名前） |
+| Windows の署名 | `WIN_CSC_LINK`（`.pfx`）と `WIN_CSC_KEY_PASSWORD` |
+
+macOS は証明書があれば Hardened Runtime を有効にして署名し（権限は [entitlements.mac.plist](assets/entitlements.mac.plist)）、公証の資格情報があれば公証してアプリに公証結果を添付します。`--publish always` は、証明書（macOS は公証の資格情報も）がないと止まります。未署名のまま公開するときは `--allow-unsigned` を付けます。
+
+証明書がない場合、macOS はアドホック署名、Windows は未署名になります。未公証の macOS 版は、配布先で初回に開くと警告が出て開けません。「システム設定」の「プライバシーとセキュリティ」にある「このまま開く」で許可する必要があります。未署名の Windows 版は SmartScreen の警告が出ます。
+
+署名できたかは、macOS では次のコマンドで確かめられます。
+
+```sh
+codesign --verify --deep --strict --verbose=2 ".build/release/mac-arm64/Poem.app"
+spctl --assess --type execute --verbose ".build/release/mac-arm64/Poem.app"
+```
 
 各OSの成果物は、そのOSでビルドします。Windows 版は Wine があれば macOS・Linux でも作れます（NSIS のアンインストーラ生成に使います）。
 
@@ -62,7 +85,7 @@ macOS は署名用の証明書（`CSC_LINK` など）がなければアドホッ
 
 1. `desktop/package.json` の `version` を上げてコミットし、`main` に入れる。
 2. そのコミットに同じ版のタグ（例: `v0.1.0`）を付けて push する。
-3. 各OSのビルド環境で、タグをチェックアウトして `GH_TOKEN=<トークン> npm --prefix desktop run release -- --publish always` を実行する。GitHub Releases の下書きに成果物が上がります。HEAD に `version` と同じタグがないとき、未コミットの変更があるときは公開せずに止まります。
+3. 各OSのビルド環境で、タグをチェックアウトし、署名と公証の環境変数を設定して `GH_TOKEN=<トークン> npm --prefix desktop run release -- --publish always` を実行する。GitHub Releases の下書きに成果物が上がります。HEAD に `version` と同じタグがないとき、未コミットの変更があるとき、署名の証明書がないときは公開せずに止まります。
 4. 下書きを確認して公開する。
 
 Windowsでは [ICO](assets/poem.ico) を実行ファイルに埋め込みます。Linuxでは [透過PNG](assets/poem.png) を `resources/poem.png` に同梱し、ウィンドウアイコンに使います。配布用ランチャーには同じPNGか、拡大縮小できる [SVG原稿](assets/poem.svg) を使えます。
