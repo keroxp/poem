@@ -113,6 +113,19 @@ export function addRules(current: Rule[], rules: Rule[]): { rules: Rule[]; added
   return { rules: [...byActual.values()], added, updated, overflow };
 }
 
+/**
+ * 旧形式（標準ルールの無効リスト + 追加ルール）を新しい一覧に直す。
+ * 引き継ぐのは追加ルールと、無効にしていない初期ルールだけで、旧標準ルールの残りは引き継がない。
+ */
+export function migrateLegacyRules(legacy: unknown, initial: Rule[]): Rule[] {
+  if (!legacy || typeof legacy !== "object") return initial;
+  const { disabled, custom } = legacy as { disabled?: unknown; custom?: unknown };
+  const own = readRules(custom);
+  const overridden = new Set(own.map(rule => rule.actual));
+  const off = new Set(Array.isArray(disabled) ? disabled : []);
+  return [...own, ...initial.filter(rule => !overridden.has(rule.actual) && !off.has(rule.actual))].slice(0, maxRules);
+}
+
 export function removeRule(current: Rule[], actual: string): Rule[] {
   return current.filter(rule => rule.actual !== actual);
 }

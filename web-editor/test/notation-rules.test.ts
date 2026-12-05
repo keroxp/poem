@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addRules, parseRules, readRules, removeRule, ruleMatcher } from "../src/notation-rules.ts";
+import { addRules, maxRules, migrateLegacyRules, parseRules, readRules, removeRule, ruleMatcher } from "../src/notation-rules.ts";
 
 test("parses tab, comma and quoted rules, skipping comments and reporting problems", () => {
   const { rules, problems } = parseRules("﻿# 注釈\n子供\t子ども\n\n\"a,b\",\"c\"\"d\"\n区切りなし\n同じ\t同じ\n子供\t子等\n");
@@ -43,4 +44,27 @@ test("matcher prefers longer words and is null without rules", () => {
   assert.equal(ruleMatcher([]), null);
   const matcher = ruleMatcher([{ actual: "ウェブ", replacement: "Web" }, { actual: "ウェブサイト", replacement: "Webサイト" }])!;
   assert.equal("ウェブサイト".match(matcher.pattern)![0], "ウェブサイト");
+});
+
+const initial = [{ actual: "子供", replacement: "子ども" }, { actual: "ウェブサイト", replacement: "Webサイト" }];
+
+test("migrateLegacyRules keeps custom rules first, drops disabled and overridden initial rules", () => {
+  assert.deepEqual(migrateLegacyRules(null, initial), initial);
+  assert.deepEqual(migrateLegacyRules("junk", initial), initial);
+  assert.deepEqual(migrateLegacyRules({}, initial), initial);
+  assert.deepEqual(migrateLegacyRules({ disabled: ["子供"], custom: [] }, initial), [initial[1]]);
+  assert.deepEqual(migrateLegacyRules({ disabled: [], custom: [{ actual: "子供", replacement: "こども" }] }, initial),
+    [{ actual: "子供", replacement: "こども" }, initial[1]]);
+});
+
+test("migrateLegacyRules never exceeds the rule limit", () => {
+  const custom = Array.from({ length: maxRules }, (_, index) => ({ actual: `a${index}`, replacement: "b" }));
+  assert.equal(migrateLegacyRules({ custom }, initial).length, maxRules);
+});
+
+test("initial rules are all valid", () => {
+  const lines = readFileSync(new URL("../src/initial-notation-rules.tsv", import.meta.url), "utf8").trimEnd().split("\n");
+  const { rules, problems } = parseRules(lines.join("\n"));
+  assert.deepEqual(problems, []);
+  assert.equal(rules.length, lines.length);
 });

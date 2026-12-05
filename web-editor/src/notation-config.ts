@@ -1,6 +1,6 @@
 // 校正ルールの保存先。利用者のルールの一覧を保存し、変更を通知する。
 import type { Rule } from "./notation-findings.ts";
-import { readRules } from "./notation-rules.ts";
+import { migrateLegacyRules, readRules } from "./notation-rules.ts";
 import initialSource from "./initial-notation-rules.tsv?raw";
 
 const storageKey = "poem-notation-rules-v2";
@@ -22,13 +22,7 @@ function read(key: string): unknown {
 function load(): Rule[] {
   const saved = read(storageKey);
   if (Array.isArray(saved)) return readRules(saved);
-  // 旧形式からは、無効にしていない初期ルールと追加したルールを引き継ぐ。
-  const legacy = read(legacyStorageKey) as { disabled?: unknown; custom?: unknown } | null;
-  if (!legacy || typeof legacy !== "object") return initialRules;
-  const custom = readRules(legacy.custom);
-  const disabled = Array.isArray(legacy.disabled) ? legacy.disabled : [];
-  const overridden = new Set(custom.map(rule => rule.actual));
-  return [...custom, ...initialRules.filter(rule => !overridden.has(rule.actual) && !disabled.includes(rule.actual))];
+  return migrateLegacyRules(read(legacyStorageKey), initialRules);
 }
 
 let rules = load();
