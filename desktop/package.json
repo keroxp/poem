@@ -5,6 +5,7 @@
   "description": "思いついたことを書き留め、あとから階層や書式を付けて整理できる文章編集アプリ",
   "author": "keroxp",
   "homepage": "https://github.com/keroxp/poem",
+  "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "dev": "node dev.mjs",

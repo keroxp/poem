@@ -1,4 +1,4 @@
-const { readdirSync } = require("node:fs");
+const { existsSync, readdirSync } = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, shell } = require("electron");
@@ -18,6 +18,8 @@ const mac = process.platform === "darwin";
 const linuxIcon = process.platform === "linux"
   ? path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, "assets"), "poem.png")
   : undefined;
+// パッケージ版は、Poem と同梱ライブラリのライセンス表示を resources/licenses に持つ。
+const licenses = app.isPackaged ? path.join(process.resourcesPath, "licenses") : undefined;
 let editorWindow;
 let closing;
 let closeTimer;
@@ -365,6 +367,14 @@ function setMenu() {
       ],
     },
     { role: "windowMenu", label: "ウィンドウ" },
+    ...(licenses && existsSync(licenses) ? [{
+      role: "help",
+      label: "ヘルプ",
+      submenu: [{
+        label: "ライセンス情報",
+        click: () => shell.openPath(licenses).then(error => { if (error) console.error("Could not open licenses", error); }),
+      }],
+    }] : []),
   ]));
 }
 
@@ -446,6 +456,8 @@ if (!app.requestSingleInstanceLock()) {
       applicationName: build.name,
       applicationVersion: app.getVersion(),
       version: `${build.commit}${build.dirty ? " · 未コミット変更あり" : ""}`,
+      copyright: "Copyright © keroxp",
+      credits: "GNU General Public License バージョン3以降で配布しています。同梱ライブラリのライセンスは「ヘルプ」メニューの「ライセンス情報」から確認できます。",
     });
     createWindow(process.argv.includes("--background"));
     app.on("activate", () => { if (!editorWindow) createWindow(); });

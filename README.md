@@ -18,3 +18,7 @@ Node.js 22.18 以降と Xcode Command Line Tools が必要です。リポジト�
 - [ワークツリーごとのアプリと保存先](AGENTS.md)
 
 エディタとファイル保存のテストは `make test` で実行できます。
+
+## ライセンス
+
+[GNU General Public License](LICENSE) バージョン3、またはそれ以降のバージョン（GPL-3.0-or-later）で配布しています。
