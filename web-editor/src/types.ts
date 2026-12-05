@@ -8,7 +8,7 @@ export interface NoteSummary { id: string; title: string; modified: number; prev
 export interface NoteFile extends NoteSummary { text: string }
 // バックエンドの一覧。タイトルが空のメモには、プレビューを作るための text が付く。
 export interface NoteListEntry extends NoteSummary { text?: string }
-export interface NoteListResult { notes: NoteListEntry[]; groups: string[]; skipped: number }
+export interface NoteListResult { notes: NoteListEntry[]; groups: string[]; skipped: number; empty?: boolean }
 export interface NoteMenuContext { group?: string; groups?: string[] }
 
 export interface ViewMenuState { checked: Record<string, boolean>; shortcuts: Record<string, string> }

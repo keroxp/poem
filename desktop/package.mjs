@@ -48,7 +48,8 @@ function prepareMacIcon(staging) {
   return icon;
 }
 
-buildEditor();
+// ワークツリー版(識別子あり)は、通常版と区別して DEV ビルドにする。
+buildEditor(Boolean(worktreeId));
 mkdirSync(destination, { recursive: true });
 const staging = mkdtempSync(path.join(destination, ".staging-"));
 let preserveStaging = false;

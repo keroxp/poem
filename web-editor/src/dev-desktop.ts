@@ -35,10 +35,14 @@ export function installDevDesktop() {
   const emit = (command: string, id?: string, arg?: string) => editListeners.forEach(listener => listener(command, id, arg));
 
   const notes: Record<string, (...args: any[]) => unknown> = {
-    list(seed: string) {
+    list(seeds?: string[]) {
       if (!Object.keys(store.notes).length) {
-        const id = crypto.randomUUID();
-        store.notes[id] = { id, text: seed, modified: Date.now() };
+        if (!seeds) return { notes: [], groups: [], skipped: 0, empty: true };
+        const now = Date.now();
+        seeds.forEach((text, index) => {
+          const id = crypto.randomUUID();
+          store.notes[id] = { id, text, modified: now + index };
+        });
         persist();
       }
       const list = Object.values(store.notes).sort((a, b) => b.modified - a.modified);

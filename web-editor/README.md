@@ -7,7 +7,7 @@ npm --prefix web-editor ci
 npm --prefix web-editor run dev -- --port 4173
 ```
 
-ターミナルに表示されたローカル URL をブラウザで開きます。開発サーバーでは Electron の OS 連携（`window.poemDesktop`）を `src/dev-desktop.ts` がモックし、文書一覧・設定・右クリックメニューもブラウザ上で確認できます。メモはブラウザの localStorage に保存し、ファイルを表示などの OS 操作はコンソール出力だけです。モックを使わない Web 単体の表示には URL に `?desktop=off` を付けます。本番ビルドにモックは含まれません。「文書」から、執筆サンプルと10万行の長文サンプルを切り替えられます。編集内容と履歴はタブを開いている間、文書ごとに保持します。
+ターミナルに表示されたローカル URL をブラウザで開きます。開発サーバーでは Electron の OS 連携（`window.poemDesktop`）を `src/dev-desktop.ts` がモックし、文書一覧・設定・右クリックメニューもブラウザ上で確認できます。メモはブラウザの localStorage に保存し、ファイルを表示などの OS 操作はコンソール出力だけです。モックを使わない Web 単体の表示には URL に `?desktop=off` を付けます。本番ビルドにモックは含まれません。モックの保存先が空のときは、動作確認用に「朝の散歩」と「10万行サンプル」を文書一覧へ書き出します（本番では空のメモ1枚だけです）。編集内容と履歴はタブを開いている間、文書ごとに保持します。
 
 本文は中央寄せの最大700px幅、行高28pxです。先頭行がタイトルで、本文のルート行はトピックになります。文字装飾と階層は本文と別に管理するため、ブラウザ上でも本文を直接編集できます。
 
@@ -59,7 +59,7 @@ npm --prefix web-editor run dev -- --port 4173
 
 CodeMirror 6 が画面とその周辺の行を描画し、階層や装飾も同じ範囲から取得します。入力時は、変更に合わせて行スタイルと文字装飾の位置を更新します。[CodeMirror Guide](https://codemirror.net/docs/guide/#viewport)
 
-`npm --prefix web-editor run build` と `npm --prefix web-editor run preview` で本番ビルドを開き、macOS arm64 のヘッドレスブラウザを1440×900で使用しました。
+`npm --prefix web-editor run build:dev` と `npm --prefix web-editor run preview` で開発ビルドを開き（本番ビルドには10万行サンプルが入りません）、macOS arm64 のヘッドレスブラウザを1440×900で使用しました。
 
 - 短文の本文と10万行の先頭・中央・末尾付近で、キー入力をそれぞれ120回実行しました。`beforeinput` から2回目の `requestAnimationFrame` までを計測したため、入力時間の値には60Hzの描画フレーム待ちが含まれます。
 - 10万行のサンプルを毎フレーム約120pxずつ、180フレーム連続でスクロールしました。フレーム間隔と、DOMに存在した行要素の最大数を記録しました。

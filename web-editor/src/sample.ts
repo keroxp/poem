@@ -1,5 +1,6 @@
 import type { Mark, MarkValue, Row, RowKind } from "./note.ts";
 import { plain } from "./note.ts";
+import { serializeNote } from "./note-format.ts";
 
 const text = (text: string, depth = 0): Row => ({ text, style: depth ? { ...plain, depth } : plain });
 const block = (text: string, kind: RowKind, depth = 0): Row => ({ text, style: { kind, depth } });
@@ -45,7 +46,7 @@ const longSampleLines = 100_000;
 
 export function makeLongSample() {
   // 校正の負荷を確かめるため、節ごとに指摘される語を2つ、引用の中に指摘されない語を1つ含める。
-  const rows = [text("川沿いの観察ノート"), text("")];
+  const rows = [text("10万行サンプル"), text("")];
   const sectionRows = [
     text("川沿いを歩きながら、水の流れと光の変化を記録する。橋を渡ると風向きが変わり、遠くで自転車のベルが聞こえた。帰りには新しい雲が出て、日差しが少しやわらいでいた。", 1),
     text("水位は昨日とほぼ同じ。岸に残った雨の跡を確認する。", 1),
@@ -63,3 +64,8 @@ export function makeLongSample() {
   rows.length = longSampleLines;
   return rows;
 }
+
+const serialize = ([title, ...rows]: Row[]) => serializeNote({ header: [], title: title!.text, rows });
+
+/** 開発時だけ、保存先が空のときに最初に書き出す動作確認用のメモ。最後のメモが最新になり、最初に開く。 */
+export const sampleNotes = () => [makeLongSample(), shortSample].map(serialize);
