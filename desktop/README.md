@@ -65,11 +65,11 @@ Electron の言語リソースは日本語と英語だけを同梱します。
 配布版は [electron-updater](https://www.electron.build/auto-update) で、`keroxp/poem` の GitHub Releases に公開されたリリースを確かめます。下書きとプレリリースは対象外です。リポジトリが非公開の間は、アプリから取得できません。
 
 - 起動して10秒後と、その後6時間ごとに確かめます。新しい版があれば知らせ、「ダウンロード」を選ぶと取得します。「あとで」を選んだ版は、起動している間は再び尋ねません。
-- 取得が済むと「再起動して更新」を勧めます。選ぶとメモを保存してから終了し、入れ替えて起動します。「あとで」を選ぶと、次に終了したときに入れ替えます。
+- 取得が済むと「再起動して更新」を勧めます（macOS は Squirrel.Mac が取り込み終えてから）。選ぶとメモを保存してから終了し、入れ替えて起動します。「あとで」を選ぶと、次に終了したときに入れ替えます。終了が30秒以内に始まらないなど入れ替えに失敗したときは知らせ、終了時の保存の確認を元に戻します。
 - 手動では、macOS はアプリメニュー、Windows・Linux は「ヘルプ」メニューの「アップデートを確認…」で確かめます。
 - 更新に使うファイルは、electron-builder が作る `latest-mac.yml`・`latest.yml`・`latest-linux.yml`、アプリ内の `app-update.yml`、macOS の `.zip`、差分取得用の `.blockmap` です。どれも Releases に上げます。
 - macOS の自動更新は、Developer ID で署名した版どうしでしか動きません。アドホック署名の版は手動で入れ替えてください。Linux は AppImage で起動したときだけ更新できます。
-- 動作確認では、`POEM_UPDATE_CONFIG` に更新の設定ファイル（`app-update.yml` と同じ形式。例: `provider: generic` と `url:`）のパスを入れて起動すると、配布版でなくても更新を確かめます。
+- 動作確認では、`POEM_UPDATE_CONFIG` に更新の設定ファイル（`app-update.yml` と同じ形式。例: `provider: generic` と `url:`）のパスを入れて起動すると、配布版でなくても更新を確かめます。配布版はこの変数を無視します。状態遷移は `web-editor/test/updater.test.ts` で確かめています。
 
 ### 署名と公証
 

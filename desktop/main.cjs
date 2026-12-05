@@ -21,10 +21,13 @@ const linuxIcon = process.platform === "linux"
   : undefined;
 // パッケージ版は、Poem と同梱ライブラリのライセンス表示を resources/licenses に持つ。
 const licenses = app.isPackaged ? path.join(process.resourcesPath, "licenses") : undefined;
-// 自動更新は配布版(release.mjs のビルド)だけで使う。POEM_UPDATE_CONFIG は動作確認用。
-const updateConfig = process.env.POEM_UPDATE_CONFIG;
+// 自動更新は配布版(release.mjs のビルド)だけで使う。POEM_UPDATE_CONFIG は配布版以外での動作確認用。
+const updateConfig = build.release ? undefined : process.env.POEM_UPDATE_CONFIG;
+// 入れ替えのための終了がこの時間内に始まらなければ、失敗とみなす。
+const installTimeout = 30 * 1000;
 let updater;
 let installUpdate = false;
+let installTimer;
 let editorWindow;
 let closing;
 let closeTimer;
@@ -140,8 +143,10 @@ const flushTimeout = 5000;
 
 function finishClose(action) {
   allowClose = true;
-  if (action === "quit" && installUpdate) updater.quitAndInstall();
-  else if (action === "quit") app.quit();
+  if (action === "quit" && installUpdate) {
+    installTimer = setTimeout(() => updater.installFailed(new Error("アプリが終了しませんでした")), installTimeout);
+    updater.quitAndInstall();
+  } else if (action === "quit") app.quit();
   else editorWindow?.close();
 }
 
@@ -150,6 +155,13 @@ function installDownloadedUpdate() {
   installUpdate = true;
   if (editorWindow) requestClose("quit");
   else finishClose("quit");
+}
+
+// 入れ替えのための終了が起きなかった。以後の終了・閉じる操作で、また保存を確かめる。
+function cancelUpdateInstall() {
+  clearTimeout(installTimer);
+  installUpdate = false;
+  allowClose = false;
 }
 
 // 保存が終わらなかった(失敗した・レンダラーが応答しない)ときに、終了するかどうかを確かめる。
@@ -167,7 +179,11 @@ async function confirmDiscard(action) {
       cancelId: 0,
     });
     if (response === 1) finishClose(action);
-    else installUpdate = false;
+    else if (installUpdate) {
+      // 保存できず終了をやめたときは、更新はダウンロード済みのまま残す。
+      installUpdate = false;
+      updater.cancelInstall();
+    }
   } finally {
     askingDiscard = false;
   }
@@ -472,7 +488,10 @@ if (!app.requestSingleInstanceLock()) {
     registerViewMenu();
     registerNotes();
     if (build.release || updateConfig) {
-      updater = createUpdater({ window: () => editorWindow, install: installDownloadedUpdate, configPath: updateConfig });
+      updater = createUpdater({
+        window: () => editorWindow, install: installDownloadedUpdate, onInstallFailed: cancelUpdateInstall, configPath: updateConfig,
+      });
+      app.on("will-quit", () => clearTimeout(installTimer));
     }
     setMenu();
     app.setAboutPanelOptions({
