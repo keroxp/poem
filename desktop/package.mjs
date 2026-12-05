@@ -17,7 +17,7 @@ let [name, bundleId, worktreeId, branch, commit, dirty, iconLabel] = args;
 if (!args.length) {
   worktreeId = createHash("sha256").update(root).digest("hex").slice(0, 16);
   name = `Poem [${worktreeId.slice(0, 4)}]`;
-  bundleId = `local.poem.prototype.wt-${worktreeId}`;
+  bundleId = `com.keroxp.poem.wt-${worktreeId}`;
   const ref = git("rev-parse", "--abbrev-ref", "HEAD");
   branch = ref === "HEAD" ? "detached HEAD" : ref;
   commit = git("rev-parse", "--short=12", "HEAD");

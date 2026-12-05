@@ -7,7 +7,7 @@ git_common_dir="$(git rev-parse --path-format=absolute --git-common-dir)"
 dirty=false
 if [[ -n "$(git status --porcelain)" ]]; then dirty=true; fi
 
-bundle_id=local.poem.prototype
+bundle_id=com.keroxp.poem
 app_name=Poem
 worktree_id=
 icon_label=
