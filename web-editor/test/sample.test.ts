@@ -16,7 +16,7 @@ test("執筆サンプルはすべての文字装飾を含む", () => {
   assert.deepEqual([...new Set(spans.map(span => span.mark))].sort(), [...marks].sort());
 });
 
-const notationWords = readFileSync(new URL("../src/notation-rules.tsv", import.meta.url), "utf8")
+const notationWords = readFileSync(new URL("../src/initial-notation-rules.tsv", import.meta.url), "utf8")
   .trimEnd().split("\n").map(line => line.split("\t")[0]!);
 
 function notationIn(rows: Row[]) {
@@ -39,8 +39,8 @@ function notationIn(rows: Row[]) {
 test("執筆サンプルは校正で指摘される語と、指摘されない語を含む", () => {
   // 行末の語、1行に複数の語、ルビ・コード・リンク・引用の中の語を含める。
   assert.deepEqual(notationIn(shortSample), {
-    flagged: ["ウェブサイト", "ヴァージョン", "ヴィデオ", "子供", "子供", "子供"].sort(),
-    skipped: ["ウェブサイト", "ヴァージョン", "子供", "子供"].sort(),
+    flagged: ["ウェブサイト", "子供", "子供", "子供"].sort(),
+    skipped: ["ウェブサイト", "ウェブサイト", "子供", "子供"].sort(),
   });
 });
 
@@ -48,7 +48,7 @@ test("長文サンプルは節ごとに校正で指摘される語を含む", ()
   const rows = makeLongSample();
   const section = rows.findIndex((row, index) => index > 2 && row.text.startsWith("観察記録"));
   assert.deepEqual(notationIn(rows.slice(0, section)), {
-    flagged: ["データーベース", "子供"].sort(),
+    flagged: ["ウェブサイト", "子供"].sort(),
     skipped: ["子供"],
   });
 });

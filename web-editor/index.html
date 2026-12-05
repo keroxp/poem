@@ -215,31 +215,32 @@
         <button type="button" data-reset-shortcuts>すべて初期値に戻す</button>
       </div>
       <div class="settings-proofreading" role="tabpanel" id="settings-panel-proofreading" aria-labelledby="settings-tab-proofreading" data-settings-panel="proofreading" hidden>
-        <p class="proofreading-help">本文から「検出する表記」を探し、「置換後」への修正を提案します。標準のルールは無効にでき、追加したルールは同じ表記の標準ルールより優先されます。</p>
-        <form class="proofreading-add" data-rule-form>
-          <label>検出する表記<input type="text" name="actual" maxlength="64" autocomplete="off" required></label>
-          <label>置換後<input type="text" name="replacement" maxlength="64" autocomplete="off" required></label>
-          <button type="submit">追加</button>
-        </form>
-        <div class="proofreading-import">
-          <button type="button" data-import-rules>ファイルから読み込む…</button>
-          <span class="proofreading-hint">タブ区切り・カンマ区切り（1行に「検出する表記, 置換後」）または JSON（256KBまで）</span>
-          <input type="file" accept=".tsv,.csv,.txt,.json,text/tab-separated-values,text/csv,text/plain,application/json" data-rule-file hidden>
-        </div>
-        <p class="proofreading-status" data-rule-status role="status" hidden></p>
-        <div class="proofreading-list">
-          <div class="proofreading-toolbar">
-            <input type="search" placeholder="ルールを絞り込む" aria-label="ルールを絞り込む" data-rule-filter>
-            <span class="proofreading-count" data-rule-count></span>
+        <fieldset class="proofreading-section"><legend>表記揺れ</legend>
+          <p class="proofreading-help">本文から「検出する表記」を探し、「置換後」への修正を提案します。同じ表記のルールを追加すると置換後を更新します。</p>
+          <form class="proofreading-add" data-rule-form>
+            <label>検出する表記<input type="text" name="actual" maxlength="64" autocomplete="off" required></label>
+            <label>置換後<input type="text" name="replacement" maxlength="64" autocomplete="off" required></label>
+            <button type="submit">追加</button>
+          </form>
+          <div class="proofreading-import">
+            <button type="button" data-import-rules>ファイルから読み込む…</button>
+            <span class="proofreading-hint">タブ区切り・カンマ区切り（1行に「検出する表記, 置換後」）または JSON（256KBまで）</span>
+            <input type="file" accept=".tsv,.csv,.txt,.json,text/tab-separated-values,text/csv,text/plain,application/json" data-rule-file hidden>
           </div>
-          <ul data-rule-list></ul>
-          <button type="button" data-rule-more hidden>もっと見る</button>
-          <p class="proofreading-empty" data-rule-empty hidden>該当するルールはありません。</p>
-        </div>
-        <div class="proofreading-footer">
-          <button type="button" data-enable-rules>標準ルールをすべて有効にする</button>
-          <button type="button" data-clear-rules>追加したルールをすべて削除</button>
-        </div>
+          <p class="proofreading-status" data-rule-status role="status" hidden></p>
+          <div class="proofreading-list">
+            <div class="proofreading-toolbar">
+              <input type="search" placeholder="ルールを絞り込む" aria-label="ルールを絞り込む" data-rule-filter>
+              <span class="proofreading-count" data-rule-count></span>
+            </div>
+            <ul data-rule-list></ul>
+            <button type="button" data-rule-more hidden>もっと見る</button>
+            <p class="proofreading-empty" data-rule-empty hidden>該当するルールはありません。</p>
+          </div>
+          <div class="proofreading-footer">
+            <button type="button" data-clear-rules>すべてのルールを削除</button>
+          </div>
+        </fieldset>
       </div>
       <datalist id="editor-font-suggestions">
         <option value="Hiragino Sans"></option><option value="Yu Gothic"></option>
