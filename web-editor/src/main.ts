@@ -65,7 +65,7 @@ if (import.meta.env.DEV) (await import("./dev-desktop.ts")).installDevDesktop();
 const desktop = window.poemDesktop;
 const bindings = createBindings();
 // OSのアウトラインメニューに、現在のショートカットを表示させる。
-const outlineIds = ["indent", "outdent", "move-up", "move-down", "duplicate", "kind", "line", "grow"];
+const outlineIds = ["indent", "outdent", "move-up", "move-down", "duplicate", "kind", "line", "grow", "all-matches"];
 function sendOutlineShortcuts() {
   const shortcuts: Record<string, string> = {};
   for (const id of outlineIds) {
@@ -125,7 +125,7 @@ function installSidebarLayout() {
     }
   };
   // OSの表示メニューに、開閉の状態と現在のショートカットを伝える。変わったときだけ送る。
-  const viewIds = ["sidebar-left", "sidebar-right", "bottom-panel", "split-right", "split-down", "backdrop"];
+  const viewIds = ["sidebar-left", "sidebar-right", "bottom-panel", "format-bar", "split-right", "split-down", "backdrop"];
   // 壁紙と背景透過の状態は設定(settings.ts)が持ち、変わるたびに setBackdropChecked で受け取る。
   let backdropChecked = false;
   let sentMenu = "";
@@ -175,6 +175,13 @@ function installSidebarLayout() {
   window.addEventListener("keydown", event => {
     if (shortcutsBlocked(event)) return;
     const id = bindings.match(event);
+    if (id === "format-bar") {
+      event.preventDefault();
+      event.stopPropagation();
+      layout.formatOpen = !(layout.formatOpen ?? true);
+      apply();
+      return;
+    }
     const side = id ? toggles[id] : undefined;
     if (!side) return;
     event.preventDefault();
@@ -414,7 +421,12 @@ const commandRuns: Record<string, Command> = {
   underline: actions.underline,
   emphasis: actions.emphasis,
   ruby: actions.ruby,
+  strike: actions.strike,
+  "inline-code": actions["inline-code"],
   link: actions.link,
+  code: actions.code,
+  quote: actions.quote,
+  "all-matches": actions["all-matches"],
   grow: actions.grow,
   "grow-back": actions["grow-back"],
   line: actions.line,
