@@ -147,7 +147,14 @@ function finishClose(action) {
     installTimer = setTimeout(() => updater.installFailed(new Error("アプリが終了しませんでした")), installTimeout);
     updater.quitAndInstall();
   } else if (action === "quit") app.quit();
-  else editorWindow?.close();
+  else {
+    // 先に開いていた「閉じる」の確認で閉じたときは、更新の入れ替えを取りやめる(次の終了時に入る)。
+    if (installUpdate) {
+      installUpdate = false;
+      updater.cancelInstall();
+    }
+    editorWindow?.close();
+  }
 }
 
 // ダウンロード済みの更新を入れる。メモの保存を済ませてから終了し、入れ替えて再起動する。
