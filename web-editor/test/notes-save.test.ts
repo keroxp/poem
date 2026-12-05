@@ -16,7 +16,7 @@ const seed = editorText("最初");
 
 const setup = async (t: { after(fn: () => unknown): void }) => {
   const notes = new storage.Notes(await tempProfile(t));
-  const first = (await notes.list(seed)).notes[0];
+  const first = (await notes.list([seed])).notes[0];
   return { notes, id: first.id as string };
 };
 
@@ -67,7 +67,7 @@ test("renaming a group with an NFD directory name updates the paths of its notes
   if (!probe) return t.skip("the file system distinguishes normalization forms");
   await fs.writeFile(path.join(notes.library, nfd, "中.poem"),
     `<!-- poem 1\nid: 11111111-1111-4111-8111-111111111111\n-->\n# 中\n\n`);
-  const listed = await notes.list(seed);
+  const listed = await notes.list([seed]);
   const inner = listed.notes.find((note: any) => note.title === "中");
   await notes.renameGroup("が", "ぎ");
   const file = notes.path(inner.id);

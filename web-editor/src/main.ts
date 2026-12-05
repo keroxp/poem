@@ -7,6 +7,7 @@ import type { Mark, Row } from "./note.ts";
 import { copiedRows, forgetCopy, pasteRich, rememberCopy, toHtml } from "./clipboard.ts";
 import { searchExtension, searchKeymap } from "./search.ts";
 import { handleLinkClick, noteDecorations } from "./decorations.ts";
+import { blankNote } from "./note-file.ts";
 import { format, linkAddress, linkContext, markActive, rubyContext, saveLink, saveRuby, serializeRange } from "./inline.ts";
 import { note } from "./note.ts";
 import {
@@ -14,7 +15,6 @@ import {
   activeBlock, selectAllMatches, stepLine, stepWord, toggleBlock,
 } from "./outline.ts";
 import { notationCheck } from "./notation.ts";
-import { makeLongSample, shortSample } from "./sample.ts";
 import "./style.css";
 import "./desktop.css";
 import "./list.css";
@@ -232,7 +232,6 @@ function installSidebarLayout() {
   };
 }
 
-const picker = $<HTMLSelectElement>("#sample");
 const position = $("#position");
 const lineCount = $("#line-count");
 const dialog = $<HTMLDialogElement>("#link-dialog");
@@ -511,7 +510,7 @@ const workspace = createWorkspace({
     toolbar: createPaneToolbar,
   } : {}),
   extensions,
-  rows: id => id === "long" ? makeLongSample() : id === emptyDoc ? [{ text: "" }, { text: "" }] : shortSample,
+  rows: () => [{ text: "" }, { text: "" }],
   splitTitle(direction) {
     const id = direction === "right" ? "split-right" : "split-down";
     const label = direction === "right" ? "エディタを右に分割" : "エディタを下に分割";
@@ -520,11 +519,9 @@ const workspace = createWorkspace({
   },
 });
 const view = () => workspace.activeView();
-workspace.show(workspace.activeGroup(), "short");
+workspace.show(workspace.activeGroup(), "draft");
 outlineView = desktop ? installOutlineView(view) : null;
-const noteButtons = desktop ? $$<HTMLButtonElement>("[data-sample]") : [];
 updateStatus(view());
-updateSidebar();
 
 // 本文の変更は文書ごとに1回だけ届く(同じ文書を複数のペインで開いていても)。
 workspace.onModelChange((id, state, tr) => {
@@ -532,44 +529,18 @@ workspace.onModelChange((id, state, tr) => {
     const before = tr.startState.field(note), current = state.field(note);
     if (tr.docChanged || before.rows !== current.rows || before.inline !== current.inline) library.changed(id, state);
   }
-  if (desktop && tr.docChanged && tr.changes.touchesRange(0, tr.startState.doc.line(1).to)) updateSidebar();
 });
 
 // 操作中のペイン、またはそのペインで表示する文書が変わったとき。
 workspace.onActive(() => {
   const current = view();
   const doc = workspace.activeGroup().doc;
-  if (doc === "short" || doc === "long") picker.value = doc;
   // 文書を開いていないとき(空の状態)は、文字装飾バーを出さない。
   document.documentElement.dataset.noDocument = String(doc === emptyDoc);
   updateStatus(current);
   scheduleToolbar(current);
-  updateSidebar();
   outlineView?.refresh();
 });
-
-function updateSidebar() {
-  const currentSample = workspace.activeGroup().doc;
-  for (const button of noteButtons) {
-    const sample = button.dataset.sample;
-    const active = currentSample === sample;
-    if (active) button.setAttribute("aria-current", "true");
-    else button.removeAttribute("aria-current");
-    const state = workspace.model(sample!);
-    if (state) button.querySelector(".desktop-note-title")!.textContent = state.doc.line(1).text || "無題";
-  }
-}
-
-for (const button of noteButtons) {
-  button.addEventListener("click", event => {
-    if (library && button.dataset.sample === "long") {
-      library.openSample(event.detail < 2 ? "preview" : "pin");
-      return;
-    }
-    selectSample(button.dataset.sample!);
-    view().focus();
-  });
-}
 
 const settings = desktop ? installEditorSettings(workspace, desktop, bindings, {
   onBackdropChange: active => layoutApi?.setBackdropChecked(active),
@@ -578,7 +549,7 @@ document.querySelector("[data-open-settings]")?.addEventListener("click", () => 
 if (desktop?.notes) {
   library = installLibrary({
     desktop: desktop as PoemDesktop & Required<Pick<PoemDesktop, "notes">>, workspace,
-    seed: workspace.model("short")!,
+    seeds: import.meta.env.DEV ? (await import("./sample.ts")).sampleNotes() : [blankNote],
   });
 }
 
@@ -655,26 +626,9 @@ desktop?.onEditCommand((command, id, arg) => {
   (command === "undo" ? workspace.undo : workspace.redo)(view());
 });
 
-// Web版の「文書」の切り替え(デスクトップ版では長文サンプルの一覧項目)。操作中のペインに表示する。
-function selectSample(sample: string) {
-  workspace.show(workspace.activeGroup(), sample);
-}
-
 function openInternal(title: string | null) {
-  if (title === null) return;
-  if (library?.openTitle(title)) return;
-  for (const [sample, original] of [["short", shortSample[0]!.text], ["long", "川沿いの観察ノート"]]) {
-    if (library && sample === "short") continue;
-    const loaded = workspace.model(sample!);
-    if ((loaded?.doc.line(1).text ?? original) === title) {
-      selectSample(sample!);
-      view().focus();
-      return;
-    }
-  }
+  if (title !== null) library?.openTitle(title);
 }
-
-picker.addEventListener("change", () => selectSample(picker.value));
 
 const editorActions = $(".editor-actions");
 editorActions.addEventListener("mousedown", event => {

@@ -11,8 +11,8 @@ import { emptyDoc } from "./workspace.ts";
 interface LibraryOptions {
   desktop: PoemDesktop & Required<Pick<PoemDesktop, "notes">>;
   workspace: Workspace;
-  /** 一覧を読み込む前に表示している文書。一覧が空のときの最初のメモにする。 */
-  seed: EditorState;
+  /** 保存先が空のときに最初に作るメモの内容(保存ファイルの文字列)。 */
+  seeds: string[];
 }
 interface TrashEntry { id: string; token: string; group: string }
 type NoteRecord = { title: string; preview?: string };
@@ -24,10 +24,8 @@ const collapsedKey = "poem-collapsed-groups";
 // 一覧のアイコンは、フォルダ・ファイル・見出しのボタンとも同じ寸法と線で描く。
 const fileIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
 const dragType = "application/x-poem-note";
-// 一覧に固定で並ぶ長文サンプルも、メモと同じようにタブで開く。
-const sampleId = "long";
 
-export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
+export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
   const list = $(".desktop-library");
   const status = $("#save-status");
   const notes = new Map<string, NoteItem>();
@@ -55,10 +53,8 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
 
   const currentDocument = () => workspace.activeGroup().doc;
 
-  const exists = (id: string) => notes.has(id) || id === sampleId;
-  const tabTitle = (id: string) => id === sampleId
-    ? document.querySelector(`[data-sample="${sampleId}"] .desktop-note-title`)?.textContent ?? "長文サンプル"
-    : displayTitle(notes.get(id)!);
+  const exists = (id: string) => notes.has(id);
+  const tabTitle = (id: string) => displayTitle(notes.get(id)!);
 
   // タブを閉じたとき、タイトルも本文も空のメモは、ゴミ箱へ移す(取り消しで戻せる)。
   // 開いている文書と未保存の内容は、いまの内容で調べ、それ以外は保存ファイルを読んで調べる。
@@ -227,13 +223,6 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
 
   // 文書を読み込んで、ペイン(指定がなければ操作中のペイン)に表示する。
   async function open(id: string, file?: NoteFile, focus = true, group = workspace.activeGroup(), mode?: "preview" | "pin"): Promise<boolean> {
-    if (id === sampleId) {
-      selectGroup(undefined);
-      requested.delete(group);
-      workspace.show(group, id, undefined, mode);
-      if (focus) group.view.focus();
-      return true;
-    }
     if (!notes.has(id)) return false;
     const ticket = Symbol();
     requested.set(group, ticket);
@@ -597,7 +586,7 @@ $(".desktop-sidebar").addEventListener("contextmenu", event => {
   });
   workspace.onActive(updateSelection);
   workspace.activeView().contentDOM.inert = true;
-  desktop.notes("list", encodeNote(seed)).then(async (result: NoteListResult) => {
+  desktop.notes("list", seeds).then(async (result: NoteListResult) => {
     skipped = result.skipped;
     for (const { text, ...item } of result.notes) notes.set(item.id, text === undefined ? item : { ...item, preview: textPreview(text) });
     groups.push(...result.groups);
@@ -630,7 +619,6 @@ $(".desktop-sidebar").addEventListener("contextmenu", event => {
 
   return {
     command, changed, updateSelection,
-    openSample: (mode?: "preview" | "pin") => open(sampleId, undefined, true, workspace.activeGroup(), mode).catch(report),
     openTitle(title: string) {
       const candidate = [...notes.values()].find(item => displayTitle(item) === title);
       if (!candidate) return false;

@@ -176,7 +176,7 @@ function requestClose(action) {
 function registerNotes() {
   const notes = new Notes(app.getPath("userData"));
   const operations = {
-    list: seed => notes.list(seed),
+    list: seeds => notes.list(seeds),
     open: id => notes.open(id),
     create: group => notes.create(group),
     createGroup: name => notes.createGroup(name),
