@@ -381,29 +381,56 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
   }
 
   const shortcutList = $("[data-shortcut-list]", dialog);
-  const shortcutStatus = $("[data-shortcut-status]", dialog);
   const resetShortcuts = $<HTMLButtonElement>("[data-reset-shortcuts]", dialog);
   let recording: { id: string } | null = null;
 
-  // 失敗の理由は、スクロールしても見えるよう、操作した行の直下にも出す。
-  function showShortcutStatus(message: string, failed = false, row?: Element | null) {
-    shortcutStatus.textContent = message;
-    shortcutStatus.dataset.failed = String(failed);
-    shortcutStatus.hidden = !message;
-    shortcutList.querySelectorAll(".shortcut-row-error").forEach(node => node.remove());
-    if (message && failed && row) {
-      const note = document.createElement("p");
-      note.className = "shortcut-row-error";
-      note.setAttribute("role", "alert");
-      note.textContent = message;
-      row.after(note);
-    }
+  // 失敗の理由は、操作中のキー欄にその場で出す。次の入力か再描画で消える。
+  function showKeyError(display: Element | null, message: string) {
+    if (!display) return;
+    display.textContent = message;
+    (display as HTMLElement).dataset.error = "true";
+  }
+
+  function keyCap(part: string) {
+    const cap = document.createElement("kbd");
+    // 記号はフォントで字形や位置が変わるので、アイコンで描く。
+    const symbol = keySymbols[part];
+    if (symbol) { cap.append(iconNode(symbol.icon)); cap.setAttribute("aria-label", symbol.name); }
+    else cap.textContent = part;
+    return cap;
+  }
+
+  // 録画中は、押されている修飾キーをキー欄に出す。
+  function showHeldModifiers(event: KeyboardEvent) {
+    const display = shortcutList.querySelector<HTMLElement>('.shortcut-keys[data-recording="true"]');
+    if (!display) return;
+    delete display.dataset.error;
+    const held = [event.ctrlKey && "Ctrl", event.altKey && "Alt", event.shiftKey && "Shift", event.metaKey && "Meta"].filter(Boolean);
+    if (!held.length) { display.textContent = "キーを押す…"; return; }
+    const combo = document.createElement("span");
+    combo.className = "shortcut-combo";
+    combo.append(...keyParts(`${held.join("-")}-a`).slice(0, -1).map(keyCap));
+    display.replaceChildren(combo, "…");
+  }
+
+  // 通常のキーを離したときは、直前のエラー表示を消さない。
+  function onRecordKeyUp(event: KeyboardEvent) {
+    if (/^(Shift|Control|Alt|Meta)$/.test(event.key)) showHeldModifiers(event);
+  }
+
+  function startListening() {
+    window.addEventListener("keydown", onRecordKey, true);
+    window.addEventListener("keyup", onRecordKeyUp, true);
+  }
+  function stopListening() {
+    window.removeEventListener("keydown", onRecordKey, true);
+    window.removeEventListener("keyup", onRecordKeyUp, true);
   }
 
   function stopRecording() {
     if (!recording) return;
     recording = null;
-    window.removeEventListener("keydown", onRecordKey, true);
+    stopListening();
     if (dialog.querySelector("[data-shortcut-list]:not([hidden])")) renderShortcuts();
   }
 
@@ -412,30 +439,28 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     event.stopPropagation();
     if (event.repeat) return;
     const { id } = recording!;
-    const row = shortcutList.querySelector('.shortcut-keys[data-recording="true"]')?.closest(".shortcut-row");
     const key = recordedKey(event);
-    if (!key) return;
+    if (!key) { showHeldModifiers(event); return; }
     if (event.key === "Escape" && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
       stopRecording();
       return;
     }
     if (!assignable(key)) {
-      showShortcutStatus("Cmd・Ctrl・Alt のいずれかを含むキーの組み合わせを押してください", true, row);
+      showKeyError(shortcutList.querySelector('.shortcut-keys[data-recording="true"]'), `${formatKey(key)} は修飾キーが必要です`);
       return;
     }
     if (reservedKey(key)) {
-      showShortcutStatus(`${formatKey(key)} はエディタの固定キーなので割り当てられません`, true, row);
+      showKeyError(shortcutList.querySelector('.shortcut-keys[data-recording="true"]'), `${formatKey(key)} は固定キーです`);
       return;
     }
     const other = bindings.conflict(id, key);
     if (other) {
-      showShortcutStatus(`「${other.label}」ですでに使われています。先にそちらの割り当てを変更してください`, true, row);
+      showKeyError(shortcutList.querySelector('.shortcut-keys[data-recording="true"]'), `${formatKey(key)} は「${other.label}」で使用中です`);
       return;
     }
     bindings.set(id, [key]);
     recording = null;
-    window.removeEventListener("keydown", onRecordKey, true);
-    showShortcutStatus("");
+    stopListening();
     renderShortcuts();
   }
 
@@ -474,23 +499,15 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
             }
             const combo = document.createElement("span");
             combo.className = "shortcut-combo";
-            for (const part of keyParts(key)) {
-              const cap = document.createElement("kbd");
-              // 記号はフォントで字形や位置が変わるので、アイコンで描く。
-              const symbol = keySymbols[part];
-              if (symbol) { cap.append(iconNode(symbol.icon)); cap.setAttribute("aria-label", symbol.name); }
-              else cap.textContent = part;
-              combo.append(cap);
-            }
+            combo.append(...keyParts(key).map(keyCap));
             display.append(combo);
           });
         }
         const startRecording = () => {
           if (recording?.id === command.id) { stopRecording(); return; }
-          if (recording) { recording = null; window.removeEventListener("keydown", onRecordKey, true); }
-          showShortcutStatus("");
-          recording = { id: command.id };
-          window.addEventListener("keydown", onRecordKey, true);
+          if (recording) { recording = null; stopListening(); }
+                    recording = { id: command.id };
+          startListening();
           renderShortcuts();
           shortcutList.querySelector<HTMLElement>('.shortcut-keys[data-recording="true"]')?.focus();
         };
@@ -509,12 +526,11 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
             stopRecording();
             const other = bindings.resetConflict(command.id);
             if (other) {
-              showShortcutStatus(`初期値のキーは「${other.label}」ですでに使われています。先にそちらの割り当てを変更してください`, true, shortcutList.querySelector(`.shortcut-row[data-command="${command.id}"]`));
+              showKeyError(display, `初期値は「${other.label}」で使用中です`);
               return;
             }
             bindings.reset(command.id);
-            showShortcutStatus("");
-            renderShortcuts();
+                        renderShortcuts();
           });
         } else {
           const label = `${command.label}のショートカットを変更`;
@@ -533,7 +549,6 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
   resetShortcuts.addEventListener("click", () => {
     stopRecording();
     bindings.resetAll();
-    showShortcutStatus("");
     renderShortcuts();
   });
 

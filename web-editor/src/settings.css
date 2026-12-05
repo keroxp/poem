@@ -164,7 +164,7 @@
 
 .settings-fields { display: grid; gap: 13px; }
 
-.shortcut-help, .shortcut-status, .proofreading-help, .proofreading-hint, .proofreading-status, .proofreading-count, .proofreading-empty {
+.shortcut-help, .proofreading-help, .proofreading-hint, .proofreading-status, .proofreading-count, .proofreading-empty {
   margin: 0;
   color: var(--muted);
   font-size: 0.8125rem;
@@ -265,7 +265,6 @@
 
 .settings-shortcuts { display: grid; gap: 12px; padding: 14px 20px 22px; font-size: 0.875rem; }
 .settings-shortcuts > button { justify-self: start; font-size: 0.8125rem; }
-.shortcut-status[data-failed="true"] { color: var(--error); }
 .shortcut-groups { display: grid; gap: 12px; }
 
 .shortcut-group {
@@ -310,10 +309,10 @@
   font-size: var(--editor-font-size);
   line-height: 1;
 }
-.shortcut-row-error { margin: -3px 0 0; color: var(--error); font-size: 0.8125rem; text-align: right; }
 .shortcut-or { color: var(--muted); font-size: 0.8125rem; }
 .shortcut-keys[data-recording="true"] { color: var(--accent); }
 .shortcut-keys[data-empty="true"] { color: var(--muted); }
+.shortcut-keys[data-error="true"] { color: var(--error); }
 .shortcut-row[data-customized="true"] .shortcut-keys kbd { font-weight: 650; }
 .shortcut-row .list-row-action {
   display: grid;
