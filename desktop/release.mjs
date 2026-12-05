@@ -67,8 +67,11 @@ try {
       directories: { app: appDir, output: path.join(root, ".build", "release"), buildResources: assets },
       asar: true,
       npmRebuild: false,
+      // 証明書の指定を誤ると electron-builder は警告だけで未署名のまま続けるので、公開時は失敗させる。
+      forceCodeSigning: values.publish === "always" && !values["allow-unsigned"],
       // GitHub への公開設定があると、自動更新用の app-update.yml が同梱される。自動更新はないので、
       // 署名の前(利用者の afterPack は electron-builder 自身の処理の後に走る)に取り除く。
+      // macOS・Windows で効く。Linux の AppImage はターゲットのビルド中に書くので残る。
       afterPack: ({ packager, appOutDir }) => rm(path.join(packager.getResourcesDir(appOutDir), "app-update.yml"), { force: true }),
       // Electron の言語リソースは、アプリの表示に合わせて日本語と英語だけを同梱する。
       electronLanguages: ["ja", "en", "en-US"],
