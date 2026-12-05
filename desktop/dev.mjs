@@ -70,7 +70,7 @@ function stop(code) {
 }
 
 let timer;
-for (const file of ["main.cjs", "preload.cjs", "notes.cjs"]) {
+for (const file of ["main.cjs", "preload.cjs", "notes.cjs", "updater.cjs"]) {
   watch(path.join(here, file), () => {
     clearTimeout(timer);
     timer = setTimeout(() => {

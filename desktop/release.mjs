@@ -3,8 +3,9 @@
 // --publish always を付けると GitHub Releases の下書きに成果物を上げる(GH_TOKEN が必要)。
 // 署名と公証は環境変数で指定する(desktop/README.md の「署名と公証」)。証明書がなければ
 // macOS はアドホック署名、Windows は未署名になる。未署名の公開には --allow-unsigned が要る。
+// アプリは公開されたリリースを electron-updater で確かめる(desktop/updater.cjs)。macOS の自動更新は
+// Developer ID で署名した版どうしでしか動かない。
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { rm } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { build } from "electron-builder";
@@ -53,6 +54,7 @@ try {
     branch: tag ?? git("rev-parse", "--abbrev-ref", "HEAD"),
     commit: git("rev-parse", "--short=12", "HEAD"),
     dirty,
+    release: true,
   });
   const licenses = path.join(staging, "licenses");
   writeLicenses(licenses);
@@ -69,10 +71,6 @@ try {
       npmRebuild: false,
       // 証明書の指定を誤ると electron-builder は警告だけで未署名のまま続けるので、公開時は失敗させる。
       forceCodeSigning: values.publish === "always" && !values["allow-unsigned"],
-      // GitHub への公開設定があると、自動更新用の app-update.yml が同梱される。自動更新はないので、
-      // 署名の前(利用者の afterPack は electron-builder 自身の処理の後に走る)に取り除く。
-      // macOS・Windows で効く。Linux の AppImage はターゲットのビルド中に書くので残る。
-      afterPack: ({ packager, appOutDir }) => rm(path.join(packager.getResourcesDir(appOutDir), "app-update.yml"), { force: true }),
       // Electron の言語リソースは、アプリの表示に合わせて日本語と英語だけを同梱する。
       electronLanguages: ["ja", "en", "en-US"],
       extraResources: [
@@ -81,8 +79,8 @@ try {
       ],
       artifactName: "Poem-${version}-${os}-${arch}.${ext}",
       mac: {
-        // 自動更新はないので、更新用の zip は作らない。
-        target: [{ target: "dmg", arch: ["arm64", "x64"] }],
+        // dmg は初回のインストール用。自動更新(electron-updater)は zip と latest-mac.yml を使う。
+        target: [{ target: "dmg", arch: ["arm64", "x64"] }, { target: "zip", arch: ["arm64", "x64"] }],
         category: "public.app-category.productivity",
         icon: path.join(assets, "Poem.icns"),
         // 証明書がない間はアドホック署名。Hardened Runtime はTeam IDのない署名では使えない。
@@ -99,7 +97,7 @@ try {
         target: [{ target: "nsis", arch: ["x64", "arm64"] }],
         icon: path.join(assets, "poem.ico"),
       },
-      nsis: { artifactName: "Poem-${version}-win-${arch}-setup.${ext}", differentialPackage: false },
+      nsis: { artifactName: "Poem-${version}-win-${arch}-setup.${ext}" },
       linux: {
         target: [{ target: "AppImage", arch: ["x64", "arm64"] }],
         icon: path.join(assets, "poem.png"),

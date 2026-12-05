@@ -5,6 +5,7 @@ const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, s
 
 const { Notes } = require("./notes.cjs");
 const { Wallpaper } = require("./wallpaper.cjs");
+const { createUpdater } = require("./updater.cjs");
 
 // 開発時は dev.mjs が Vite の開発サーバーとビルド情報を環境変数で渡す。
 const devServer = process.env.VITE_DEV_SERVER_URL && new URL(process.env.VITE_DEV_SERVER_URL);
@@ -20,6 +21,10 @@ const linuxIcon = process.platform === "linux"
   : undefined;
 // パッケージ版は、Poem と同梱ライブラリのライセンス表示を resources/licenses に持つ。
 const licenses = app.isPackaged ? path.join(process.resourcesPath, "licenses") : undefined;
+// 自動更新は配布版(release.mjs のビルド)だけで使う。POEM_UPDATE_CONFIG は動作確認用。
+const updateConfig = process.env.POEM_UPDATE_CONFIG;
+let updater;
+let installUpdate = false;
 let editorWindow;
 let closing;
 let closeTimer;
@@ -135,8 +140,16 @@ const flushTimeout = 5000;
 
 function finishClose(action) {
   allowClose = true;
-  if (action === "quit") app.quit();
+  if (action === "quit" && installUpdate) updater.quitAndInstall();
+  else if (action === "quit") app.quit();
   else editorWindow?.close();
+}
+
+// ダウンロード済みの更新を入れる。メモの保存を済ませてから終了し、入れ替えて再起動する。
+function installDownloadedUpdate() {
+  installUpdate = true;
+  if (editorWindow) requestClose("quit");
+  else finishClose("quit");
 }
 
 // 保存が終わらなかった(失敗した・レンダラーが応答しない)ときに、終了するかどうかを確かめる。
@@ -154,6 +167,7 @@ async function confirmDiscard(action) {
       cancelId: 0,
     });
     if (response === 1) finishClose(action);
+    else installUpdate = false;
   } finally {
     askingDiscard = false;
   }
@@ -290,6 +304,7 @@ function setMenu() {
       label: app.name,
       submenu: [
         { role: "about" },
+        ...(updater ? [{ label: "アップデートを確認…", click: () => updater.check(true) }] : []),
         { type: "separator" },
         edit("設定…", "settings", "CmdOrCtrl+,"),
         { type: "separator" },
@@ -367,15 +382,20 @@ function setMenu() {
       ],
     },
     { role: "windowMenu", label: "ウィンドウ" },
-    ...(licenses && existsSync(licenses) ? [{
-      role: "help",
-      label: "ヘルプ",
-      submenu: [{
-        label: "ライセンス情報",
-        click: () => shell.openPath(licenses).then(error => { if (error) console.error("Could not open licenses", error); }),
-      }],
-    }] : []),
+    ...helpMenu(),
   ]));
+}
+
+function helpMenu() {
+  const items = [
+    ...(licenses && existsSync(licenses) ? [{
+      label: "ライセンス情報",
+      click: () => shell.openPath(licenses).then(error => { if (error) console.error("Could not open licenses", error); }),
+    }] : []),
+    // macOS ではアプリメニューに置く。
+    ...(updater && !mac ? [{ label: "アップデートを確認…", click: () => updater.check(true) }] : []),
+  ];
+  return items.length ? [{ role: "help", label: "ヘルプ", submenu: items }] : [];
 }
 
 function createWindow(background = false) {
@@ -451,6 +471,9 @@ if (!app.requestSingleInstanceLock()) {
     registerOutlineShortcuts();
     registerViewMenu();
     registerNotes();
+    if (build.release || updateConfig) {
+      updater = createUpdater({ window: () => editorWindow, install: installDownloadedUpdate, configPath: updateConfig });
+    }
     setMenu();
     app.setAboutPanelOptions({
       applicationName: build.name,
@@ -460,6 +483,7 @@ if (!app.requestSingleInstanceLock()) {
       credits: "GNU General Public License バージョン3以降で配布しています。同梱ライブラリのライセンスは「ヘルプ」メニューの「ライセンス情報」から確認できます。",
     });
     createWindow(process.argv.includes("--background"));
+    updater?.start();
     app.on("activate", () => { if (!editorWindow) createWindow(); });
   });
   app.on("window-all-closed", () => { if (!mac) app.quit(); });

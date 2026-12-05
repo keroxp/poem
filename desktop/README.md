@@ -50,15 +50,26 @@ make dev
 
 | OS | 成果物 | アーキテクチャ |
 |---|---|---|
-| macOS | `.dmg` | arm64・x64 |
+| macOS | `.dmg`（インストール用）・`.zip`（自動更新用） | arm64・x64 |
 | Windows | NSIS インストーラ（`-setup.exe`） | x64・arm64 |
 | Linux | AppImage | x64・arm64 |
 
 保存先は、macOS では主チェックアウトの `main` と同じ `~/Library/Application Support/Poem/`、Windows では `%APPDATA%\Poem\`、Linux では `~/.config/Poem/` です。配布版を手元で起動すると通常版のメモを使うので、動作確認はワークツリー版で行ってください。
 
-自動更新の仕組みはないため、macOS では更新用のファイル（`.zip`・`.blockmap`・`latest-mac.yml`・アプリ内の `app-update.yml`）を作りません。Windows では差分更新用の `.blockmap` を作りませんが、electron-builder が `latest.yml` を作り、公開時に上げます。Linux の AppImage には `app-update.yml` と `latest-linux.yml` が残ります。どちらも使われないだけで害はありません。Electron の言語リソースは日本語と英語だけを同梱します。
+Electron の言語リソースは日本語と英語だけを同梱します。
 
-アプリの `resources/licenses/` に、Poem のライセンス（`LICENSE.txt`）と、エディタに含まれるライブラリのライセンス表示（`THIRD_PARTY_NOTICES.txt`）を同梱します。後者はビルド時に `web-editor/package-lock.json` から作ります。アプリでは「ヘルプ」メニューの「ライセンス情報」で開けます。
+アプリの `resources/licenses/` に、Poem のライセンス（`LICENSE.txt`）と、アプリに含まれるライブラリのライセンス表示（`THIRD_PARTY_NOTICES.txt`）を同梱します。後者はビルド時に `web-editor/package-lock.json` と `desktop/package-lock.json` から作ります。アプリでは「ヘルプ」メニューの「ライセンス情報」で開けます。
+
+### 自動更新
+
+配布版は [electron-updater](https://www.electron.build/auto-update) で、`keroxp/poem` の GitHub Releases に公開されたリリースを確かめます。下書きとプレリリースは対象外です。リポジトリが非公開の間は、アプリから取得できません。
+
+- 起動して10秒後と、その後6時間ごとに確かめます。新しい版があれば知らせ、「ダウンロード」を選ぶと取得します。「あとで」を選んだ版は、起動している間は再び尋ねません。
+- 取得が済むと「再起動して更新」を勧めます。選ぶとメモを保存してから終了し、入れ替えて起動します。「あとで」を選ぶと、次に終了したときに入れ替えます。
+- 手動では、macOS はアプリメニュー、Windows・Linux は「ヘルプ」メニューの「アップデートを確認…」で確かめます。
+- 更新に使うファイルは、electron-builder が作る `latest-mac.yml`・`latest.yml`・`latest-linux.yml`、アプリ内の `app-update.yml`、macOS の `.zip`、差分取得用の `.blockmap` です。どれも Releases に上げます。
+- macOS の自動更新は、Developer ID で署名した版どうしでしか動きません。アドホック署名の版は手動で入れ替えてください。Linux は AppImage で起動したときだけ更新できます。
+- 動作確認では、`POEM_UPDATE_CONFIG` に更新の設定ファイル（`app-update.yml` と同じ形式。例: `provider: generic` と `url:`）のパスを入れて起動すると、配布版でなくても更新を確かめます。
 
 ### 署名と公証
 
@@ -88,7 +99,7 @@ spctl --assess --type execute --verbose ".build/release/mac-arm64/Poem.app"
 1. `desktop/package.json` の `version` を上げてコミットし、`main` に入れる。
 2. そのコミットに同じ版のタグ（例: `v0.1.0`）を付けて push する。
 3. 各OSのビルド環境で、タグをチェックアウトし、署名と公証の環境変数を設定して `GH_TOKEN=<トークン> npm --prefix desktop run release -- --publish always` を実行する。GitHub Releases の下書きに成果物が上がります。HEAD に `version` と同じタグがないとき、未コミットの変更があるとき、署名の証明書がないときは公開せずに止まります。
-4. 下書きを確認して公開する。
+4. 下書きを確認して公開する。公開すると、配布版のアプリが更新として見つけます。macOS・Windows・Linux の成果物は同じ下書きにそろえてから公開してください。
 
 Windowsでは [ICO](assets/poem.ico) を実行ファイルに埋め込みます。Linuxでは [透過PNG](assets/poem.png) を `resources/poem.png` に同梱し、ウィンドウアイコンに使います。配布用ランチャーには同じPNGか、拡大縮小できる [SVG原稿](assets/poem.svg) を使えます。
 
