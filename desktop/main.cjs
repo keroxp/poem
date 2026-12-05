@@ -1,7 +1,7 @@
 const { readdirSync } = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { app, BrowserWindow, ipcMain, Menu, nativeTheme, net, protocol, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, shell } = require("electron");
 
 const { Notes } = require("./notes.cjs");
 const { Wallpaper } = require("./wallpaper.cjs");
@@ -18,6 +18,8 @@ const linuxIcon = process.platform === "linux"
   : undefined;
 let editorWindow;
 let closing;
+let closeTimer;
+let askingDiscard = false;
 let allowClose = false;
 
 app.setName(build.name);
@@ -125,12 +127,49 @@ function registerWallpaper() {
   });
 }
 
+const flushTimeout = 5000;
+
+function finishClose(action) {
+  allowClose = true;
+  if (action === "quit") app.quit();
+  else editorWindow?.close();
+}
+
+// 保存が終わらなかった(失敗した・レンダラーが応答しない)ときに、終了するかどうかを確かめる。
+async function confirmDiscard(action) {
+  if (askingDiscard || !editorWindow) return;
+  askingDiscard = true;
+  try {
+    const quit = action === "quit";
+    const { response } = await dialog.showMessageBox(editorWindow, {
+      type: "warning",
+      message: "保存できなかった変更があります",
+      detail: `このまま${quit ? "終了する" : "閉じる"}と、保存されていない変更は失われます。`,
+      buttons: [quit ? "終了しない" : "閉じない", quit ? "保存せずに終了" : "保存せずに閉じる"],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (response === 1) finishClose(action);
+  } finally {
+    askingDiscard = false;
+  }
+}
+
 function requestClose(action) {
   if (closing) {
     if (action === "quit") closing = action;
     return;
   }
+  if (askingDiscard) return;
   closing = action;
+  clearTimeout(closeTimer);
+  // レンダラーが応答しなくても、以後の終了要求を受け付けられるようにする。
+  closeTimer = setTimeout(() => {
+    if (!closing) return;
+    const pending = closing;
+    closing = undefined;
+    confirmDiscard(pending);
+  }, flushTimeout);
   editorWindow.webContents.send("flush-notes");
 }
 
@@ -215,11 +254,13 @@ function registerNotes() {
     if (!fromEditor(event) || !closing) return;
     const action = closing;
     closing = undefined;
-    if (success !== true) return;
+    clearTimeout(closeTimer);
+    if (success !== true) {
+      await confirmDiscard(action);
+      return;
+    }
     await notes.tail;
-    allowClose = true;
-    if (action === "quit") app.quit();
-    else editorWindow.close();
+    finishClose(action);
   });
   app.on("before-quit", event => {
     if (editorWindow && !allowClose && !editorWindow.webContents.isCrashed()) {
@@ -355,6 +396,7 @@ function createWindow(background = false) {
   window.on("closed", () => {
     editorWindow = undefined;
     closing = undefined;
+    clearTimeout(closeTimer);
   });
   window.on("page-title-updated", event => event.preventDefault());
   // 開発時はViteのフルリロード(同じオリジンへの再読み込み)だけ許す。

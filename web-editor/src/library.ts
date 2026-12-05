@@ -1,7 +1,9 @@
 import type { EditorState } from "@codemirror/state";
 import { confirmDialog } from "./confirm-dialog.ts";
 import { $ } from "./dom.ts";
-import { bodyIsEmpty, bodyPreview, decodeNote, encodeNote, textBodyIsEmpty, textPreview } from "./note-file.ts";
+import { bodyPreview, decodeNote, encodeNote, noteIsEmpty, textNoteIsEmpty, textPreview } from "./note-file.ts";
+import { NoteFormatError } from "./note-format.ts";
+import type { Row } from "./note.ts";
 import type { NoteFile, NoteListResult, NoteSummary, PoemDesktop } from "./types.ts";
 import type { Group, Workspace } from "./workspace.ts";
 import { emptyDoc } from "./workspace.ts";
@@ -58,13 +60,13 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     ? document.querySelector(`[data-sample="${sampleId}"] .desktop-note-title`)?.textContent ?? "長文サンプル"
     : displayTitle(notes.get(id)!);
 
-  // タブを閉じたとき、本文が空のメモは、ゴミ箱へ移す(取り消しで戻せる)。
+  // タブを閉じたとき、タイトルも本文も空のメモは、ゴミ箱へ移す(取り消しで戻せる)。
   // 開いている文書と未保存の内容は、いまの内容で調べ、それ以外は保存ファイルを読んで調べる。
   // どのペインのタブにも残っていないメモだけを調べる。
   async function discardIfEmpty(id: string) {
     if (!notes.has(id) || workspace.isOpen(id)) return;
     const state = workspace.model(id) ?? pending.get(id);
-    const empty = state ? bodyIsEmpty(state.doc) : textBodyIsEmpty((await desktop.notes("open", id) as NoteFile).text);
+    const empty = state ? noteIsEmpty(state.doc) : textNoteIsEmpty((await desktop.notes("open", id) as NoteFile).text);
     if (empty && !workspace.isOpen(id)) await trash(id);
   }
 
@@ -235,7 +237,20 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     if (!notes.has(id)) return false;
     const ticket = Symbol();
     requested.set(group, ticket);
-    const rows = workspace.hasModel(id) ? undefined : decodeNote((file ?? await desktop.notes("open", id) as NoteFile).text);
+    let rows: Row[] | undefined;
+    if (!workspace.hasModel(id)) {
+      const text = (file ?? await desktop.notes("open", id) as NoteFile).text;
+      try { rows = decodeNote(text); }
+      catch (error) {
+        if (!(error instanceof NoteFormatError)) throw error;
+        // どのメモが、ファイルのどこで読めないかを示す。
+        console.error(error);
+        if (requested.get(group) === ticket) requested.delete(group);
+        const note = notes.get(id);
+        message(`「${note ? displayTitle(note) : "メモ"}」を開けませんでした。ファイルの${error.line}行目の形式が正しくありません`);
+        return false;
+      }
+    }
     if (requested.get(group) !== ticket || !notes.has(id) || !workspace.contains(group)) return false;
     requested.delete(group);
     workspace.show(group, id, rows, mode);
@@ -251,10 +266,13 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
     clearTimeout(timer);
     saving = saving.then(async () => {
       let success = true;
+      const conflicts: string[] = [];
       for (const [id, state] of [...pending]) {
         if (!notes.has(id)) continue;
         try {
-          await desktop.notes("save", id, encodeNote(state));
+          const saved = await desktop.notes("save", id, encodeNote(state)) as { conflict?: boolean } | undefined;
+          // 外部で書き換えられていたファイルは上書きせず、別のファイルに保存している。
+          if (saved?.conflict) conflicts.push(displayTitle(notes.get(id)!));
           if (pending.get(id) === state) pending.delete(id);
         } catch (error) {
           console.error(error);
@@ -262,6 +280,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
         }
       }
       if (!success) message("保存できませんでした。⌘S で再試行");
+      else if (conflicts.length) message(`「${conflicts[0]}」は外部で変更されていたため、別のファイル(競合)に保存しました`);
       else if (!pending.size) message(skipped ? `${skipped}件のファイルを開けませんでした` : "保存済み");
       return success;
     });
@@ -589,7 +608,8 @@ $(".desktop-sidebar").addEventListener("contextmenu", event => {
     if (restored) {
       // ペインごとに、前回表示していた文書を開く。
       for (const { group, doc } of restored) {
-        if (doc) await open(doc, undefined, false, group);
+        // 1つのペインで開けなくても、残りのペインの復元を続ける。
+        if (doc) await open(doc, undefined, false, group).catch(report);
         else blank(group);
       }
       if (restored.every(({ doc }) => !doc)) {

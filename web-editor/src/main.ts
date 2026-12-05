@@ -32,7 +32,7 @@ import { activeEditor } from "./active-editor.ts";
 import type { Group, SplitDirection } from "./workspace.ts";
 import { createWorkspace, emptyDoc } from "./workspace.ts";
 import type { PanelLayout } from "./panel-layout.ts";
-import { clampSize, parseLayout } from "./panel-layout.ts";
+import { clampSize, editorMinHeight, editorMinWidth, fitSize, parseLayout } from "./panel-layout.ts";
 import { shapeDefaultsCss } from "./theme.ts";
 import "./ui.css";
 
@@ -55,6 +55,8 @@ interface SideSpec {
   sign: number;
   keys: [string, string];
   measure(box: DOMRect): number;
+  /** このパネルに使ってよい大きさの上限(エディタの最小サイズを残した残り)。 */
+  room(): number;
 }
 type Command = (view: EditorView) => boolean;
 
@@ -91,11 +93,15 @@ if (desktop) {
 function installSidebarLayout() {
   const root = document.documentElement;
   const key = "poem-sidebar-layout";
+  // 保存する値は min〜max に収める。表示する値は、さらにウィンドウ内にエディタの最小サイズを残す(room)。
   const clamp = (side: SideSpec, size: number) => clampSize(side.min, side.max, size);
+  const fit = (side: SideSpec, size: number) => fitSize(side.min, side.max, size, side.room());
+  // 開いている他方のパネルが占める幅(実測)。閉じていれば 0。
+  const shownWidth = (side: SideSpec) => root.dataset[side.open] === "true" ? side.measure(side.aside.getBoundingClientRect()) : 0;
   const sides: Record<Side, SideSpec> = {
-    left: { aside: sidebar, toggle: ".sidebar-toggle:not([data-side])", min: 160, max: 480, open: "sidebarOpen", openDefault: true, variable: "--sidebar-width", width: "width", edge: (event: PointerEvent) => event.clientX, sign: 1, keys: ["ArrowLeft", "ArrowRight"], measure: (box: DOMRect) => box.width },
-    right: { aside: $(".desktop-right-sidebar"), toggle: '.sidebar-toggle[data-side="right"]', min: 160, max: 480, open: "rightOpen", openDefault: false, variable: "--right-sidebar-width", width: "rightWidth", edge: (event: PointerEvent) => innerWidth - event.clientX, sign: -1, keys: ["ArrowLeft", "ArrowRight"], measure: (box: DOMRect) => box.width },
-    bottom: { aside: $(".desktop-bottom-panel"), toggle: '.sidebar-toggle[data-side="bottom"]', min: 80, max: 520, open: "bottomOpen", openDefault: false, variable: "--bottom-panel-height", width: "bottomHeight", edge: (event: PointerEvent) => innerHeight - event.clientY - 32, sign: -1, keys: ["ArrowUp", "ArrowDown"], measure: (box: DOMRect) => box.height },
+    left: { aside: sidebar, toggle: ".sidebar-toggle:not([data-side])", min: 160, max: 480, open: "sidebarOpen", openDefault: true, variable: "--sidebar-width", width: "width", edge: (event: PointerEvent) => event.clientX, sign: 1, keys: ["ArrowLeft", "ArrowRight"], measure: (box: DOMRect) => box.width, room: () => innerWidth - editorMinWidth - shownWidth(sides.right) },
+    right: { aside: $(".desktop-right-sidebar"), toggle: '.sidebar-toggle[data-side="right"]', min: 160, max: 480, open: "rightOpen", openDefault: false, variable: "--right-sidebar-width", width: "rightWidth", edge: (event: PointerEvent) => innerWidth - event.clientX, sign: -1, keys: ["ArrowLeft", "ArrowRight"], measure: (box: DOMRect) => box.width, room: () => innerWidth - editorMinWidth - shownWidth(sides.left) },
+    bottom: { aside: $(".desktop-bottom-panel"), toggle: '.sidebar-toggle[data-side="bottom"]', min: 80, max: 520, open: "bottomOpen", openDefault: false, variable: "--bottom-panel-height", width: "bottomHeight", edge: (event: PointerEvent) => innerHeight - event.clientY - 32, sign: -1, keys: ["ArrowUp", "ArrowDown"], measure: (box: DOMRect) => box.height, room: () => innerHeight - 32 - editorMinHeight },
   };
   const layout: PanelLayout = parseLayout(localStorage.getItem(key));
   const apply = (persist = true) => {
@@ -103,9 +109,14 @@ function installSidebarLayout() {
       const open = layout[side.open] ?? side.openDefault;
       root.dataset[side.open] = String(open);
       side.aside.hidden = false;
-      if (layout[side.width]) root.style.setProperty(side.variable, clamp(side, layout[side.width]) + "px");
-      else root.style.removeProperty(side.variable);
       $(side.toggle).setAttribute("aria-pressed", String(open));
+    }
+    // 幅は左右の関係で決まるので、二回に分けて当てる(一回目の結果を、もう一方の実測に使うため)。
+    for (let pass = 0; pass < 2; pass++) {
+      for (const side of Object.values(sides)) {
+        if (layout[side.width] !== undefined) root.style.setProperty(side.variable, fit(side, layout[side.width]) + "px");
+        else root.style.removeProperty(side.variable);
+      }
     }
     root.dataset.formatOpen = String(layout.formatOpen ?? true);
     if (persist) {
@@ -200,6 +211,8 @@ function installSidebarLayout() {
     });
   }
   apply();
+  // ウィンドウの大きさが変わったら、エディタの最小サイズを残すように表示を当て直す(保存はしない)。
+  window.addEventListener("resize", () => apply(false));
   return {
     toggleView(id: string) {
       if (id === "format-bar") {

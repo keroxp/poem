@@ -469,13 +469,17 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
     const index = all.indexOf(group);
     tree = removeLeaf(tree, group);
     const remaining = leaves();
+    // フォーカスの判定は要素を付け替える前に行い、focus() は layout() の後で呼ぶ。
+    // 先に focus() すると、layout() の replaceChildren で要素が外れてフォーカスが body に落ちる。
+    let focusNext: Group | undefined;
     if (active === group) {
-      const next = remaining[Math.min(index, remaining.length - 1)]!;
-      setActive(next);
-      if (document.activeElement === document.body || group.element.contains(document.activeElement)) next.view.focus();
+      focusNext = remaining[Math.min(index, remaining.length - 1)]!;
+      setActive(focusNext);
+      if (!(document.activeElement === document.body || group.element.contains(document.activeElement))) focusNext = undefined;
     }
     dispose(group);
     layout();
+    focusNext?.view.focus();
     for (const id of group.tabs) if (!isOpen(id)) source?.closed(id);
   }
 

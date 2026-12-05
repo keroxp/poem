@@ -454,3 +454,32 @@ test("undo and redo restore the formatting of an entire typing group", () => {
   assert.equal(view.row(2).text, "Headingab");
   assert.deepEqual(view.row(2).spans, [{ mark: "bold", from: 7, to: 9, value: true }]);
 });
+
+test("code lines carry no inline decoration", () => {
+  const code = { ...plain, kind: "code" as const };
+  const view = editor([text("Title"), { text: "const x", style: code, spans: [] }, text("plain bold")]);
+  view.at(2, 0, 5);
+  format(view, "bold");
+  assert.deepEqual(view.row(2).spans, []);
+  assert.equal(markActive(view.state, "bold"), false);
+  assert.equal(rubyContext(view), null);
+  view.at(2, 3);
+  format(view, "bold");
+  view.type("y");
+  assert.deepEqual(view.row(2).spans, []);
+
+  const bold: Span[] = [{ mark: "bold", from: 6, to: 10, value: true }, { mark: "ruby", from: 0, to: 5, value: "よみ" }];
+  const mixed = editor([text("Title"), text("plain bold", 0, bold)]);
+  mixed.at(2, 0);
+  toggleBlock(mixed, "code");
+  assert.equal(styleAt(mixed.state, 2).kind, "code");
+  assert.deepEqual(mixed.row(2).spans, []);
+  undo(mixed);
+  assert.equal(styleAt(mixed.state, 2).kind, "text");
+  assert.deepEqual(mixed.row(2).spans, bold);
+
+  const quoted = editor([text("Title"), text("plain bold", 0, bold)]);
+  quoted.at(2, 0);
+  toggleBlock(quoted, "quote");
+  assert.deepEqual(quoted.row(2).spans, bold);
+});

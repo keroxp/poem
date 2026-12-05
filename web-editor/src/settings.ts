@@ -9,7 +9,7 @@ import { $, $$ } from "./dom.ts";
 import type { createBindings } from "./keybindings.ts";
 import type { ColorCustomizations, ColorKey, FontKey, ListedTheme, NumberField, RemovedUserTheme, Settings, ShapeCustomizations, TextField } from "./theme.ts";
 import type { PoemDesktop } from "./types.ts";
-import { assignable, commands, formatKey, groupNames, recordedKey } from "./keybindings.ts";
+import { assignable, commands, formatKey, groupNames, recordedKey, reservedKey } from "./keybindings.ts";
 import { notationRules, builtinRules } from "./notation-config.ts";
 import { addRules, maxCustomRules, parseRules, removeCustomRule, ruleProblem, setBuiltinEnabled } from "./notation-rules.ts";
 import { builtinThemes } from "./builtin-themes.ts";
@@ -402,6 +402,10 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     }
     if (!assignable(key)) {
       showShortcutStatus("Cmd・Ctrl・Alt のいずれかを含むキーの組み合わせを押してください", true);
+      return;
+    }
+    if (reservedKey(key)) {
+      showShortcutStatus(`${formatKey(key)} はエディタの固定キーなので割り当てられません`, true);
       return;
     }
     const other = bindings.conflict(id, key);

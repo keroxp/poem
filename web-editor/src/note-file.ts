@@ -18,9 +18,9 @@ export function bodyPreview(doc: Text, limit = 20) {
   return previewOf(lines);
 }
 
-// 本文(2行目以降)に、空白以外の文字が1つもない。
-export function bodyIsEmpty(doc: Text) {
-  for (let number = 2; number <= doc.lines; number++) if (doc.line(number).text.trim()) return false;
+// タイトルにも本文にも、空白以外の文字が1つもない。
+export function noteIsEmpty(doc: Text) {
+  for (let number = 1; number <= doc.lines; number++) if (doc.line(number).text.trim()) return false;
   return true;
 }
 
@@ -36,9 +36,12 @@ export function decodeNote(text: string): Row[] {
   return [{ text: title }, ...(rows.length ? rows : [{ text: "" }])];
 }
 
-// 保存ファイルの本文に、空白以外の文字が1つもない。読めないファイルは空とみなさない。
-export function textBodyIsEmpty(text: string) {
-  try { return parseNote(text).rows.every(row => !row.text.trim()); }
+// 保存ファイルのタイトルと本文に、空白以外の文字が1つもない。読めないファイルは空とみなさない。
+export function textNoteIsEmpty(text: string) {
+  try {
+    const { title, rows } = parseNote(text);
+    return !title.trim() && rows.every(row => !row.text.trim());
+  }
   catch { return false; }
 }
 
