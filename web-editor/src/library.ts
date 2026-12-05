@@ -55,7 +55,7 @@ export function installLibrary({ desktop, workspace, seed }: LibraryOptions) {
 
   const currentDocument = () => workspace.activeGroup().doc;
 
-  const exists = (id: string) => notes.has(id) || id === sampleId;
+  const exists = (id: string) => notes.has(id) || (Boolean(desktop.debug) && id === sampleId);
   const tabTitle = (id: string) => id === sampleId
     ? document.querySelector(`[data-sample="${sampleId}"] .desktop-note-title`)?.textContent ?? "長文サンプル"
     : displayTitle(notes.get(id)!);

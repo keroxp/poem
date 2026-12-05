@@ -31,12 +31,13 @@ export function installDevDesktop() {
   };
   const file = (item: StoredNote): NoteFile => ({ ...entry(item), text: item.text });
 
+  const debug = new URLSearchParams(location.search).get("debug") !== "0";
   const editListeners: ((command: string, id?: string, arg?: string) => void)[] = [];
   const emit = (command: string, id?: string, arg?: string) => editListeners.forEach(listener => listener(command, id, arg));
 
   const notes: Record<string, (...args: any[]) => unknown> = {
     list(seed: string) {
-      if (!Object.keys(store.notes).length) {
+      if (debug && !Object.keys(store.notes).length) {
         const id = crypto.randomUUID();
         store.notes[id] = { id, text: seed, modified: Date.now() };
         persist();
@@ -207,6 +208,8 @@ export function installDevDesktop() {
 
   const desktop: PoemDesktop = {
     wallpaper: devWallpaper,
+    // ?debug=0 で配布版と同じ表示(長文サンプルと初回のサンプルメモなし)を確かめる。
+    debug,
     platform: /Mac/.test(navigator.platform) ? "darwin" : /Win/.test(navigator.platform) ? "win32" : "linux",
     setOutlineShortcuts() {},
     setViewMenu() {},

@@ -15,6 +15,8 @@ export interface ViewMenuState { checked: Record<string, boolean>; shortcuts: Re
 
 export interface PoemDesktop {
   platform: string;
+  /** 動作確認用の長文サンプルと初回のサンプルメモを出すか(ワークツリー版・開発版・--debug 起動)。 */
+  debug?: boolean;
   wallpaper?(command: "read" | "save" | "remove", bytes?: Uint8Array, type?: string): Promise<string | null>;
   setAppearance(source: string, background?: string): void;
   setOutlineShortcuts?(shortcuts: unknown): void;

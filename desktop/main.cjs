@@ -9,6 +9,8 @@ const { Wallpaper } = require("./wallpaper.cjs");
 // 開発時は dev.mjs が Vite の開発サーバーとビルド情報を環境変数で渡す。
 const devServer = process.env.VITE_DEV_SERVER_URL && new URL(process.env.VITE_DEV_SERVER_URL);
 const build = devServer ? JSON.parse(process.env.POEM_DEV_BUILD) : require("./build-info.json");
+// ワークツリー版・開発版と、--debug を付けた起動では、動作確認用の長文サンプルと初回のサンプルメモを出す。
+const debug = Boolean(build.worktreeId) || process.argv.includes("--debug");
 const rendererPath = path.join(__dirname, "renderer");
 const scheme = "poem-app";
 const origin = `${scheme}://editor`;
@@ -176,7 +178,7 @@ function requestClose(action) {
 function registerNotes() {
   const notes = new Notes(app.getPath("userData"));
   const operations = {
-    list: seed => notes.list(seed),
+    list: seed => notes.list(debug ? seed : undefined),
     open: id => notes.open(id),
     create: group => notes.create(group),
     createGroup: name => notes.createGroup(name),
@@ -384,6 +386,7 @@ function createWindow(background = false) {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
+      ...(debug ? { additionalArguments: ["--poem-debug"] } : {}),
     },
   });
   editorWindow = window;

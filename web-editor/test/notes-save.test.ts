@@ -20,6 +20,15 @@ const setup = async (t: { after(fn: () => unknown): void }) => {
   return { notes, id: first.id as string };
 };
 
+test("listing without a seed creates an empty library", async t => {
+  const notes = new storage.Notes(await tempProfile(t));
+  const listed = await notes.list(undefined);
+  assert.deepEqual(listed.notes, []);
+  assert.deepEqual(await names(notes.library), []);
+  const created = await notes.create("");
+  assert.deepEqual((await notes.list(seed)).notes.map((item: { id: string }) => item.id), [created.id]);
+});
+
 test("saving after the file was deleted recreates it", async t => {
   const { notes, id } = await setup(t);
   await fs.rm(notes.path(id));

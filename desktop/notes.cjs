@@ -204,7 +204,12 @@ class Notes {
     return { id, title, modified: (await fs.stat(file)).mtimeMs, group: this.groupOf(file), text };
   }
 
+  // seed がなければ、空の保存先だけを作る。
   async install(seed) {
+    if (seed === undefined) {
+      await fs.mkdir(this.library, { recursive: true });
+      return;
+    }
     await fs.mkdir(this.profile, { recursive: true });
     const staging = await fs.mkdtemp(path.join(this.profile, ".notes-"));
     try {

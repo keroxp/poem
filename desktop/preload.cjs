@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("poemDesktop", {
   platform: process.platform,
+  debug: process.argv.includes("--poem-debug"),
   wallpaper(command, bytes, type) {
     return ipcRenderer.invoke("wallpaper", command, bytes, type);
   },

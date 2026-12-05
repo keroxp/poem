@@ -522,6 +522,8 @@ const workspace = createWorkspace({
 const view = () => workspace.activeView();
 workspace.show(workspace.activeGroup(), "short");
 outlineView = desktop ? installOutlineView(view) : null;
+// 長文サンプルの一覧項目は、デバッグ用の起動でだけ出す。
+for (const button of $$<HTMLButtonElement>("[data-sample]")) if (desktop && !desktop.debug) button.remove();
 const noteButtons = desktop ? $$<HTMLButtonElement>("[data-sample]") : [];
 updateStatus(view());
 updateSidebar();
@@ -665,6 +667,7 @@ function openInternal(title: string | null) {
   if (library?.openTitle(title)) return;
   for (const [sample, original] of [["short", shortSample[0]!.text], ["long", "川沿いの観察ノート"]]) {
     if (library && sample === "short") continue;
+    if (desktop && !desktop.debug && sample === "long") continue;
     const loaded = workspace.model(sample!);
     if ((loaded?.doc.line(1).text ?? original) === title) {
       selectSample(sample!);
