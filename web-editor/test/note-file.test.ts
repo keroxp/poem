@@ -59,7 +59,7 @@ test("previews and emptiness are read from saved text", () => {
 
 test("file names follow the title, avoid collisions, and never overwrite", async t => {
   const notes = new storage.Notes(await tempProfile(t));
-  const first = (await notes.list(encode([{ text: "最初のメモ" }, { text: "本文" }]))).notes[0];
+  const first = (await notes.list([encode([{ text: "最初のメモ" }, { text: "本文" }])])).notes[0];
   assert.deepEqual(await names(notes.library), ["最初のメモ.poem"]);
 
   const created = await notes.create();
@@ -101,7 +101,7 @@ test("the title-to-file-name rules", () => {
 
 test("headers keep the ID and unknown keys, and CRLF files stay CRLF", async t => {
   const notes = new storage.Notes(await tempProfile(t));
-  await notes.list(encode([{ text: "最初" }]));
+  await notes.list([encode([{ text: "最初" }])]);
   const id = "dd8882b1-59f8-4c06-ae94-22912071c03e";
   const file = path.join(notes.library, "手で置いた.poem");
   await fs.writeFile(file, `<!-- poem 1\r\nfuture: 残す\r\nid: ${id}\r\n-->\r\n# 手で置いた\r\n本文\r\n`);
@@ -119,7 +119,7 @@ test("headers keep the ID and unknown keys, and CRLF files stay CRLF", async t =
 
 test("trash and restore keep the note, and restoring never overwrites", async t => {
   const notes = new storage.Notes(await tempProfile(t));
-  await notes.list(encode([{ text: "最初" }]));
+  await notes.list([encode([{ text: "最初" }])]);
   const created = await notes.create();
   await notes.save(created.id, encode([{ text: "消すメモ" }, { text: "本文" }]));
   const token = await notes.trash(created.id);
@@ -135,7 +135,7 @@ test("trash and restore keep the note, and restoring never overwrites", async t 
 
 test("an untitled note is listed with its text so the editor can build a preview", async t => {
   const notes = new storage.Notes(await tempProfile(t));
-  await notes.list(encode([{ text: "最初" }]));
+  await notes.list([encode([{ text: "最初" }])]);
   const created = await notes.create();
   await notes.save(created.id, encode([{ text: "" }, { text: "" }, { text: "  書き出し  " }]));
   assert.deepEqual(await names(notes.library), ["最初.poem", "無題.poem"]);
@@ -148,7 +148,7 @@ test("an untitled note is listed with its text so the editor can build a preview
 
 test("groups are directories holding note files, and notes move between them", async t => {
   const notes = new storage.Notes(await tempProfile(t));
-  const [first] = (await notes.list(encode([{ text: "最初のメモ" }, { text: "本文" }]))).notes;
+  const [first] = (await notes.list([encode([{ text: "最初のメモ" }, { text: "本文" }])])).notes;
   await notes.createGroup("日記");
   await assert.rejects(() => notes.createGroup("日記"), { code: "EEXIST" });
   for (const bad of ["", "../x", "a/b", ".hidden", " pad", "x.poem", "あ".repeat(86), "a\0b"]) await assert.rejects(() => notes.createGroup(bad));

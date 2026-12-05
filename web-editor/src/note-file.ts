@@ -50,3 +50,6 @@ export function textPreview(text: string) {
   try { return previewOf(parseNote(text).rows.map(row => row.text)); }
   catch { return ""; }
 }
+
+/** 保存先が空のときに最初に作る、空のメモ。 */
+export const blankNote = serializeNote({ header: [], title: "", rows: [] });

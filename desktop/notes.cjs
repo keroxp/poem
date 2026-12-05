@@ -204,25 +204,33 @@ class Notes {
     return { id, title, modified: (await fs.stat(file)).mtimeMs, group: this.groupOf(file), text };
   }
 
-  async install(seed) {
+  // seeds は、保存先が空のときに最初に作るメモの内容。並び順に書くので、最後のメモが最新になる。
+  async install(seeds) {
     await fs.mkdir(this.profile, { recursive: true });
     const staging = await fs.mkdtemp(path.join(this.profile, ".notes-"));
     try {
-      const { text, title } = compose(seed, randomUUID());
-      await place(staging, fileBase(title), text);
+      const now = Date.now() / 1000;
+      for (const [index, seed] of seeds.entries()) {
+        const { text, title } = compose(seed, randomUUID());
+        const file = await place(staging, fileBase(title), text);
+        // 書く速さに頼らず、後ろのメモほど新しい更新日時にする。
+        await fs.utimes(file, now + index, now + index);
+      }
       await fs.rename(staging, this.library);
     } finally {
       await fs.rm(staging, { recursive: true, force: true });
     }
   }
 
-  async list(seed) {
+  async list(seeds) {
     let entries;
     try {
       entries = await fs.readdir(this.library, { withFileTypes: true });
     } catch (error) {
       if (!missing(error)) throw error;
-      await this.install(seed);
+      // 保存先がまだない。最初のメモの内容が渡されていなければ、作らずに知らせる。
+      if (!seeds) return { notes: [], groups: [], skipped: 0, empty: true };
+      await this.install(seeds);
       entries = await fs.readdir(this.library, { withFileTypes: true });
     }
 

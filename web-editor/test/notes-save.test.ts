@@ -16,7 +16,7 @@ const seed = editorText("最初");
 
 const setup = async (t: { after(fn: () => unknown): void }) => {
   const notes = new storage.Notes(await tempProfile(t));
-  const first = (await notes.list(seed)).notes[0];
+  const first = (await notes.list([seed])).notes[0];
   return { notes, id: first.id as string };
 };
 
@@ -67,7 +67,7 @@ test("renaming a group with an NFD directory name updates the paths of its notes
   if (!probe) return t.skip("the file system distinguishes normalization forms");
   await fs.writeFile(path.join(notes.library, nfd, "中.poem"),
     `<!-- poem 1\nid: 11111111-1111-4111-8111-111111111111\n-->\n# 中\n\n`);
-  const listed = await notes.list(seed);
+  const listed = await notes.list([seed]);
   const inner = listed.notes.find((note: any) => note.title === "中");
   await notes.renameGroup("が", "ぎ");
   const file = notes.path(inner.id);
@@ -101,4 +101,18 @@ test("normal saves are not treated as conflicts", async t => {
   await notes.open(id);
   assert.equal((await notes.save(id, editorText("最初", "四"))).conflict, undefined);
   assert.deepEqual(await names(notes.library), ["最初.poem"]);
+});
+
+test("listing without seeds does not create the library", async t => {
+  const notes = new storage.Notes(await tempProfile(t));
+  const listed = await notes.list();
+  assert.equal(listed.empty, true);
+  await assert.rejects(fs.readdir(notes.library));
+});
+
+test("every seed is written and the last one is the newest", async t => {
+  const notes = new storage.Notes(await tempProfile(t));
+  const listed = await notes.list([editorText("あ"), editorText("い"), editorText("う")]);
+  assert.deepEqual(await names(notes.library), ["あ.poem", "い.poem", "う.poem"]);
+  assert.deepEqual(listed.notes.map((item: { title: string }) => item.title), ["う", "い", "あ"]);
 });
