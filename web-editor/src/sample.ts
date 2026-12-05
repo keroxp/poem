@@ -11,7 +11,7 @@ const formatted = (value: string, ...marks: [Mark, string, MarkValue?][]): Row =
     to: value.indexOf(excerpt) + excerpt.length, value: data })),
 });
 
-// 校正の動作確認のため、表記ゆれ（notation-rules.tsv の語）をわざと含める。
+// 校正の動作確認のため、表記ゆれ（initial-notation-rules.tsv の語）をわざと含める。
 // 本文の行では指摘され、ルビ・コード・リンク・引用の中では指摘されない。
 export const shortSample = [
   text("朝の散歩"),
@@ -29,9 +29,9 @@ export const shortSample = [
   text(""),
   text("次の散歩"),
   formatted("次はカメラを持たずに歩いてみる。目に留まったものを、その場で写真にする代わりに、家に帰ってから一文だけ書いてみたい。", ["bold", "一文だけ"]),
-  text("子供のころに通った道も、ヴィデオに撮って子供たちに見せたい。", 1),
+  text("子供のころに通った道も、写真に撮って子供たちに見せたい。", 1),
   formatted("駄菓子屋の前で、子供が手を振っていた。", ["ruby", "子供", "こども"]),
-  formatted("地図アプリのヴァージョンは、設定の ヴァージョン情報 で確かめる。", ["code", "ヴァージョン情報"]),
+  formatted("地図アプリの案内ページは、設定の ウェブサイト一覧 で確かめる。", ["code", "ウェブサイト一覧"]),
   formatted("持ち物は地図とメモ帳。カメラは置いていく。", ["strike", "カメラ"]),
   formatted("散歩の経路は walk.txt に残す。", ["code", "walk.txt"]),
   formatted("川の水位は川の防災情報で確かめてから出る。", ["link", "川の防災情報", "https://www.river.go.jp/"]),
@@ -54,7 +54,7 @@ export function makeLongSample() {
     text("次回は同じ場所を対岸から見る。", 3),
     text("木陰に入ると、足元の石にまだ湿り気があった。", 1),
     block("子供のころと同じ時刻に歩いても、同じ景色にはならない。", "quote", 1),
-    formatted("次回は光が当たる側を先に歩く。観察時刻はデーターベースと log.txt に記録する。", ["bold", "光が当たる側"], ["code", "log.txt"]),
+    formatted("次回は光が当たる側を先に歩く。観察時刻はウェブサイトと log.txt に記録する。", ["bold", "光が当たる側"], ["code", "log.txt"]),
     formatted("川面に映る欄干の影が、風が止むと一瞬だけまっすぐになった。", ["ruby", "欄干", "らんかん"], ["emphasis", "まっすぐ"], ["underline", "一瞬だけ"]),
     text(""),
   ];

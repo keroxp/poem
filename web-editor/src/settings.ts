@@ -10,8 +10,8 @@ import type { createBindings } from "./keybindings.ts";
 import type { ColorCustomizations, ColorKey, FontKey, ListedTheme, NumberField, RemovedUserTheme, Settings, ShapeCustomizations, TextField } from "./theme.ts";
 import type { PoemDesktop } from "./types.ts";
 import { assignable, commands, formatKey, keyParts, groupNames, recordedKey, reservedKey } from "./keybindings.ts";
-import { notationRules, builtinRules } from "./notation-config.ts";
-import { addRules, maxCustomRules, parseRules, removeCustomRule, ruleProblem, setBuiltinEnabled } from "./notation-rules.ts";
+import { notationRules } from "./notation-config.ts";
+import { addRules, maxRules, parseRules, removeRule, ruleProblem } from "./notation-rules.ts";
 import { builtinThemes } from "./builtin-themes.ts";
 import {
   addUserTheme, colorVariables, fontCss, groups, normalizedTypography,
@@ -560,7 +560,6 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
   const ruleList = $("[data-rule-list]", dialog);
   const ruleMore = $<HTMLButtonElement>("[data-rule-more]", dialog);
   const ruleEmpty = $("[data-rule-empty]", dialog);
-  const enableRules = $<HTMLButtonElement>("[data-enable-rules]", dialog);
   const clearRules = $<HTMLButtonElement>("[data-clear-rules]", dialog);
   let ruleLimit = ruleListLimit;
 
@@ -571,8 +570,8 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
   }
 
   // 反映して、保存できなかったときはその旨を知らせる。
-  function applyRules(book: typeof notationRules.book, message: string) {
-    const saved = notationRules.set(book);
+  function applyRules(next: typeof notationRules.rules, message: string) {
+    const saved = notationRules.set(next);
     showRuleStatus(saved ? message : `${message}\n保存できませんでした。この起動中だけ有効です`, !saved);
   }
 
@@ -581,68 +580,37 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     const active = document.activeElement as HTMLElement | null;
     const focusKey = active && ruleList.contains(active) ? active.dataset.focusKey : undefined;
     const focusIndex = focusKey ? [...ruleList.children].findIndex(item => item.contains(active)) : -1;
-    const wasFooter = active === enableRules || active === clearRules;
-    const { book, rules } = notationRules;
-    const custom = new Set(book.custom.map(rule => rule.actual));
-    const entries = [
-      ...book.custom.map(rule => ({ rule, builtin: false, enabled: true })),
-      ...builtinRules.filter(rule => !custom.has(rule.actual))
-        .map(rule => ({ rule, builtin: true, enabled: !book.disabled.includes(rule.actual) })),
-    ];
+    const wasFooter = active === clearRules;
+    const { rules } = notationRules;
     const query = ruleFilter.value.trim();
-    const matched = query ? entries.filter(({ rule }) => rule.actual.includes(query) || rule.replacement.includes(query)) : entries;
-    ruleCount.textContent = `${rules.length.toLocaleString("ja")}件が有効 / 全${entries.length.toLocaleString("ja")}件`;
-    ruleList.replaceChildren(...matched.slice(0, ruleLimit).map(({ rule, builtin, enabled }) => {
+    const matched = query ? rules.filter(rule => rule.actual.includes(query) || rule.replacement.includes(query)) : rules;
+    ruleCount.textContent = `全${rules.length.toLocaleString("ja")}件`;
+    ruleList.replaceChildren(...matched.slice(0, ruleLimit).map(rule => {
       const item = document.createElement("li");
-      item.dataset.enabled = String(enabled);
-      const label = document.createElement(builtin ? "label" : "div");
-      label.className = "proofreading-rule-label";
       const text = document.createElement("span");
       text.className = "proofreading-rule-text";
       text.textContent = `${rule.actual} → ${rule.replacement}`;
       text.title = text.textContent;
-      if (builtin) {
-        const check = document.createElement("input");
-        check.type = "checkbox";
-        check.checked = enabled;
-        check.dataset.focusKey = "builtin:" + rule.actual;
-        check.setAttribute("aria-label", `「${rule.actual}」のルールを有効にする`);
-        check.addEventListener("change", () => {
-          if (!notationRules.set(setBuiltinEnabled(notationRules.book, rule.actual, check.checked))) {
-            showRuleStatus("保存できませんでした。この起動中だけ有効です", true);
-          }
-        });
-        label.append(check, text);
-      } else {
-        const state = document.createElement("span");
-        state.setAttribute("aria-hidden", "true");
-        label.append(state, text);
-      }
-      const kind = document.createElement("small");
-      kind.textContent = builtin ? "標準" : "追加";
-      item.append(label, kind);
       const actions = document.createElement("span");
       actions.className = "proofreading-rule-actions";
-      if (!builtin) {
-        const remove = document.createElement("button");
-        remove.type = "button";
-        remove.className = "list-row-action";
-        remove.append(iconNode("trash"));
-        remove.title = `「${rule.actual}」のルールを削除`;
-        remove.dataset.focusKey = "custom:" + rule.actual;
-        remove.setAttribute("aria-label", `「${rule.actual}」のルールを削除`);
-        remove.addEventListener("click", () => {
-          applyRules(removeCustomRule(notationRules.book, rule.actual), `「${rule.actual}」を削除しました`);
-        });
-        actions.append(remove);
-      }
-      item.append(actions);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "list-row-action";
+      remove.append(iconNode("trash"));
+      remove.title = `「${rule.actual}」のルールを削除`;
+      remove.dataset.focusKey = "rule:" + rule.actual;
+      remove.setAttribute("aria-label", `「${rule.actual}」のルールを削除`);
+      remove.addEventListener("click", () => {
+        applyRules(removeRule(notationRules.rules, rule.actual), `「${rule.actual}」を削除しました`);
+      });
+      actions.append(remove);
+      item.append(text, actions);
       return item;
     }));
     ruleMore.hidden = matched.length <= ruleLimit;
+    ruleEmpty.textContent = rules.length ? "該当するルールはありません。" : "ルールがありません。";
     ruleEmpty.hidden = matched.length > 0;
-    enableRules.disabled = !book.disabled.length;
-    clearRules.disabled = !book.custom.length;
+    clearRules.disabled = !rules.length;
     if (focusKey || (wasFooter && (active as HTMLButtonElement).disabled)) {
       // 削除された行の位置を引き継ぐ。末尾なら前の行、一覧が空なら絞り込み欄へ戻す。
       const neighbor = focusIndex < 0 ? null : ruleList.children.item(Math.min(focusIndex, ruleList.children.length - 1));
@@ -660,11 +628,11 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     const actual = String(data.get("actual")).trim(), replacement = String(data.get("replacement")).trim();
     const problem = ruleProblem(actual, replacement);
     if (problem) { showRuleStatus(`追加できません: ${problem}`, true); return; }
-    const result = addRules(notationRules.book, [{ actual, replacement }]);
-    if (result.overflow) { showRuleStatus(`追加できません: ルールは${maxCustomRules.toLocaleString("ja")}件までです`, true); return; }
+    const result = addRules(notationRules.rules, [{ actual, replacement }]);
+    if (result.overflow) { showRuleStatus(`追加できません: ルールは${maxRules.toLocaleString("ja")}件までです`, true); return; }
     ruleFilter.value = "";
     ruleForm.reset();
-    applyRules(result.book, result.updated ? `「${actual}」のルールを更新しました` : `「${actual}」を追加しました`);
+    applyRules(result.rules, result.updated ? `「${actual}」のルールを更新しました` : `「${actual}」を追加しました`);
     $<HTMLInputElement>("[name=actual]", ruleForm).focus();
   });
   $("[data-import-rules]", dialog).addEventListener("click", () => ruleFile.click());
@@ -684,23 +652,20 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     const notes = problems.length
       ? "\n" + problems.slice(0, 6).join("\n") + (problems.length > 6 ? `\n…ほか${problems.length - 6}件` : "") : "";
     if (!rules.length) { showRuleStatus("読み込めるルールがありません。" + notes, true); return; }
-    const result = addRules(notationRules.book, rules);
+    const result = addRules(notationRules.rules, rules);
     const changed = result.added + result.updated > 0;
-    const saved = changed ? notationRules.set(result.book) : true;
+    const saved = changed ? notationRules.set(result.rules) : true;
     const parts = [`${result.added}件を追加`, ...(result.updated ? [`${result.updated}件を更新`] : [])];
     const skipped = rules.length - result.added - result.updated;
     if (skipped) parts.push(`${skipped}件は登録済みのため変更なし`);
-    if (result.overflow) parts.push(`${result.overflow}件は上限（${maxCustomRules.toLocaleString("ja")}件）のため追加できず`);
+    if (result.overflow) parts.push(`${result.overflow}件は上限（${maxRules.toLocaleString("ja")}件）のため追加できず`);
     showRuleStatus(`${file.name} から読み込みました: ${parts.join("、")}${notes}` +
       (saved ? "" : "\n保存できませんでした。この起動中だけ有効です"), problems.length > 0 || result.overflow > 0 || !saved);
   });
-  enableRules.addEventListener("click", () => {
-    applyRules({ ...notationRules.book, disabled: [] }, "標準ルールをすべて有効にしました");
-  });
   clearRules.addEventListener("click", async () => {
-    const count = notationRules.book.custom.length;
-    if (!await confirmDialog({ title: "追加した校正ルールを削除しますか？", message: `追加した${count.toLocaleString("ja")}件のルールをすべて削除します。`, confirmLabel: "削除", destructive: true })) return;
-    applyRules({ ...notationRules.book, custom: [] }, `${count.toLocaleString("ja")}件のルールを削除しました`);
+    const count = notationRules.rules.length;
+    if (!await confirmDialog({ title: "校正ルールをすべて削除しますか？", message: `${count.toLocaleString("ja")}件のルールをすべて削除します。`, confirmLabel: "削除", destructive: true })) return;
+    applyRules([], `${count.toLocaleString("ja")}件のルールを削除しました`);
   });
 
   $("[data-close-settings]", dialog).addEventListener("click", () => dialog.close());

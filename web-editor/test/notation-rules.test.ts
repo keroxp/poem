@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { activeRules, addRules, emptyRuleBook, parseRules, readRuleBook, removeCustomRule, ruleMatcher, setBuiltinEnabled } from "../src/notation-rules.ts";
+import { addRules, maxRules, migrateLegacyRules, parseRules, readRules, removeRule, ruleMatcher } from "../src/notation-rules.ts";
 
 test("parses tab, comma and quoted rules, skipping comments and reporting problems", () => {
   const { rules, problems } = parseRules("﻿# 注釈\n子供\t子ども\n\n\"a,b\",\"c\"\"d\"\n区切りなし\n同じ\t同じ\n子供\t子等\n");
@@ -26,31 +27,44 @@ test("parses JSON objects and pairs", () => {
   assert.deepEqual(parseRules("[oops").rules, []);
 });
 
-test("custom rules override and disabled builtin rules drop out", () => {
-  const builtin = [{ actual: "子供", replacement: "子ども" }, { actual: "出来る", replacement: "できる" }];
-  let book = setBuiltinEnabled(emptyRuleBook, "出来る", false);
-  assert.deepEqual(activeRules(builtin, book).map(rule => rule.actual), ["子供"]);
-  book = addRules(book, [{ actual: "子供", replacement: "こども" }]).book;
-  assert.deepEqual(activeRules(builtin, book), [{ actual: "子供", replacement: "こども" }]);
-  assert.deepEqual(activeRules(builtin, removeCustomRule(book, "子供")).map(rule => rule.replacement), ["子ども"]);
-  book = setBuiltinEnabled(book, "出来る", true);
-  assert.deepEqual(book.disabled, []);
-});
-
-test("addRules counts added and updated rules", () => {
-  const first = addRules(emptyRuleBook, [{ actual: "A", replacement: "B" }]);
-  const second = addRules(first.book, [{ actual: "A", replacement: "C" }, { actual: "D", replacement: "E" }]);
+test("addRules counts added and updated rules and keeps the position of updated ones", () => {
+  const first = addRules([], [{ actual: "A", replacement: "B" }]);
+  const second = addRules(first.rules, [{ actual: "A", replacement: "C" }, { actual: "D", replacement: "E" }]);
   assert.deepEqual([first.added, second.added, second.updated], [1, 1, 1]);
+  assert.deepEqual(second.rules, [{ actual: "A", replacement: "C" }, { actual: "D", replacement: "E" }]);
+  assert.deepEqual(removeRule(second.rules, "A"), [{ actual: "D", replacement: "E" }]);
 });
 
-test("readRuleBook discards broken entries", () => {
-  assert.deepEqual(readRuleBook({ disabled: ["a", 1], custom: [{ actual: "x", replacement: "y" }, null, { actual: "z" }] }),
-    { disabled: ["a"], custom: [{ actual: "x", replacement: "y" }] });
-  assert.deepEqual(readRuleBook("junk"), emptyRuleBook);
+test("readRules discards broken entries", () => {
+  assert.deepEqual(readRules([{ actual: "x", replacement: "y" }, null, { actual: "z" }]), [{ actual: "x", replacement: "y" }]);
+  assert.deepEqual(readRules("junk"), []);
 });
 
 test("matcher prefers longer words and is null without rules", () => {
   assert.equal(ruleMatcher([]), null);
   const matcher = ruleMatcher([{ actual: "ウェブ", replacement: "Web" }, { actual: "ウェブサイト", replacement: "Webサイト" }])!;
   assert.equal("ウェブサイト".match(matcher.pattern)![0], "ウェブサイト");
+});
+
+const initial = [{ actual: "子供", replacement: "子ども" }, { actual: "ウェブサイト", replacement: "Webサイト" }];
+
+test("migrateLegacyRules keeps custom rules first, drops disabled and overridden initial rules", () => {
+  assert.deepEqual(migrateLegacyRules(null, initial), initial);
+  assert.deepEqual(migrateLegacyRules("junk", initial), initial);
+  assert.deepEqual(migrateLegacyRules({}, initial), initial);
+  assert.deepEqual(migrateLegacyRules({ disabled: ["子供"], custom: [] }, initial), [initial[1]]);
+  assert.deepEqual(migrateLegacyRules({ disabled: [], custom: [{ actual: "子供", replacement: "こども" }] }, initial),
+    [{ actual: "子供", replacement: "こども" }, initial[1]]);
+});
+
+test("migrateLegacyRules never exceeds the rule limit", () => {
+  const custom = Array.from({ length: maxRules }, (_, index) => ({ actual: `a${index}`, replacement: "b" }));
+  assert.equal(migrateLegacyRules({ custom }, initial).length, maxRules);
+});
+
+test("initial rules are all valid", () => {
+  const lines = readFileSync(new URL("../src/initial-notation-rules.tsv", import.meta.url), "utf8").trimEnd().split("\n");
+  const { rules, problems } = parseRules(lines.join("\n"));
+  assert.deepEqual(problems, []);
+  assert.equal(rules.length, lines.length);
 });
