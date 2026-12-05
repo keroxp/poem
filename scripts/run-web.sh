@@ -49,6 +49,6 @@ EOF
         ;;
 esac
 
-if [[ ! -d web-editor/node_modules ]]; then npm --prefix web-editor ci; fi
+if [[ ! -x node_modules/.bin/vite ]]; then npm ci; fi
 printf 'Branch: %s  URL: %s\n' "$branch" "$url"
-exec npm --prefix web-editor run dev -- --port "$port" --strictPort
+exec npm run web -- --port "$port" --strictPort
