@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   assignable, canonical, commands, conflict, createBindings, eventKey, formatKey, lookupTable, readOverrides, recordedKey,
-  reservedKey,
+  reservedKey, resetConflict, dropDuplicates, keyParts,
 } from "../src/keybindings.ts";
 
 const event = (code: string, key: string, mods: Partial<KeyboardEvent> = {}) => ({ code, key, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods });
@@ -73,6 +73,9 @@ test("保存された上書きでも固定キーは読み込まない", () => {
 test("表示用の文字列にする", () => {
   assert.equal(formatKey("Mod-Shift-e", true), "⇧⌘E");
   assert.equal(formatKey("Mod-Shift-e", false), "Ctrl+Shift+E");
+  assert.equal(formatKey("Alt-ArrowUp", false), "Alt+↑");
+  assert.equal(formatKey("Mod-Tab", true), "⌘⇥");
+  assert.equal(formatKey("Mod-Tab", false), "Ctrl+Tab");
   assert.equal(formatKey("Alt-ArrowUp", true), "⌥↑");
 });
 
@@ -104,4 +107,32 @@ test("割り当ての変更は保存され、解除と初期値に戻すがで�
   assert.equal(bindings.anyCustomized(), false);
   assert.equal(storage.getItem("poem-editor-keybindings-v1"), null);
   assert.equal(notified, 4);
+});
+
+test("初期値が別のコマンドと重複するなら戻せない", () => {
+  const [a, b] = commands;
+  const overrides = { [a!.id]: [], [b!.id]: [a!.keys[0]!] };
+  assert.equal(resetConflict(a!.id, overrides)?.id, b!.id);
+  assert.equal(resetConflict(b!.id, overrides), undefined);
+});
+
+test("保存データの重複は先に定義されたコマンドを残して取り除く", () => {
+  const [a, b] = commands;
+  const key = b!.keys[0]!;
+  const result = dropDuplicates({ [a!.id]: [key], [b!.id]: [key] });
+  assert.deepEqual(result[a!.id], [key]);
+  assert.deepEqual(result[b!.id], []);
+});
+
+test("上書きが別コマンドの既定キーと重なるとき、既定キー側を外す", () => {
+  const bold = commands.find(command => command.id === "bold")!;
+  const result = dropDuplicates({ indent: [bold.keys[0]!] });
+  assert.deepEqual(result.indent, [bold.keys[0]!]);
+  assert.deepEqual(result.bold, []);
+});
+
+test("キーを修飾キーと本体に分けて表示する", () => {
+  assert.deepEqual(keyParts("Mod-Shift-e", true), ["⇧", "⌘", "E"]);
+  assert.deepEqual(keyParts("Mod-Shift-e", false), ["Ctrl", "Shift", "E"]);
+  assert.deepEqual(keyParts("Alt-ArrowUp", false), ["Alt", "↑"]);
 });

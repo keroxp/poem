@@ -17,21 +17,27 @@ export const commands: Command[] = [
   { id: "kind", group: "ブロック", label: "種類を切り替える", keys: ["Alt-Tab"] },
   { id: "kind-back", group: "ブロック", label: "種類を逆順に切り替える", keys: ["Alt-Shift-Tab"] },
   { id: "insert-code", group: "ブロック", label: "コードブロックを挿入", keys: ["Ctrl-Meta-c", "Ctrl-Alt-c"] },
+  { id: "code", group: "ブロック", label: "コードブロックを切り替える", keys: [] },
+  { id: "quote", group: "ブロック", label: "引用を切り替える", keys: [] },
   { id: "bold", group: "文字装飾", label: "太字", keys: ["Mod-b"] },
   { id: "italic", group: "文字装飾", label: "斜体", keys: ["Mod-i"] },
   { id: "underline", group: "文字装飾", label: "下線", keys: ["Mod-u"] },
   { id: "emphasis", group: "文字装飾", label: "傍点", keys: ["Mod-Shift-e"] },
   { id: "ruby", group: "文字装飾", label: "ルビを編集", keys: ["Mod-Shift-r"] },
+  { id: "strike", group: "文字装飾", label: "取り消し線", keys: [] },
+  { id: "inline-code", group: "文字装飾", label: "インラインコード", keys: [] },
   { id: "link", group: "文字装飾", label: "リンクを編集", keys: ["Mod-k"] },
   { id: "grow", group: "選択", label: "単語を選択・広げる", keys: ["Mod-d"] },
   { id: "grow-back", group: "選択", label: "単語の選択を縮める", keys: ["Mod-Shift-d"] },
   { id: "line", group: "選択", label: "行を選択・広げる", keys: ["Mod-l"] },
   { id: "line-back", group: "選択", label: "行の選択を縮める", keys: ["Mod-Shift-l"] },
+  { id: "all-matches", group: "選択", label: "すべての一致を選択", keys: [] },
   { id: "sidebar-left", group: "表示", label: "左サイドバーを開閉", keys: ["Mod-Shift-s"] },
   { id: "sidebar-right", group: "表示", label: "右サイドバーを開閉", keys: ["Mod-Shift-b"] },
   { id: "bottom-panel", group: "表示", label: "下パネルを開閉", keys: ["Mod-j"] },
   { id: "split-right", group: "表示", label: "エディタを右に分割", keys: ["Mod-\\"] },
   { id: "split-down", group: "表示", label: "エディタを下に分割", keys: ["Mod-Shift-\\"] },
+  { id: "format-bar", group: "表示", label: "文字装飾バーを開閉", keys: [] },
   { id: "backdrop", group: "表示", label: "背景を切り替える", keys: ["Mod-Alt-b"] },
 ];
 
@@ -118,19 +124,26 @@ export function reservedKey(key: string, mac = isMac()) {
   return reservedKeys.some(reserved => canonical(reserved, mac) === name);
 }
 
-export function formatKey(key: string, mac = isMac()) {
+/** 表示用に、修飾キーとキー本体を1つずつの文字列に分ける。 */
+export function keyParts(key: string, mac = isMac()) {
   const parts = canonical(key, mac).split("-");
   const base = parts.pop()!;
+  // macOS は記号、Windows / Linux は文字。矢印はどの環境でも表示できるので共通で記号にする。
   const names: Record<string, string> = mac
     ? { ctrl: "⌃", alt: "⌥", shift: "⇧", meta: "⌘" }
     : { ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "Win" };
   const symbols: Record<string, string> = {
-    arrowup: "↑", arrowdown: "↓", arrowleft: "←", arrowright: "→", enter: "Enter", tab: "Tab",
-    space: "Space", backspace: "Backspace", delete: "Delete", escape: "Esc",
+    arrowup: "↑", arrowdown: "↓", arrowleft: "←", arrowright: "→",
+    ...(mac
+      ? { enter: "⏎", tab: "⇥", backspace: "⌫", delete: "⌦", escape: "Esc", space: "Space" }
+      : { enter: "Enter", tab: "Tab", backspace: "Backspace", delete: "Delete", escape: "Esc", space: "Space" }),
   };
   const label = symbols[base] ?? (base.length === 1 ? base.toUpperCase() : base[0]!.toUpperCase() + base.slice(1));
-  const mods = parts.map(name => names[name]);
-  return mac ? [...mods, label].join("") : [...mods, label].join("+");
+  return [...parts.map(name => names[name]!), label];
+}
+
+export function formatKey(key: string, mac = isMac()) {
+  return keyParts(key, mac).join(mac ? "" : "+");
 }
 
 // 保存された上書きを読み取る。コマンドごとに、キーの配列(空配列は割り当てなし)。
@@ -169,9 +182,36 @@ export function conflict(id: string, key: string, overrides: Overrides, mac = is
     && keysFor(command.id, overrides).some(other => canonical(other, mac) === name));
 }
 
+// 初期値に戻したとき、すでに別のコマンドが使っているキーがあれば、そのコマンド。
+export function resetConflict(id: string, overrides: Overrides, mac = isMac()) {
+  const { [id]: _removed, ...rest } = overrides;
+  const defaults = commands.find(command => command.id === id)!.keys;
+  for (const key of defaults) {
+    const other = conflict(id, key, rest, mac);
+    if (other) return other;
+  }
+  return undefined;
+}
+
+// 保存データの中で、別のコマンドと重複しているキーを取り除く。先に定義されたコマンドを優先する。
+export function dropDuplicates(overrides: Overrides, mac = isMac()): Overrides {
+  const used = new Set<string>();
+  const result: Overrides = {};
+  for (const command of commands) {
+    const keys = keysFor(command.id, overrides).filter(key => {
+      const name = canonical(key, mac);
+      if (used.has(name)) return false;
+      used.add(name);
+      return true;
+    });
+    if (command.id in overrides || keys.length !== keysFor(command.id, overrides).length) result[command.id] = keys;
+  }
+  return result;
+}
+
 export function createBindings(storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> = globalThis.localStorage) {
   let overrides: Overrides = {};
-  try { overrides = readOverrides(JSON.parse(storage.getItem(storageKey) ?? "null")); } catch {}
+  try { overrides = dropDuplicates(readOverrides(JSON.parse(storage.getItem(storageKey) ?? "null"))); } catch {}
   let table = lookupTable(overrides);
   const listeners = new Set<() => void>();
   const commit = (next: Overrides) => {
@@ -191,6 +231,7 @@ export function createBindings(storage: Pick<Storage, "getItem" | "setItem" | "r
       return key ? table.get(key) : undefined;
     },
     conflict: (id: string, key: string) => conflict(id, key, overrides),
+    resetConflict: (id: string) => resetConflict(id, overrides),
     set(id: string, keys: string[]) { commit({ ...overrides, [id]: keys }); },
     reset(id: string) {
       const { [id]: _removed, ...rest } = overrides;
