@@ -43,7 +43,7 @@ make dev
 
 ## 配布用のビルドとリリース
 
-`npm run release` で、実行中のOS向けのインストーラを `.build/release/` に作ります（electron-builder）。ワークツリーに関係なく、アプリ名は「Poem」、バンドルIDは `io.github.keroxp.poem` です。
+`npm run release` で、実行中のOS向けのインストーラを `.build/release/` に作ります（electron-builder）。ワークツリーに関係なく、アプリ名は「Poem」、バンドルIDは `com.keroxp.poem` です。
 
 | OS | 成果物 | アーキテクチャ |
 |---|---|---|
@@ -53,7 +53,12 @@ make dev
 
 保存先は、macOS では主チェックアウトの `main` と同じ `~/Library/Application Support/Poem/`、Windows では `%APPDATA%\Poem\`、Linux では `~/.config/Poem/` です。配布版を手元で起動すると通常版のメモを使うので、動作確認はワークツリー版で行ってください。
 
-macOS は署名用の証明書（`CSC_LINK` など）がなければアドホック署名になり、配布先では初回に右クリックから「開く」が必要です。
+macOS は Developer ID Application 証明書で署名し、公証してステープルします。証明書はキーチェーンから自動で見つかります（CI では `CSC_LINK` と `CSC_KEY_PASSWORD`）。公証には次のどちらかの環境変数が要ります。
+
+- App Store Connect API キー: `APPLE_API_KEY`（`.p8` のパス）・`APPLE_API_KEY_ID`・`APPLE_API_ISSUER`
+- Apple ID: `APPLE_ID`・`APPLE_APP_SPECIFIC_PASSWORD`・`APPLE_TEAM_ID`
+
+証明書がなければアドホック署名になり、配布先では初回に右クリックから「開く」が必要です。証明書があって公証の認証情報がないときは署名だけを行い、`--publish always` では止まります。
 
 各OSの成果物は、そのOSでビルドします。Windows 版は Wine があれば macOS・Linux でも作れます（NSIS のアンインストーラ生成に使います）。
 

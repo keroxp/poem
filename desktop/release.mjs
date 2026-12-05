@@ -1,7 +1,9 @@
 // 配布用のビルド。実行中のOS向けのインストーラを .build/release/ に作る。
 // 使い方: npm run release [-- --publish always]
 // --publish always を付けると GitHub Releases の下書きに成果物を上げる(GH_TOKEN が必要)。
-// macOS は署名の証明書がなければアドホック署名になる(配布先では右クリック→「開く」が必要)。
+// macOS は Developer ID Application 証明書で署名して公証する。証明書がなければアドホック署名になる(配布先では右クリック→「開く」が必要)。
+// 公証には APPLE_API_KEY / APPLE_API_KEY_ID / APPLE_API_ISSUER か、APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID が要る。
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -21,7 +23,19 @@ if (values.publish === "always") {
 }
 
 const assets = path.join(here, "assets");
-const signed = Boolean(process.env.CSC_LINK || process.env.CSC_NAME);
+const signed = Boolean(process.env.CSC_LINK || process.env.CSC_NAME || hasDeveloperId());
+const notarize = signed && Boolean(
+  (process.env.APPLE_API_KEY && process.env.APPLE_API_KEY_ID && process.env.APPLE_API_ISSUER)
+  || (process.env.APPLE_ID && process.env.APPLE_APP_SPECIFIC_PASSWORD && process.env.APPLE_TEAM_ID));
+if (values.publish === "always" && process.platform === "darwin" && !notarize) {
+  throw new Error("公証の認証情報がないため macOS 版を公開できません");
+}
+
+function hasDeveloperId() {
+  if (process.platform !== "darwin") return false;
+  const found = spawnSync("security", ["find-identity", "-v", "-p", "codesigning"], { encoding: "utf8" });
+  return found.status === 0 && found.stdout.includes("Developer ID Application");
+}
 mkdirSync(path.join(root, ".build"), { recursive: true });
 const staging = mkdtempSync(path.join(root, ".build", ".release-"));
 
@@ -40,7 +54,7 @@ try {
   await build({
     publish: values.publish,
     config: {
-      appId: "io.github.keroxp.poem",
+      appId: "com.keroxp.poem",
       productName: "Poem",
       copyright: "Copyright © keroxp",
       electronVersion: manifest.devDependencies.electron,
@@ -53,7 +67,7 @@ try {
         category: "public.app-category.productivity",
         icon: path.join(assets, "Poem.icns"),
         // 証明書がない間はアドホック署名。Hardened Runtime はTeam IDのない署名では使えない。
-        ...(signed ? { hardenedRuntime: true } : { identity: "-", hardenedRuntime: false }),
+        ...(signed ? { hardenedRuntime: true, notarize } : { identity: "-", hardenedRuntime: false }),
       },
       dmg: { artifactName: "Poem-${version}-mac-${arch}.${ext}" },
       win: {
