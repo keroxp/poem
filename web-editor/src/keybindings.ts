@@ -204,7 +204,7 @@ export function dropDuplicates(overrides: Overrides, mac = isMac()): Overrides {
       used.add(name);
       return true;
     });
-    if (command.id in overrides) result[command.id] = keys;
+    if (command.id in overrides || keys.length !== keysFor(command.id, overrides).length) result[command.id] = keys;
   }
   return result;
 }

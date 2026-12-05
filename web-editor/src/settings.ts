@@ -389,6 +389,7 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     if (!display) return;
     display.textContent = message;
     (display as HTMLElement).dataset.error = "true";
+    display.setAttribute("aria-label", message);
   }
 
   function keyCap(part: string) {
@@ -404,6 +405,8 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
   function showHeldModifiers(event: KeyboardEvent) {
     const display = shortcutList.querySelector<HTMLElement>('.shortcut-keys[data-recording="true"]');
     if (!display) return;
+    // 離したときは、直前のエラーを次の入力まで残す。押したときは消す。
+    if (event.type === "keyup" && display.dataset.error) return;
     delete display.dataset.error;
     const held = [event.ctrlKey && "Ctrl", event.altKey && "Alt", event.shiftKey && "Shift", event.metaKey && "Meta"].filter(Boolean);
     if (!held.length) { display.textContent = "キーを押す…"; return; }
@@ -413,7 +416,7 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     display.replaceChildren(combo, "…");
   }
 
-  // 通常のキーを離したときは、直前のエラー表示を消さない。
+  // 通常のキーを離したときは、キー欄に触れない。
   function onRecordKeyUp(event: KeyboardEvent) {
     if (/^(Shift|Control|Alt|Meta)$/.test(event.key)) showHeldModifiers(event);
   }
@@ -427,11 +430,11 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     window.removeEventListener("keyup", onRecordKeyUp, true);
   }
 
-  function stopRecording() {
+  function stopRecording(focusId?: string) {
     if (!recording) return;
     recording = null;
     stopListening();
-    if (dialog.querySelector("[data-shortcut-list]:not([hidden])")) renderShortcuts();
+    if (dialog.querySelector("[data-shortcut-list]:not([hidden])")) renderShortcuts(focusId);
   }
 
   function onRecordKey(event: KeyboardEvent) {
@@ -442,7 +445,7 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     const key = recordedKey(event);
     if (!key) { showHeldModifiers(event); return; }
     if (event.key === "Escape" && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
-      stopRecording();
+      stopRecording(id);
       return;
     }
     if (!assignable(key)) {
@@ -461,10 +464,10 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     bindings.set(id, [key]);
     recording = null;
     stopListening();
-    renderShortcuts();
+    renderShortcuts(id);
   }
 
-  function renderShortcuts() {
+  function renderShortcuts(focusId?: string) {
     resetShortcuts.disabled = !bindings.anyCustomized();
     shortcutList.replaceChildren(...groupNames.map(group => {
       const set = document.createElement("fieldset");
@@ -484,7 +487,9 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
         const display = document.createElement("button");
         display.type = "button";
         display.className = "shortcut-keys";
-        display.setAttribute("aria-label", `${command.label}のショートカットを変更`);
+        const current = keys.length ? keys.map(key => formatKey(key)).join("、") : "未設定";
+        display.setAttribute("aria-label", `${command.label}: ${current}`);
+        display.title = `${command.label}のショートカットを変更`;
         display.dataset.recording = String(isRecording);
         display.dataset.empty = String(!keys.length && !isRecording);
         if (isRecording || !keys.length) {
@@ -506,10 +511,9 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
         const startRecording = () => {
           if (recording?.id === command.id) { stopRecording(); return; }
           if (recording) { recording = null; stopListening(); }
-                    recording = { id: command.id };
+          recording = { id: command.id };
           startListening();
-          renderShortcuts();
-          shortcutList.querySelector<HTMLElement>('.shortcut-keys[data-recording="true"]')?.focus();
+          renderShortcuts(command.id);
         };
         display.addEventListener("click", startRecording);
         // 変更済みなら初期値に戻す操作、そうでなければ編集の操作になる。
@@ -526,11 +530,12 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
             stopRecording();
             const other = bindings.resetConflict(command.id);
             if (other) {
-              showKeyError(display, `初期値は「${other.label}」で使用中です`);
+              // 別の行を録画中だと一覧を作り直すので、画面上の要素を探し直す。
+              showKeyError(shortcutList.querySelector(`.shortcut-row[data-command="${command.id}"] .shortcut-keys`), `初期値は「${other.label}」で使用中です`);
               return;
             }
             bindings.reset(command.id);
-                        renderShortcuts();
+            renderShortcuts(command.id);
           });
         } else {
           const label = `${command.label}のショートカットを変更`;
@@ -544,6 +549,7 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
       }));
       return set;
     }));
+    if (focusId) shortcutList.querySelector<HTMLElement>(`.shortcut-row[data-command="${focusId}"] .shortcut-keys`)?.focus();
   }
 
   resetShortcuts.addEventListener("click", () => {
