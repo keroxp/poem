@@ -5,6 +5,9 @@ import { wordRangeAt } from "./words.ts";
 import type { InlineSets, Mark, MarkValue } from "./note.ts";
 import { editInline, inlineAt, marks, note, setTyping, styleAt, typingValue, writeInline } from "./note.ts";
 
+// コード行は保存形式が装飾を持たないので、装飾の操作・表示の対象にしない。
+const isCode = (state: EditorState, number: number) => styleAt(state, number).kind === "code";
+
 type InlineSet = InlineSets[Mark];
 interface Part { from: number; to: number }
 interface Removal { mark: Mark; from: number; to: number; doc: unknown; inline: InlineSets }
@@ -16,6 +19,7 @@ function selectedParts(state: EditorState, mark: Mark) {
     if (range.empty) continue;
     for (let n = Math.max(2, doc.lineAt(range.from).number); n <= doc.lineAt(range.to).number; n++) {
       const line = doc.line(n);
+      if (isCode(state, n)) continue;
       const from = Math.max(range.from, line.from), to = Math.min(range.to, line.to);
       if (from < to) parts.push({ from, to });
     }
@@ -25,6 +29,7 @@ function selectedParts(state: EditorState, mark: Mark) {
     // 装飾がなければ、単語の途中の単語全体を対象にする(Word などと同じ)。
     // 範囲や単語の端、単語の外では、次に入力する文字の装飾を切り替える。
     const { head } = selection.main;
+    if (selection.ranges.length === 1 && selection.main.empty && isCode(state, doc.lineAt(head).number)) return parts;
     const run = selection.ranges.length === 1 && selection.main.empty && doc.lineAt(head).number > 1
       ? inlineAt(state.field(note).inline[mark], head) : undefined;
     if (run?.value && run.from < head) return [{ from: run.from, to: run.to }];
@@ -46,6 +51,7 @@ export function markActive(state: EditorState, mark: Mark) {
   const parts = selectedParts(state, mark);
   if (parts.length) return parts.every(part => covered(state.field(note).inline[mark], part));
   const { main } = state.selection;
+  if (isCode(state, state.doc.lineAt(main.head).number)) return false;
   return main.empty && Boolean(typingValue(state, mark, main.head));
 }
 
@@ -71,7 +77,7 @@ export function format(view: EditorView, mark: Mark) {
 
   if (!parts.length) {
     const { main } = selection;
-    if (main.empty && doc.lineAt(main.head).number > 1) {
+    if (main.empty && doc.lineAt(main.head).number > 1 && !isCode(state, doc.lineAt(main.head).number)) {
       const present = typingValue(state, mark, main.head);
       view.dispatch({ effects: setTyping.of({ ...typing, [mark]: present ? undefined : true }) });
     }
@@ -100,7 +106,7 @@ export function rubyContext(view: EditorView) {
   if (view.compositionStarted || state.selection.ranges.length !== 1) return null;
   let { from, to } = state.selection.main;
   const line = state.doc.lineAt(from);
-  if (line.number === 1 || to > line.to) return null;
+  if (line.number === 1 || to > line.to || isCode(state, line.number)) return null;
   const existing = inlineAt(state.field(note).inline.ruby, from);
   if (existing?.value && existing.to > from) ({ from, to } = existing);
   else if (from === to) {
@@ -124,7 +130,7 @@ export function serializeRange(state: EditorState, from: number, to: number) {
     const line = doc.line(n);
     const start = Math.max(from, line.from), end = Math.min(to, line.to);
     let text = "";
-    if (n === 1 || start >= end) {
+    if (n === 1 || start >= end || isCode(state, n)) {
       text = doc.sliceString(start, end);
     } else {
       const spans = (set: InlineSet, keep: (value: MarkValue) => unknown) => {

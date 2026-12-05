@@ -218,6 +218,8 @@ function changeKind(view: EditorView, next: RowKind, { uniform = false, skipCode
   const depth = rows[0].style.depth;
   const replacement = rows.map(row => skipCode && row.style.kind === "code" ? row : ({
     ...row,
+    // コード行は装飾を保存できないので、コードにする行の装飾は取り除く。
+    spans: next === "code" ? [] : row.spans,
     style: { kind: next, depth: uniform && next !== "text" ? depth : row.style.depth,
       number: uniform && next !== "text" ? undefined : row.style.number },
   }));

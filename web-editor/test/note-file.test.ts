@@ -7,7 +7,7 @@ import { EditorState } from "@codemirror/state";
 import storage from "../../desktop/notes.cjs";
 import type { Row } from "../src/note.ts";
 import { createNote, readRows } from "../src/note.ts";
-import { bodyIsEmpty, bodyPreview, decodeNote, encodeNote, textBodyIsEmpty, textPreview } from "../src/note-file.ts";
+import { bodyPreview, decodeNote, encodeNote, noteIsEmpty, textNoteIsEmpty, textPreview } from "../src/note-file.ts";
 
 const makeState = (rows: Row[]) => {
   const { doc, extension } = createNote(rows);
@@ -48,10 +48,13 @@ test("previews and emptiness are read from saved text", () => {
   assert.equal(bodyPreview(makeState([{ text: "" }, { text: "" }, { text: "  最初の行  " }, { text: "次" }]).doc), "最初の行");
   assert.equal(textPreview(encode([{ text: "" }, { text: "" }, { text: "  **書き出し**  ", spans: [] }])), "**書き出し**");
   assert.equal(textPreview("壊れたファイル"), "");
-  assert.equal(bodyIsEmpty(makeState([{ text: "題" }, { text: "" }, { text: "  " }]).doc), true);
-  assert.equal(textBodyIsEmpty(encode([{ text: "題" }, { text: " " }, { text: "", style: { kind: "text", depth: 1 } }])), true);
-  assert.equal(textBodyIsEmpty(encode([{ text: "" }, { text: "子", style: { kind: "text", depth: 1 } }])), false);
-  assert.equal(textBodyIsEmpty("壊れたファイル"), false);
+  assert.equal(noteIsEmpty(makeState([{ text: " " }, { text: "" }, { text: "  " }]).doc), true);
+  // タイトルだけ書いたメモは空とみなさない(タブを閉じてもゴミ箱へ移さない)。
+  assert.equal(noteIsEmpty(makeState([{ text: "題" }, { text: "" }]).doc), false);
+  assert.equal(textNoteIsEmpty(encode([{ text: "" }, { text: " " }, { text: "", style: { kind: "text", depth: 1 } }])), true);
+  assert.equal(textNoteIsEmpty(encode([{ text: "題" }, { text: " " }])), false);
+  assert.equal(textNoteIsEmpty(encode([{ text: "" }, { text: "子", style: { kind: "text", depth: 1 } }])), false);
+  assert.equal(textNoteIsEmpty("壊れたファイル"), false);
 });
 
 test("file names follow the title, avoid collisions, and never overwrite", async t => {

@@ -163,7 +163,9 @@ export function insertRows(view: EditorView, rows: Row[]) {
   let caret = out[last]!.text.length;
   for (let i = 0; i < last; i++) caret += out[i]!.text.length + 1;
   out[last] = join(out[last]!, suffix);
-  return replaceRows(view, startLine.number, endLine.number + 1, out, [caret, caret]);
+  // コード行は文字装飾を保存できないので、貼り付けた装飾を落とす。
+  const cleaned = out.map(row => row.style?.kind === "code" && row.spans?.length ? { ...row, spans: [] } : row);
+  return replaceRows(view, startLine.number, endLine.number + 1, cleaned, [caret, caret]);
 }
 
 // ペーストイベントの処理。リッチな貼り付けを行ったら true。

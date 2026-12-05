@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   assignable, canonical, commands, conflict, createBindings, eventKey, formatKey, lookupTable, readOverrides, recordedKey,
+  reservedKey,
 } from "../src/keybindings.ts";
 
 const event = (code: string, key: string, mods: Partial<KeyboardEvent> = {}) => ({ code, key, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods });
@@ -45,6 +46,28 @@ test("文字入力と衝突するキーは割り当てられない", () => {
   assert.equal(assignable("F5"), true);
   assert.equal(assignable("Mod-a"), true);
   assert.equal(assignable("Alt-Shift-ArrowUp"), true);
+});
+
+test("エディタの固定キーには割り当てられない(Mod は Mac で ⌘、他で Ctrl)", () => {
+  for (const key of ["Mod-z", "Mod-Shift-z", "Mod-x", "Mod-c", "Mod-v", "Mod-a", "Mod-f", "Mod-Alt-f", "Mod-g", "Mod-Shift-g", "Mod-q", "Mod-w"]) {
+    assert.equal(reservedKey(key, true), true, key);
+    assert.equal(reservedKey(key, false), true, key);
+  }
+  assert.equal(reservedKey("Ctrl-z", true), false);
+  assert.equal(reservedKey("Mod-Shift-s", false), false);
+  assert.equal(reservedKey("Mod-Alt-b", false), false);
+  assert.equal(reservedKey("Mod-Shift-z", true), true);
+  assert.equal(reservedKey("Mod-Shift-x", true), false);
+});
+
+test("既定のキーは固定キーと重ならない", () => {
+  for (const mac of [true, false]) {
+    for (const command of commands) for (const key of command.keys) assert.equal(reservedKey(key, mac), false, `${command.id} ${key}`);
+  }
+});
+
+test("保存された上書きでも固定キーは読み込まない", () => {
+  assert.deepEqual(readOverrides({ italic: ["Mod-z", "Mod-j"], bold: ["Mod-Alt-z"], underline: ["Mod-c"] }), { italic: ["Mod-j"], bold: ["Mod-Alt-z"], underline: [] });
 });
 
 test("表示用の文字列にする", () => {

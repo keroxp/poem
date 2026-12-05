@@ -172,6 +172,13 @@ class Notes {
     this.tail = Promise.resolve();
     // ID → ファイルのパス。list() で作り、作成・保存・移動などで更新する。
     this.paths = new Map();
+    // ID → 最後に読み書きしたときのファイルの更新時刻とサイズ。外部で書き換えられたかを調べる。
+    this.stamps = new Map();
+  }
+
+  async stamp(id, file) {
+    const { mtimeMs, size } = await fs.stat(file);
+    this.stamps.set(id, { mtimeMs, size });
   }
 
   groupDirectory(group = "") { return group ? path.join(this.library, groupName(group)) : this.library; }
@@ -222,6 +229,7 @@ class Notes {
     const notes = [];
     const groups = [];
     const paths = new Map();
+    const stamps = new Map();
     let skipped = 0;
     // 名前順に読み、ID が重なったときにどのファイルが ID を持つかを決まった順にする。
     const scan = async (directory, group, entries) => {
@@ -233,9 +241,11 @@ class Notes {
           const head = readHead(text);
           // ID のないファイルや、コピーで ID が重なったファイルには新しい ID を割り当て、次の保存で書く。
           const id = head.id && !paths.has(head.id) ? head.id : randomUUID();
+          const stat = await fs.stat(file);
           paths.set(id, file);
+          stamps.set(id, { mtimeMs: stat.mtimeMs, size: stat.size });
           notes.push({
-            id, title: head.title, modified: (await fs.stat(file)).mtimeMs, group,
+            id, title: head.title, modified: stat.mtimeMs, group,
             ...(head.title.trim() ? {} : { text }),
           });
         } catch {
@@ -256,12 +266,16 @@ class Notes {
     notes.sort((a, b) => b.modified - a.modified);
     groups.sort((a, b) => a.localeCompare(b, "ja"));
     this.paths = paths;
+    this.stamps = stamps;
     return { notes, groups, skipped };
   }
 
   async open(id) {
     const file = this.path(id);
-    return this.item(id.toLowerCase(), file, await readNote(file));
+    const text = await readNote(file);
+    const item = await this.item(id.toLowerCase(), file, text);
+    await this.stamp(id.toLowerCase(), file);
+    return item;
   }
 
   async create(group = "") {
@@ -271,26 +285,47 @@ class Notes {
     const { text, title } = newNote(id);
     const file = await place(directory, fileBase(title), text);
     this.paths.set(id, file);
+    await this.stamp(id, file);
     return this.item(id, file, text);
   }
 
   async save(id, text) {
     const key = checkId(String(id).toLowerCase());
     const current = this.path(key);
-    let keep = [], eol = "\n";
-    try { ({ header: keep, eol } = readHead(await readNote(current))); } catch (error) { if (missing(error)) throw error; }
+    let keep = [], eol = "\n", gone = false, external = false;
+    try {
+      const stat = await fs.lstat(current);
+      if (!stat.isFile()) throw new Error("Expected a regular note file");
+      const stamp = this.stamps.get(key);
+      external = Boolean(stamp) && (stamp.mtimeMs !== stat.mtimeMs || stamp.size !== stat.size);
+      ({ header: keep, eol } = readHead(await fs.readFile(current, "utf8")));
+    } catch (error) {
+      if (missing(error)) gone = true;
+      else if (error.code !== "EPOEMFORMAT") throw error;
+    }
     const composed = compose(text, key, keep, eol);
     const base = fileBase(composed.title);
     let file = current;
-    if (keepsName(current, base)) {
+    if (gone) {
+      // 開いているファイルが外部で消えた・移された。元のグループ(無ければ最上位)に作り直す。
+      let directory = path.dirname(current);
+      if (!(await fs.stat(directory).catch(error => { if (!missing(error)) throw error; }))?.isDirectory()) directory = this.library;
+      await fs.mkdir(directory, { recursive: true });
+      file = await place(directory, base, composed.text);
+    } else if (external) {
+      // 外部で書き換えられている。その内容を残し、別のファイルに保存する。
+      file = await place(path.dirname(current), fileBase(`${composed.title} (競合)`), composed.text);
+    } else if (keepsName(current, base) || keepsName(current, fileBase(`${composed.title} (競合)`))) {
       await replace(current, composed.text);
     } else {
       file = await place(path.dirname(current), base, composed.text, current);
       this.paths.set(key, file);
       await fs.unlink(current);
     }
+    this.paths.set(key, file);
+    await this.stamp(key, file);
     const { text: _, ...summary } = await this.item(key, file, composed.text);
-    return summary;
+    return external && !gone ? { ...summary, conflict: true } : summary;
   }
 
   async trash(id) {
@@ -318,10 +353,19 @@ class Notes {
     if (to && !(to.ino === from.ino && to.dev === from.dev)) {
       throw Object.assign(new Error("Group already exists"), { code: "EEXIST" });
     }
-    await fs.rename(source, target);
+    // paths には実際のディレクトリ名が入っている(NFD のこともある)ので、名前ではなく同一性で、移す前に調べる。
+    const inside = new Map();
+    const moved = [];
     for (const [id, file] of this.paths) {
-      if (path.dirname(file) === source) this.paths.set(id, path.join(target, path.basename(file)));
+      const directory = path.dirname(file);
+      if (!inside.has(directory)) {
+        const stat = await fs.lstat(directory).catch(error => { if (!missing(error)) throw error; });
+        inside.set(directory, Boolean(stat && stat.ino === from.ino && stat.dev === from.dev));
+      }
+      if (inside.get(directory)) moved.push([id, path.basename(file)]);
     }
+    await fs.rename(source, target);
+    for (const [id, name] of moved) this.paths.set(id, path.join(target, name));
     return path.basename(target);
   }
 
@@ -370,6 +414,7 @@ class Notes {
       try {
         await moveFile(source, target);
         this.paths.set(key, target);
+        await this.stamp(key, target);
         return this.item(key, target, text);
       } catch (error) {
         if (!exists(error)) throw error;

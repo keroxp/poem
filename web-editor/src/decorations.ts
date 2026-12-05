@@ -192,9 +192,10 @@ function viewportDecorations(view: EditorView, emptyTopic: number) {
 
       const from = Math.max(line.from, range.from), to = Math.min(line.to, range.to);
       if (line.number > 1 && from < to) {
-        for (const mark of marks) {
+        // コード行は保存形式が装飾を持たないので、装飾を描画しない。
+        for (const mark of style.kind === "code" ? [] : marks) {
           inline[mark].between(from, to, (start, end, span) => {
-            if ((mark === "link" && (!span.value || style.kind === "code")) || (mark === "ruby" && !span.value)) return;
+            if ((mark === "link" && !span.value) || (mark === "ruby" && !span.value)) return;
             const startInView = Math.max(start, from), endInView = Math.min(end, to);
             if (startInView >= endInView) return;
             if (mark === "ruby") {

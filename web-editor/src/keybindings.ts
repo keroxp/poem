@@ -37,6 +37,13 @@ export const commands: Command[] = [
 
 export const groupNames = [...new Set(commands.map(command => command.group))];
 
+// エディタの固定キー(取り消し・コピー・検索・ウィンドウ操作など)。設定では変えられないので、割り当てを拒否する。
+// Mod は macOS では ⌘、他では Ctrl として比べる。
+export const reservedKeys = [
+  "Mod-z", "Mod-Shift-z", "Mod-y", "Mod-x", "Mod-c", "Mod-v", "Mod-a",
+  "Mod-f", "Mod-Alt-f", "Mod-g", "Mod-Shift-g", "Mod-Enter", "Mod-q", "Mod-w",
+];
+
 const modifierNames: Record<string, string> = {
   alt: "alt", option: "alt", ctrl: "ctrl", control: "ctrl", meta: "meta", cmd: "meta", command: "meta",
   shift: "shift", mod: "mod",
@@ -105,6 +112,12 @@ export function assignable(key: string) {
   return true;
 }
 
+/** エディタの固定キーか。設定で割り当てても、固定の操作が先に動いてしまうので使えない。 */
+export function reservedKey(key: string, mac = isMac()) {
+  const name = canonical(key, mac);
+  return reservedKeys.some(reserved => canonical(reserved, mac) === name);
+}
+
 export function formatKey(key: string, mac = isMac()) {
   const parts = canonical(key, mac).split("-");
   const base = parts.pop()!;
@@ -127,7 +140,7 @@ export function readOverrides(raw: unknown): Overrides {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return result;
   for (const [id, keys] of Object.entries(raw as Record<string, unknown>)) {
     if (!known.has(id) || !Array.isArray(keys)) continue;
-    const valid = (keys as unknown[]).filter((key): key is string => typeof key === "string" && !!key && assignable(key));
+    const valid = (keys as unknown[]).filter((key): key is string => typeof key === "string" && !!key && assignable(key) && !reservedKey(key));
     result[id] = [...new Set(valid)].slice(0, 4);
   }
   return result;

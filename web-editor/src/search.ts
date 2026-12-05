@@ -92,10 +92,8 @@ class FindPanel implements Panel {
     const options = Object.fromEntries([...this.dom.querySelectorAll<HTMLElement>("[data-option]")]
       .map(node => [node.dataset.option, node.getAttribute("aria-pressed") === "true"]));
     const query = new SearchQuery({ search: this.input.value, replace: this.replaceInput.value, ...options });
-    if (!query.eq(this.query)) {
-      this.query = query;
-      this.view.dispatch({ effects: setSearchQuery.of(query) });
-    }
+    // this.query は update() で更新する。先に代入すると update() が変化を検知できず、一致数が古いまま残る。
+    if (!query.eq(this.query)) this.view.dispatch({ effects: setSearchQuery.of(query) });
   }
 
   showReplace(show = true, focus = false) {
