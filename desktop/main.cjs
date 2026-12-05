@@ -456,7 +456,7 @@ if (!app.requestSingleInstanceLock()) {
       applicationName: build.name,
       applicationVersion: app.getVersion(),
       version: `${build.commit}${build.dirty ? " · 未コミット変更あり" : ""}`,
-      copyright: "Copyright © keroxp",
+      copyright: "Copyright © Yusuke Sakurai",
       credits: "GNU General Public License バージョン3以降で配布しています。同梱ライブラリのライセンスは「ヘルプ」メニューの「ライセンス情報」から確認できます。",
     });
     createWindow(process.argv.includes("--background"));
