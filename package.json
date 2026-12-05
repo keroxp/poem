@@ -1,0 +1,35 @@
+{
+  "name": "poem-electron",
+  "version": "0.1.0",
+  "private": true,
+  "description": "思いついたことを書き留め、あとから階層や書式を付けて整理できる文章編集アプリ",
+  "author": "keroxp",
+  "license": "GPL-3.0-only",
+  "homepage": "https://github.com/keroxp/poem",
+  "type": "module",
+  "scripts": {
+    "web": "vite web-editor --host 127.0.0.1",
+    "build": "tsc -p web-editor && vite build web-editor",
+    "build:dev": "tsc -p web-editor && NODE_ENV=development vite build web-editor --mode development",
+    "preview": "vite preview web-editor --host 127.0.0.1",
+    "test": "node --test \"web-editor/test/*.test.ts\"",
+    "typecheck": "tsc -p web-editor",
+    "dev": "node desktop/dev.mjs",
+    "package": "node desktop/package.mjs",
+    "release": "node desktop/release.mjs"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.10.0",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.5.0",
+    "@codemirror/view": "^6.39.0"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "@types/node": "^26.6.11",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.0.0"
+  }
+}

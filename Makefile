@@ -1,9 +1,9 @@
 .PHONY: test build dev
 test:
-	npm --prefix web-editor test
+	npm test
 
 build:
 	./scripts/build-app.sh
 
 dev:
-	npm --prefix desktop run dev
+	npm run dev

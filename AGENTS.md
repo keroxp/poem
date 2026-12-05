@@ -5,7 +5,7 @@
 ## ブラウザ版での確認（通常）
 
 - 開発中の動作確認はブラウザ版で行う。Electron版（WT版アプリ）は、下記の「Electron版での確認」に当たる場合だけ起動する。
-- ブラウザ版は `./scripts/run-web.sh` で起動する。ポートはワークツリーIDから決まる固定値で、主チェックアウトの `main` は 4173 を使う。URLは `./scripts/run-web.sh --url` で確認できる。ポートを手で指定したり、`npm run dev` を直接実行したりしない。
+- ブラウザ版は `./scripts/run-web.sh` で起動する。ポートはワークツリーIDから決まる固定値で、主チェックアウトの `main` は 4173 を使う。URLは `./scripts/run-web.sh --url` で確認できる。ポートを手で指定したり、`npm run web` を直接実行したりしない。
 - localStorage はポートごとに分かれるため、ブラウザ版のメモ・設定・レイアウトはワークツリーごとに保たれる。別のワークツリーのURLで確認しない。`127.0.0.1` と `localhost` も localStorage が別になるので、`localhost` のURLを使う。
 - Claude が操作するときは、Claude アプリの内蔵ブラウザを使う。最初に `./scripts/run-web.sh --launch-config` で `.claude/launch.json`（Git管理外）を書き出し、`preview_start` で `web` を起動する。同じワークツリーの開発サーバーが起動済みならそれを使う。ポートが別のプロセスに使われていて起動できない場合は、そのプロセスを止めずにユーザーに報告する。
 - ブラウザ版では `src/dev-desktop.ts` が `window.poemDesktop` をモックする。「ファイルを表示」などのOS操作はコンソールに出力されるだけである。

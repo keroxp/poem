@@ -7,12 +7,12 @@ import { fileURLToPath } from "node:url";
 export const here = path.dirname(fileURLToPath(import.meta.url));
 export const root = realpathSync(path.join(here, ".."));
 export const web = path.join(root, "web-editor");
-export const manifest = JSON.parse(readFileSync(path.join(here, "package.json"), "utf8"));
+export const manifest = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 export const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 
 // dev が true のときは import.meta.env.DEV が有効なビルドにする(動作確認用のサンプルメモを含める)。
 export function buildEditor(dev = false) {
-  execFileSync(process.execPath, [process.env.npm_execpath, "--prefix", web, "run", dev ? "build:dev" : "build"], { stdio: "inherit" });
+  execFileSync(process.execPath, [process.env.npm_execpath, "run", dev ? "build:dev" : "build"], { cwd: root, stdio: "inherit" });
 }
 
 // main.cjs が読む build-info.json を含むアプリのソースを appDir に置く。
@@ -22,7 +22,7 @@ export function stageApp(appDir, buildInfo) {
   cpSync(path.join(web, "dist"), path.join(appDir, "renderer"), { recursive: true });
   writeFileSync(path.join(appDir, "package.json"), JSON.stringify({
     name: manifest.name, productName: buildInfo.name, version: manifest.version, description: manifest.description,
-    author: manifest.author, homepage: manifest.homepage, main: "main.cjs",
+    author: manifest.author, license: manifest.license, homepage: manifest.homepage, main: "main.cjs",
   }));
   writeFileSync(path.join(appDir, "build-info.json"), JSON.stringify(buildInfo));
 }

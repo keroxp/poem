@@ -1,5 +1,5 @@
 // 配布用のビルド。実行中のOS向けのインストーラを .build/release/ に作る。
-// 使い方: npm --prefix desktop run release [-- --publish always]
+// 使い方: npm run release [-- --publish always]
 // --publish always を付けると GitHub Releases の下書きに成果物を上げる(GH_TOKEN が必要)。
 // macOS は署名の証明書がなければアドホック署名になる(配布先では右クリック→「開く」が必要)。
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -11,7 +11,7 @@ import { buildEditor, git, here, manifest, root, stageApp } from "./stage.mjs";
 const { values } = parseArgs({ options: { publish: { type: "string", default: "never" } } });
 if (!["always", "never"].includes(values.publish)) throw new Error("--publish は always か never を指定してください");
 
-// 公開するのは、desktop/package.json の版と同じ名前のタグが付いた、未変更のコミットだけ。
+// 公開するのは、package.json の版と同じ名前のタグが付いた、未変更のコミットだけ。
 const versionTag = `v${manifest.version}`;
 const tag = git("tag", "--points-at", "HEAD").split("\n").includes(versionTag) ? versionTag : undefined;
 const dirty = Boolean(git("status", "--porcelain"));
