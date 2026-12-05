@@ -272,28 +272,59 @@
   margin: 0;
   border: var(--theme-border-width) solid var(--border);
   border-radius: var(--theme-panel-radius);
-  padding: 6px 10px 8px;
+  padding: 8px 10px 10px;
+  display: grid;
+  min-width: 0;
+  gap: 7px;
 }
 
 .shortcut-group legend { padding-inline: 4px; font-weight: 650; }
-.shortcut-row { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.shortcut-row { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .shortcut-row > span { flex: 1; min-width: 0; }
-.shortcut-row button { font-size: 0.8125rem; }
+.shortcut-row button { min-height: var(--control-height-field); padding: 3px 8px; font-size: var(--editor-font-size); }
 
-.shortcut-keys {
-  min-width: 92px;
+.shortcut-row .shortcut-keys {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-height: 0;
+  border: 0;
+  padding: 0;
+  color: var(--text);
+  background: transparent;
+  font-size: 0.875rem;
+}
+.shortcut-combo { display: inline-flex; gap: 3px; }
+.shortcut-keys kbd {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 24px;
+  height: 24px;
   border: var(--theme-border-width) solid var(--border);
   border-radius: var(--theme-control-radius);
-  padding: 3px 8px;
-  color: var(--text);
+  padding: 0 5px;
   background: var(--surface);
   font-family: var(--editor-system-mono);
-  cursor: pointer;
+  font-size: var(--editor-font-size);
+  line-height: 1;
 }
-
-.shortcut-keys[data-recording="true"] { border-color: var(--accent); outline: 2px solid var(--accent); }
-.shortcut-keys[data-empty="true"] { color: var(--muted); font-family: inherit; }
-.shortcut-row[data-customized="true"] .shortcut-keys { font-weight: 650; }
+.shortcut-row-error { margin: -3px 0 0; color: var(--error); font-size: 0.8125rem; text-align: right; }
+.shortcut-or { color: var(--muted); font-size: 0.8125rem; }
+.shortcut-keys[data-recording="true"] { color: var(--accent); }
+.shortcut-keys[data-empty="true"] { color: var(--muted); }
+.shortcut-row[data-customized="true"] .shortcut-keys kbd { font-weight: 650; }
+.shortcut-row .list-row-action {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  color: var(--muted);
+}
+.shortcut-row .list-row-action:enabled:hover, .shortcut-row .list-row-action[data-recording="true"] { color: var(--accent); }
 
 .settings-proofreading { display: grid; gap: 12px; padding: 14px 20px 22px; font-size: 0.875rem; }
 .settings-proofreading button { justify-self: start; font-size: 0.8125rem; }

@@ -1,7 +1,7 @@
 import "./settings.css";
 import { bindDialog } from "./dialog.ts";
 import { confirmDialog } from "./confirm-dialog.ts";
-import { iconNode } from "./icons.ts";
+import { iconNode, type IconName } from "./icons.ts";
 import { installWallpaper } from "./wallpaper.ts";
 import { installBackground } from "./background.ts";
 import type { EditorView } from "@codemirror/view";
@@ -9,7 +9,7 @@ import { $, $$ } from "./dom.ts";
 import type { createBindings } from "./keybindings.ts";
 import type { ColorCustomizations, ColorKey, FontKey, ListedTheme, NumberField, RemovedUserTheme, Settings, ShapeCustomizations, TextField } from "./theme.ts";
 import type { PoemDesktop } from "./types.ts";
-import { assignable, commands, formatKey, groupNames, recordedKey, reservedKey } from "./keybindings.ts";
+import { assignable, commands, formatKey, keyParts, groupNames, recordedKey, reservedKey } from "./keybindings.ts";
 import { notationRules, builtinRules } from "./notation-config.ts";
 import { addRules, maxCustomRules, parseRules, removeCustomRule, ruleProblem, setBuiltinEnabled } from "./notation-rules.ts";
 import { builtinThemes } from "./builtin-themes.ts";
@@ -17,6 +17,15 @@ import {
   addUserTheme, colorVariables, fontCss, groups, normalizedTypography,
   readSettings, readUserThemes, removeUserTheme, resolveShape, restoreUserTheme, shapeFields, themeCss, themeList, typography,
 } from "./theme.ts";
+
+const keySymbols: Record<string, { icon: IconName; name: string }> = {
+  "⌘": { icon: "keyCommand", name: "Command" }, "⌥": { icon: "keyOption", name: "Option" },
+  "⇧": { icon: "keyShift", name: "Shift" }, "⌃": { icon: "keyCtrl", name: "Control" },
+  "↑": { icon: "keyArrowUp", name: "上" }, "↓": { icon: "keyArrowDown", name: "下" },
+  "←": { icon: "keyArrowLeft", name: "左" }, "→": { icon: "keyArrowRight", name: "右" },
+  "⇥": { icon: "keyTab", name: "Tab" }, "⏎": { icon: "keyEnter", name: "Enter" },
+  "⌫": { icon: "keyBackspace", name: "Backspace" }, "⌦": { icon: "keyDelete", name: "Delete" },
+};
 
 const settingsKey = "poem-editor-settings-v3";
 const userThemesKey = "poem-editor-themes-v2";
@@ -376,10 +385,19 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
   const resetShortcuts = $<HTMLButtonElement>("[data-reset-shortcuts]", dialog);
   let recording: { id: string } | null = null;
 
-  function showShortcutStatus(message: string, failed = false) {
+  // 失敗の理由は、スクロールしても見えるよう、操作した行の直下にも出す。
+  function showShortcutStatus(message: string, failed = false, row?: Element | null) {
     shortcutStatus.textContent = message;
     shortcutStatus.dataset.failed = String(failed);
     shortcutStatus.hidden = !message;
+    shortcutList.querySelectorAll(".shortcut-row-error").forEach(node => node.remove());
+    if (message && failed && row) {
+      const note = document.createElement("p");
+      note.className = "shortcut-row-error";
+      note.setAttribute("role", "alert");
+      note.textContent = message;
+      row.after(note);
+    }
   }
 
   function stopRecording() {
@@ -394,6 +412,7 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     event.stopPropagation();
     if (event.repeat) return;
     const { id } = recording!;
+    const row = shortcutList.querySelector('.shortcut-keys[data-recording="true"]')?.closest(".shortcut-row");
     const key = recordedKey(event);
     if (!key) return;
     if (event.key === "Escape" && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
@@ -401,16 +420,16 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
       return;
     }
     if (!assignable(key)) {
-      showShortcutStatus("Cmd・Ctrl・Alt のいずれかを含むキーの組み合わせを押してください", true);
+      showShortcutStatus("Cmd・Ctrl・Alt のいずれかを含むキーの組み合わせを押してください", true, row);
       return;
     }
     if (reservedKey(key)) {
-      showShortcutStatus(`${formatKey(key)} はエディタの固定キーなので割り当てられません`, true);
+      showShortcutStatus(`${formatKey(key)} はエディタの固定キーなので割り当てられません`, true, row);
       return;
     }
     const other = bindings.conflict(id, key);
     if (other) {
-      showShortcutStatus(`「${other.label}」ですでに使われています。先にそちらの割り当てを解除してください`, true);
+      showShortcutStatus(`「${other.label}」ですでに使われています。先にそちらの割り当てを変更してください`, true, row);
       return;
     }
     bindings.set(id, [key]);
@@ -430,38 +449,81 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
       set.append(legend, ...commands.filter(command => command.group === group).map(command => {
         const row = document.createElement("div");
         row.className = "shortcut-row";
+        row.dataset.command = command.id;
         row.dataset.customized = String(bindings.customized(command.id));
         const name = document.createElement("span");
         name.textContent = command.label;
         const keys = bindings.keys(command.id);
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "shortcut-keys";
         const isRecording = recording?.id === command.id;
-        button.dataset.recording = String(isRecording);
-        button.dataset.empty = String(!keys.length && !isRecording);
-        button.textContent = isRecording ? "キーを押す…" : keys.length ? keys.map(key => formatKey(key)).join("  /  ") : "未設定";
-        button.setAttribute("aria-label", `${command.label}のショートカットを変更`);
-        button.addEventListener("click", () => {
+        const customized = bindings.customized(command.id);
+        const display = document.createElement("button");
+        display.type = "button";
+        display.className = "shortcut-keys";
+        display.setAttribute("aria-label", `${command.label}のショートカットを変更`);
+        display.dataset.recording = String(isRecording);
+        display.dataset.empty = String(!keys.length && !isRecording);
+        if (isRecording || !keys.length) {
+          display.textContent = isRecording ? "キーを押す…" : "未設定";
+        } else {
+          keys.forEach((key, index) => {
+            if (index) {
+              const separator = document.createElement("span");
+              separator.className = "shortcut-or";
+              separator.textContent = "または";
+              display.append(separator);
+            }
+            const combo = document.createElement("span");
+            combo.className = "shortcut-combo";
+            for (const part of keyParts(key)) {
+              const cap = document.createElement("kbd");
+              // 記号はフォントで字形や位置が変わるので、アイコンで描く。
+              const symbol = keySymbols[part];
+              if (symbol) { cap.append(iconNode(symbol.icon)); cap.setAttribute("aria-label", symbol.name); }
+              else cap.textContent = part;
+              combo.append(cap);
+            }
+            display.append(combo);
+          });
+        }
+        const startRecording = () => {
           if (recording?.id === command.id) { stopRecording(); return; }
           if (recording) { recording = null; window.removeEventListener("keydown", onRecordKey, true); }
           showShortcutStatus("");
           recording = { id: command.id };
           window.addEventListener("keydown", onRecordKey, true);
           renderShortcuts();
-          shortcutList.querySelector<HTMLElement>('[data-recording="true"]')?.focus();
-        });
-        const clear = document.createElement("button");
-        clear.type = "button";
-        clear.textContent = "解除";
-        clear.disabled = !keys.length;
-        clear.addEventListener("click", () => { stopRecording(); bindings.set(command.id, []); renderShortcuts(); });
-        const restore = document.createElement("button");
-        restore.type = "button";
-        restore.textContent = "初期値";
-        restore.disabled = !bindings.customized(command.id);
-        restore.addEventListener("click", () => { stopRecording(); bindings.reset(command.id); showShortcutStatus(""); renderShortcuts(); });
-        row.append(name, button, clear, restore);
+          shortcutList.querySelector<HTMLElement>('.shortcut-keys[data-recording="true"]')?.focus();
+        };
+        display.addEventListener("click", startRecording);
+        // 変更済みなら初期値に戻す操作、そうでなければ編集の操作になる。
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "list-row-action";
+        button.dataset.recording = String(isRecording);
+        if (customized && !isRecording) {
+          const label = `${command.label}のショートカットを初期値に戻す`;
+          button.append(iconNode("reset"));
+          button.title = label;
+          button.setAttribute("aria-label", label);
+          button.addEventListener("click", () => {
+            stopRecording();
+            const other = bindings.resetConflict(command.id);
+            if (other) {
+              showShortcutStatus(`初期値のキーは「${other.label}」ですでに使われています。先にそちらの割り当てを変更してください`, true, shortcutList.querySelector(`.shortcut-row[data-command="${command.id}"]`));
+              return;
+            }
+            bindings.reset(command.id);
+            showShortcutStatus("");
+            renderShortcuts();
+          });
+        } else {
+          const label = `${command.label}のショートカットを変更`;
+          button.append(iconNode("edit"));
+          button.title = label;
+          button.setAttribute("aria-label", label);
+          button.addEventListener("click", startRecording);
+        }
+        row.append(name, display, button);
         return row;
       }));
       return set;
