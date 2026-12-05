@@ -12,7 +12,7 @@
     "build": "tsc -p web-editor && vite build web-editor",
     "build:dev": "tsc -p web-editor && NODE_ENV=development vite build web-editor --mode development",
     "preview": "vite preview web-editor --host 127.0.0.1",
-    "test": "node --test web-editor/test/",
+    "test": "node --test \"web-editor/test/*.test.ts\"",
     "typecheck": "tsc -p web-editor",
     "dev": "node desktop/dev.mjs",
     "package": "node desktop/package.mjs",
