@@ -59,7 +59,7 @@ npm --prefix web-editor run dev -- --port 4173
 
 CodeMirror 6 が画面とその周辺の行を描画し、階層や装飾も同じ範囲から取得します。入力時は、変更に合わせて行スタイルと文字装飾の位置を更新します。[CodeMirror Guide](https://codemirror.net/docs/guide/#viewport)
 
-`npm --prefix web-editor run build` と `npm --prefix web-editor run preview` で本番ビルドを開き、macOS arm64 のヘッドレスブラウザを1440×900で使用しました。
+`npm --prefix web-editor run build:dev` と `npm --prefix web-editor run preview` で開発ビルドを開き（本番ビルドには10万行サンプルが入りません）、macOS arm64 のヘッドレスブラウザを1440×900で使用しました。
 
 - 短文の本文と10万行の先頭・中央・末尾付近で、キー入力をそれぞれ120回実行しました。`beforeinput` から2回目の `requestAnimationFrame` までを計測したため、入力時間の値には60Hzの描画フレーム待ちが含まれます。
 - 10万行のサンプルを毎フレーム約120pxずつ、180フレーム連続でスクロールしました。フレーム間隔と、DOMに存在した行要素の最大数を記録しました。

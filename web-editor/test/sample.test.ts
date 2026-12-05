@@ -5,7 +5,7 @@ import { EditorState } from "@codemirror/state";
 import { checkable, checkableLine, urlsIn } from "../src/notation-findings.ts";
 import type { Row } from "../src/note.ts";
 import { createNote, marks } from "../src/note.ts";
-import { makeLongSample, shortSample } from "../src/sample.ts";
+import { makeLongSample, sampleNotes, shortSample } from "../src/sample.ts";
 
 test("執筆サンプルはすべての文字装飾を含む", () => {
   const spans = shortSample.flatMap(row => (row.spans ?? []).map(span => ({ ...span, row })));
@@ -51,4 +51,12 @@ test("長文サンプルは節ごとに校正で指摘される語を含む", ()
     flagged: ["データーベース", "子供"].sort(),
     skipped: ["子供"],
   });
+});
+
+test("sampleNotes serializes both samples with the long one first", async () => {
+  const { decodeNote } = await import("../src/note-file.ts");
+  const [long, short] = sampleNotes().map(decodeNote);
+  assert.equal(long![0]!.text, "10万行サンプル");
+  assert.equal(long!.length, 100_000);
+  assert.equal(short![0]!.text, "朝の散歩");
 });

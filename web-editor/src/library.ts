@@ -11,8 +11,8 @@ import { emptyDoc } from "./workspace.ts";
 interface LibraryOptions {
   desktop: PoemDesktop & Required<Pick<PoemDesktop, "notes">>;
   workspace: Workspace;
-  /** 保存先が空のときに最初に作るメモの内容(保存ファイルの文字列)。 */
-  seeds: string[];
+  /** 保存先が空のときに最初に作るメモの内容(保存ファイルの文字列)。空のときだけ呼ばれる。 */
+  seeds: () => Promise<string[]> | string[];
 }
 interface TrashEntry { id: string; token: string; group: string }
 type NoteRecord = { title: string; preview?: string };
@@ -586,7 +586,11 @@ $(".desktop-sidebar").addEventListener("contextmenu", event => {
   });
   workspace.onActive(updateSelection);
   workspace.activeView().contentDOM.inert = true;
-  desktop.notes("list", seeds).then(async (result: NoteListResult) => {
+  const load = async () => {
+    const result = await desktop.notes("list") as NoteListResult;
+    return result.empty ? await desktop.notes("list", await seeds()) as NoteListResult : result;
+  };
+  load().then(async (result: NoteListResult) => {
     skipped = result.skipped;
     for (const { text, ...item } of result.notes) notes.set(item.id, text === undefined ? item : { ...item, preview: textPreview(text) });
     groups.push(...result.groups);

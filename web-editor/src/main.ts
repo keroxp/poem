@@ -549,7 +549,7 @@ document.querySelector("[data-open-settings]")?.addEventListener("click", () => 
 if (desktop?.notes) {
   library = installLibrary({
     desktop: desktop as PoemDesktop & Required<Pick<PoemDesktop, "notes">>, workspace,
-    seeds: import.meta.env.DEV ? (await import("./sample.ts")).sampleNotes() : [blankNote],
+    seeds: async () => import.meta.env.DEV ? (await import("./sample.ts")).sampleNotes() : [blankNote],
   });
 }
 

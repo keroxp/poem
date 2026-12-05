@@ -209,9 +209,12 @@ class Notes {
     await fs.mkdir(this.profile, { recursive: true });
     const staging = await fs.mkdtemp(path.join(this.profile, ".notes-"));
     try {
-      for (const seed of seeds) {
+      const now = Date.now() / 1000;
+      for (const [index, seed] of seeds.entries()) {
         const { text, title } = compose(seed, randomUUID());
-        await place(staging, fileBase(title), text);
+        const file = await place(staging, fileBase(title), text);
+        // 書く速さに頼らず、後ろのメモほど新しい更新日時にする。
+        await fs.utimes(file, now + index, now + index);
       }
       await fs.rename(staging, this.library);
     } finally {
@@ -225,6 +228,8 @@ class Notes {
       entries = await fs.readdir(this.library, { withFileTypes: true });
     } catch (error) {
       if (!missing(error)) throw error;
+      // 保存先がまだない。最初のメモの内容が渡されていなければ、作らずに知らせる。
+      if (!seeds) return { notes: [], groups: [], skipped: 0, empty: true };
       await this.install(seeds);
       entries = await fs.readdir(this.library, { withFileTypes: true });
     }

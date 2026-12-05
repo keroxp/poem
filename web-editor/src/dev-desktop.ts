@@ -35,8 +35,9 @@ export function installDevDesktop() {
   const emit = (command: string, id?: string, arg?: string) => editListeners.forEach(listener => listener(command, id, arg));
 
   const notes: Record<string, (...args: any[]) => unknown> = {
-    list(seeds: string[]) {
+    list(seeds?: string[]) {
       if (!Object.keys(store.notes).length) {
+        if (!seeds) return { notes: [], groups: [], skipped: 0, empty: true };
         const now = Date.now();
         seeds.forEach((text, index) => {
           const id = crypto.randomUUID();

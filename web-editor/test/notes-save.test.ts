@@ -102,3 +102,17 @@ test("normal saves are not treated as conflicts", async t => {
   assert.equal((await notes.save(id, editorText("最初", "四"))).conflict, undefined);
   assert.deepEqual(await names(notes.library), ["最初.poem"]);
 });
+
+test("listing without seeds does not create the library", async t => {
+  const notes = new storage.Notes(await tempProfile(t));
+  const listed = await notes.list();
+  assert.equal(listed.empty, true);
+  await assert.rejects(fs.readdir(notes.library));
+});
+
+test("every seed is written and the last one is the newest", async t => {
+  const notes = new storage.Notes(await tempProfile(t));
+  const listed = await notes.list([editorText("あ"), editorText("い"), editorText("う")]);
+  assert.deepEqual(await names(notes.library), ["あ.poem", "い.poem", "う.poem"]);
+  assert.deepEqual(listed.notes.map((item: { title: string }) => item.title), ["う", "い", "あ"]);
+});
