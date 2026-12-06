@@ -227,6 +227,21 @@
 .desktop-group-items .list-row { padding-inline-start: calc(var(--list-row-pad) + 10px); }
 /* 空のフォルダは、開いても高さが変わらないよう中身の枠ごと消す(空の枠でも、親の gap が1行ぶん増える)。 */
 .desktop-group-items[hidden], .desktop-group-items:empty { display: none; }
+.desktop-group-head { position: relative; display: flex; }
+.desktop-group-head > .desktop-group-row { flex: 1; min-width: 0; }
+.desktop-group-head > .desktop-group-add {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 3px;
+  margin-block: auto;
+  /* 要素は常に置き、ホバー中以外は透明にして見せない。 */
+  opacity: 0;
+  /* 一覧の行の中の操作なので、外枠は24px。 */
+  width: var(--control-size-inline);
+  height: var(--control-size-inline);
+}
+/* キーボードでボタン自体にフォーカスしたときも見せる。 */
+.desktop-group-head:hover > .desktop-group-add, .desktop-group-head > .desktop-group-add:focus-visible { opacity: 1; }
 .desktop-group-icon { display: grid; place-items: center; }
 .desktop-group-icon .folder-open, .desktop-group-row[aria-expanded="true"] .desktop-group-icon .folder-closed { display: none; }
 .desktop-group-row[aria-expanded="true"] .desktop-group-icon .folder-open { display: block; }

@@ -1,6 +1,7 @@
 import type { EditorState } from "@codemirror/state";
 import { confirmDialog } from "./confirm-dialog.ts";
 import { $ } from "./dom.ts";
+import { iconNode } from "./icons.ts";
 import { bodyPreview, decodeNote, encodeNote, noteIsEmpty, textNoteIsEmpty, textPreview } from "./note-file.ts";
 import { NoteFormatError } from "./note-format.ts";
 import type { Row } from "./note.ts";
@@ -138,14 +139,22 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     label.className = "list-row-label";
     label.textContent = name;
     const members = [...notes.values()].filter(item => item.group === name);
-    const count = document.createElement("span");
-    count.className = "list-row-meta";
-    count.textContent = String(members.length);
-    row.append(chevron, label, count);
+    row.append(chevron, label);
     const items = document.createElement("div");
     items.className = "desktop-group-items list-view";
     items.append(...members.map(noteRow));
-    wrapper.append(row, items);
+    // 新規メモのボタン。行(button)の中には置けないので、行と並べて重ねる。ホバー中だけ見える。
+    const add = document.createElement("button");
+    add.type = "button";
+    // 見た目とアイコンは、一覧の見出しにある新規メモのボタンと同じにする。
+    add.className = "panel-header-button bar-button desktop-group-add";
+    add.title = add.ariaLabel = `「${name}」に新規メモ`;
+    add.append(iconNode("plus"));
+    add.addEventListener("click", () => { selectGroup(name); setCollapsed(name, false); command("new-note-in-group", name); });
+    const head = document.createElement("div");
+    head.className = "desktop-group-head";
+    head.append(row, add);
+    wrapper.append(head, items);
     groupItems.set(name, { row, items });
     row.addEventListener("click", () => { selectGroup(name); setCollapsed(name, !collapsed.has(name)); });
     row.addEventListener("focus", () => selectGroup(name));
@@ -564,7 +573,9 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
   }
 
   // 新規メモの「+」はペインの見出しにあり、workspace.ts から newNote で呼ばれる。
-  $("[data-new-note-list]").addEventListener("click", () => command("new-note"));
+  const newNoteButton = $("[data-new-note-list]");
+  newNoteButton.append(iconNode("plus"));
+  newNoteButton.addEventListener("click", () => command("new-note"));
   $("[data-new-group]").addEventListener("click", () => command("new-group"));
   // 一覧の余白を右クリックしたときは、保存先(文書フォルダ)のメニューを出す。
 $(".desktop-sidebar").addEventListener("contextmenu", event => {
