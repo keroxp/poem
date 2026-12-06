@@ -22,3 +22,5 @@ Node.js 22.18 以降と Xcode Command Line Tools が必要です。リポジト�
 ## ライセンス
 
 [GNU General Public License v3.0](LICENSE)（`GPL-3.0-only`）です。
+
+ただし、アプリアイコン（[`desktop/assets/`](desktop/assets/LICENSE.md) 内の画像）はGPLの対象外で、All rights reserved です。
