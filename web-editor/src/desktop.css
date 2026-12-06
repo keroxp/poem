@@ -223,8 +223,8 @@
 }
 /* グループ(ディレクトリ)。行の下に、字下げした中身が続く。 */
 .desktop-group { display: flex; flex-direction: column; gap: var(--list-row-gap); border-radius: var(--list-row-radius); }
-/* 所属が分かるよう、中身の行だけ左に少し余白を入れる。 */
-.desktop-group-items .list-row { padding-inline-start: calc(var(--list-row-pad) + 10px); }
+/* 中身の行の左余白は、右と同じ --list-row-pad(9px)にそろえる。 */
+.desktop-group-items .list-row { padding-inline-start: var(--list-row-pad); }
 /* 空のフォルダは、開いても高さが変わらないよう中身の枠ごと消す(空の枠でも、親の gap が1行ぶん増える)。 */
 .desktop-group-items[hidden], .desktop-group-items:empty { display: none; }
 .desktop-group-head { position: relative; display: flex; }
