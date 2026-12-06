@@ -223,16 +223,14 @@
 }
 /* グループ(ディレクトリ)。行の下に、字下げした中身が続く。 */
 .desktop-group { display: flex; flex-direction: column; gap: var(--list-row-gap); border-radius: var(--list-row-radius); }
-/* 所属が分かるよう、中身の行だけ左に少し余白を入れる。 */
-.desktop-group-items .list-row { padding-inline-start: calc(var(--list-row-pad) + 10px); }
+/* 中身の行の左余白は、右と同じ --list-row-pad(9px)にそろえる。 */
+.desktop-group-items .list-row { padding-inline-start: var(--list-row-pad); }
 /* 空のフォルダは、開いても高さが変わらないよう中身の枠ごと消す(空の枠でも、親の gap が1行ぶん増える)。 */
 .desktop-group-items[hidden], .desktop-group-items:empty { display: none; }
 .desktop-group-head { position: relative; display: flex; }
 .desktop-group-head > .desktop-group-row {
   flex: 1;
   min-width: 0;
-  /* 右端に重なる追加ボタンの分を空け、長い名前や名前の入力欄と重ならないようにする。 */
-  padding-inline-end: calc(var(--control-size-inline) + 6px);
 }
 /* 追加ボタンに乗っても、行のホバー表示を保つ。 */
 .desktop-group-head:hover > .desktop-group-row:not(:disabled) { background: var(--surface); }
@@ -243,12 +241,16 @@
   margin-block: auto;
   /* 要素は常に置き、ホバー中以外は透明にして見せない。 */
   opacity: 0;
+  /* 下の名前に重なるので、背景は行のホバー色で塗りつぶして透かさない。 */
+  background: var(--surface);
   /* 一覧の行の中の操作なので、外枠は24px。 */
   width: var(--control-size-inline);
   height: var(--control-size-inline);
 }
 /* キーボードでボタン自体にフォーカスしたときも見せる。 */
 .desktop-group-head:hover > .desktop-group-add, .desktop-group-head > .desktop-group-add:focus-visible { opacity: 1; }
+/* ボタンは名前に重ねて置く(名前の幅は削らない)。名前の入力中は、入力欄に重ならないよう隠す。 */
+.desktop-group-head:has(.list-row-input) > .desktop-group-add { display: none; }
 .desktop-group-icon { display: grid; place-items: center; }
 .desktop-group-icon .folder-open, .desktop-group-row[aria-expanded="true"] .desktop-group-icon .folder-closed { display: none; }
 .desktop-group-row[aria-expanded="true"] .desktop-group-icon .folder-open { display: block; }
