@@ -228,7 +228,14 @@
 /* 空のフォルダは、開いても高さが変わらないよう中身の枠ごと消す(空の枠でも、親の gap が1行ぶん増える)。 */
 .desktop-group-items[hidden], .desktop-group-items:empty { display: none; }
 .desktop-group-head { position: relative; display: flex; }
-.desktop-group-head > .desktop-group-row { flex: 1; min-width: 0; }
+.desktop-group-head > .desktop-group-row {
+  flex: 1;
+  min-width: 0;
+  /* 右端に重なる追加ボタンの分を空け、長い名前や名前の入力欄と重ならないようにする。 */
+  padding-inline-end: calc(var(--control-size-inline) + 6px);
+}
+/* 追加ボタンに乗っても、行のホバー表示を保つ。 */
+.desktop-group-head:hover > .desktop-group-row:not(:disabled) { background: var(--surface); }
 .desktop-group-head > .desktop-group-add {
   position: absolute;
   inset-block: 0;

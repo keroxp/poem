@@ -31,7 +31,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
   const status = $("#save-status");
   const notes = new Map<string, NoteItem>();
   const buttons = new Map<string, HTMLButtonElement>();
-  const groupItems = new Map<string, { row: HTMLButtonElement; items: HTMLElement }>();
+  const groupItems = new Map<string, { row: HTMLButtonElement; add: HTMLButtonElement; items: HTMLElement }>();
   const groups: string[] = [];
   const collapsed = new Set<string>();
   const pending = new Map<string, EditorState>();
@@ -149,21 +149,25 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     // 見た目とアイコンは、一覧の見出しにある新規メモのボタンと同じにする。
     add.className = "panel-header-button bar-button desktop-group-add";
     add.title = add.ariaLabel = `「${name}」に新規メモ`;
+    add.dataset.groupAdd = name;
     add.append(iconNode("plus"));
     add.addEventListener("click", () => { selectGroup(name); setCollapsed(name, false); command("new-note-in-group", name); });
     const head = document.createElement("div");
     head.className = "desktop-group-head";
     head.append(row, add);
     wrapper.append(head, items);
-    groupItems.set(name, { row, items });
+    groupItems.set(name, { row, add, items });
     row.addEventListener("click", () => { selectGroup(name); setCollapsed(name, !collapsed.has(name)); });
     row.addEventListener("focus", () => selectGroup(name));
-    row.addEventListener("contextmenu", event => {
+    // 行の右端に重なる追加ボタンの上でも、行と同じメニューを出す。
+    const groupMenu = (event: MouseEvent) => {
       event.preventDefault();
       event.stopPropagation();
       row.focus();
       desktop.showNoteMenu(undefined, { group: name });
-    });
+    };
+    row.addEventListener("contextmenu", groupMenu);
+    add.addEventListener("contextmenu", groupMenu);
     row.addEventListener("keydown", event => {
       if (event.target !== row) return;
       if (event.key !== "Delete" && event.key !== "Backspace") return;
@@ -178,7 +182,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     activeEdit?.finish(true, false);
     // 作り直しで行が置き換わっても、フォーカスは同じ行に戻す。
     const active = document.activeElement as HTMLElement | null;
-    const focused = active && list.contains(active) ? { note: active.dataset.noteId, group: active.dataset.groupRow } : undefined;
+    const focused = active && list.contains(active) ? { note: active.dataset.noteId, group: active.dataset.groupRow, add: active.dataset.groupAdd } : undefined;
     list.replaceChildren();
     buttons.clear();
     groupItems.clear();
@@ -187,6 +191,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     updateSelection();
     if (focused?.note) buttons.get(focused.note)?.focus();
     else if (focused?.group) groupItems.get(focused.group)?.row.focus();
+    else if (focused?.add) groupItems.get(focused.add)?.add.focus();
   }
 
   // ドロップ先のグループ。グループの行・中身の上ならそのグループ、それ以外の余白やグループ外のメモの上は最上位。
