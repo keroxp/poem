@@ -8,6 +8,7 @@ if [[ $# != 0 ]]; then
     exit 2
 fi
 
-if [[ ! -x node_modules/.bin/vite || ! -f node_modules/@electron/packager/package.json ]]; then npm ci >&2; fi
+# package-lock.json が node_modules より新しい(依存が変わった後の取り込みなど)ときも入れ直す。
+if [[ ! -x node_modules/.bin/vite || ! -f node_modules/@electron/packager/package.json || package-lock.json -nt node_modules/.package-lock.json ]]; then npm ci >&2; fi
 
 npm run --silent package -- "$app_name" "$bundle_id" "$worktree_id" "$branch" "$commit" "$dirty" "$icon_label"
