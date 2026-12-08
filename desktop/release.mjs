@@ -1,5 +1,5 @@
 // 配布用のビルド。実行中のOS向けのインストーラを .build/release/ に作る。
-// 使い方: npm run release [-- --publish always]
+// 使い方: pnpm run release [--publish always]
 // --publish always を付けると GitHub Releases の下書きに成果物を上げる(GH_TOKEN が必要)。
 // macOS は Developer ID Application 証明書で署名して公証する。証明書がなければアドホック署名になる(配布先では右クリック→「開く」が必要)。
 // 公証には APPLE_API_KEY / APPLE_API_KEY_ID / APPLE_API_ISSUER か、APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID が要る。

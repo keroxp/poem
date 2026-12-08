@@ -10,14 +10,14 @@ Node.js 22.18 以降と Xcode Command Line Tools が必要です。リポジト�
 ./scripts/run-app.sh
 ```
 
-初回は npm の依存関係と Electron ランタイムを取得します。依存関係はルートの `package.json` と `package-lock.json` にまとめています。以前のチェックアウトに残っている `web-editor/node_modules` と `desktop/node_modules` は削除してください。ビルドだけなら `./scripts/build-app.sh`、起動中の同じワークツリー版を更新するには `./scripts/run-app.sh --restart` を使います。最前面に出さずに起動するには `--background` を付けます。
+初回は pnpm の依存関係と Electron ランタイムを取得します。依存関係はルートの `package.json` と `pnpm-lock.yaml` にまとめています。以前のチェックアウトに残っている `web-editor/node_modules` と `desktop/node_modules` は削除してください。ビルドだけなら `./scripts/build-app.sh`、起動中の同じワークツリー版を更新するには `./scripts/run-app.sh --restart` を使います。最前面に出さずに起動するには `--background` を付けます。
 
 - [デスクトップ版の保存先、設定、Windows・Linuxでのビルド](desktop/README.md)
 - [デザインガイド](DESIGN.md)
 - [編集操作、Web版の起動、長文の計測結果](web-editor/README.md)
 - [ワークツリーごとのアプリと保存先](AGENTS.md)
 
-エディタとファイル保存のテストは `make test`、型チェックは `npm run typecheck` で実行できます。
+エディタとファイル保存のテストは `make test`、型チェックは `pnpm run typecheck` で実行できます。
 
 ## ライセンス
 

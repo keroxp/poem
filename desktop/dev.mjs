@@ -1,7 +1,7 @@
 // 開発用ランチャー。Viteの開発サーバーを起動し、それを読み込むElectronを起動する。
 // - エディタ(web-editor)の変更: ViteのHMRがウィンドウに反映する(再読み込みも自動)。
 // - desktop/ のメインプロセス・preloadの変更: Electronを再起動する。
-// 使い方: npm run dev [-- --background]
+// 使い方: pnpm run dev [--background]
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { watch, realpathSync } from "node:fs";

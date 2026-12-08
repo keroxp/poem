@@ -11,7 +11,7 @@ const windows = process.platform === "win32";
 const linux = process.platform === "linux";
 const destination = path.join(root, ".build", ...(mac ? [] : ["electron"]));
 const args = process.argv.slice(2);
-if (args.length && args.length !== 7) throw new Error("Use npm run package, or the repository build script.");
+if (args.length && args.length !== 7) throw new Error("Use pnpm run package, or the repository build script.");
 
 let [name, bundleId, worktreeId, branch, commit, dirty, iconLabel] = args;
 if (!args.length) {
