@@ -23,8 +23,7 @@
     "@codemirror/commands": "^6.10.0",
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.5.0",
-    "@codemirror/view": "^6.39.0",
-    "poetic": "github:keroxp/poetic#c18e82e0e94263330af17a99f9dcb51088955655"
+    "@codemirror/view": "^6.39.0"
   },
   "devDependencies": {
     "@electron/packager": "20.3.1",

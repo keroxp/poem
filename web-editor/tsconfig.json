@@ -11,9 +11,7 @@
     "resolveJsonModule": true,
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
-    "skipLibCheck": true,
-    "jsx": "react-jsx",
-    "jsxImportSource": "poetic"
+    "skipLibCheck": true
   },
   "include": ["src", "test"]
 }
