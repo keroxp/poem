@@ -1,3 +1,0 @@
-# インストール時のビルドスクリプトは実行しない（Windowsインストーラ用で、このリポジトリのビルドでは使わない）。
-allowBuilds:
-  electron-winstaller: false

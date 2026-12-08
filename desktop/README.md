@@ -41,34 +41,6 @@ make dev
 
 対象OSで `pnpm install --frozen-lockfile` を実行し、続いて `pnpm run package` を実行します。出力は `.build/electron/` 以下です。
 
-## 配布用のビルドとリリース
-
-`pnpm run release` で、実行中のOS向けのインストーラを `.build/release/` に作ります（electron-builder）。ワークツリーに関係なく、アプリ名は「Poem」、バンドルIDは `com.keroxp.poem` です。
-
-| OS | 成果物 | アーキテクチャ |
-|---|---|---|
-| macOS | `.dmg`・`.zip`（自動更新用） | arm64 |
-| Windows | NSIS インストーラ（`-setup.exe`） | x64・arm64 |
-| Linux | AppImage | x64・arm64 |
-
-保存先は、macOS では主チェックアウトの `main` と同じ `~/Library/Application Support/Poem/`、Windows では `%APPDATA%\Poem\`、Linux では `~/.config/Poem/` です。配布版を手元で起動すると通常版のメモを使うので、動作確認はワークツリー版で行ってください。
-
-macOS は Developer ID Application 証明書で署名し、公証してステープルします。証明書はキーチェーンから自動で見つかります（CI では `CSC_LINK` と `CSC_KEY_PASSWORD`）。公証には次のどちらかの環境変数が要ります。
-
-- App Store Connect API キー: `APPLE_API_KEY`（`.p8` のパス）・`APPLE_API_KEY_ID`・`APPLE_API_ISSUER`
-- Apple ID: `APPLE_ID`・`APPLE_APP_SPECIFIC_PASSWORD`・`APPLE_TEAM_ID`
-
-証明書がなければアドホック署名になり、配布先では初回に右クリックから「開く」が必要です。証明書があって公証の認証情報がないときは署名だけを行い、`--publish always` では止まります。
-
-各OSの成果物は、そのOSでビルドします。Windows 版は Wine があれば macOS・Linux でも作れます（NSIS のアンインストーラ生成に使います）。
-
-### リリースの手順
-
-1. ルートの `package.json` の `version` を上げてコミットし、`main` に入れる。
-2. そのコミットに同じ版のタグ（例: `v0.1.0`）を付けて push する。
-3. 各OSのビルド環境で、タグをチェックアウトして `GH_TOKEN=<トークン> pnpm run release --publish always` を実行する。GitHub Releases の下書きに成果物が上がります。HEAD に `version` と同じタグがないとき、未コミットの変更があるときは公開せずに止まります。
-4. 下書きを確認して公開する。
-
 Windowsでは [ICO](assets/poem.ico) を実行ファイルに埋め込みます。Linuxでは [透過PNG](assets/poem.png) を `resources/poem.png` に同梱し、ウィンドウアイコンに使います。配布用ランチャーには同じPNGか、拡大縮小できる [SVG原稿](assets/poem.svg) を使えます。
 
 パッケージにはエディタのHTML、CSS、JavaScriptを同梱します。Electronはこれらをアプリ内のプロトコルで読み込みます。[ElectronのプロトコルAPI](https://www.electronjs.org/docs/latest/api/protocol/)
