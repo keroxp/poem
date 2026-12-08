@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { toMarkdown, toScrapbox } from "../src/export-text.ts";
+import type { Row, Span } from "../src/note.ts";
+
+const row = (text: string, style: Row["style"] = { kind: "text", depth: 0 }, spans: Span[] = []): Row => ({ text, style, spans });
+const span = (mark: Span["mark"], from: number, to: number, value: Span["value"] = true): Span => ({ mark, from, to, value });
+
+const sample: Row[] = [
+  row("題"),
+  row("平文と太字と斜体", undefined, [span("bold", 3, 4), span("italic", 6, 7)]),
+  row("漢字と傍点", undefined, [span("ruby", 0, 2, "かんじ"), span("emphasis", 3, 5)]),
+  row("引用", { kind: "quote", depth: 0 }),
+  row("項目", { kind: "text", depth: 1 }),
+  row("子", { kind: "text", depth: 2 }),
+  row("番号", { kind: "text", depth: 1, number: 1 }),
+  row("const a = 1", { kind: "code", depth: 0 }),
+  row("リンク", undefined, [span("link", 0, 3, "https://example.com")]),
+];
+
+test("Markdown に変換する", () => {
+  assert.equal(toMarkdown(sample), [
+    "# 題",
+    "",
+    "平文と**太**字と*斜*体",
+    "",
+    "<ruby>漢字<rt>かんじ</rt></ruby>と<span style=\"text-emphasis: filled\">傍点</span>",
+    "",
+    "> 引用",
+    "",
+    "- 項目",
+    "    - 子",
+    "1. 番号",
+    "",
+    "```",
+    "const a = 1",
+    "```",
+    "",
+    "[リンク](https://example.com)",
+    "",
+  ].join("\n"));
+});
+
+test("Scrapbox に変換する", () => {
+  assert.equal(toScrapbox(sample), [
+    "題",
+    "平文と[* 太]字と[/ 斜]体",
+    "漢字《かんじ》と《《傍点》》",
+    "> 引用",
+    " 項目",
+    "  子",
+    " 1. 番号",
+    "code:code",
+    " const a = 1",
+    "[リンク https://example.com]",
+    "",
+  ].join("\n"));
+});
+
+test("記法の文字を逃がす・保つ", () => {
+  assert.equal(toMarkdown([row("t"), row("*星* と [角]"), row("# 先頭"), row("`", undefined, [span("code", 0, 1)])]),
+    "# t\n\n\\*星\\* と \\[角\\]\n\n\\# 先頭\n\n`` ` ``\n");
+  assert.equal(toScrapbox([row("t"), row("[角]")]), "t\n［角］\n");
+});
+
+test("隣り合う同じ装飾は1つにまとめる", () => {
+  const rows = [row("t"), row("ab", undefined, [span("bold", 0, 1), span("bold", 1, 2), span("italic", 1, 2)])];
+  assert.equal(toMarkdown(rows), "# t\n\n**a*b***\n");
+  assert.equal(toScrapbox(rows), "t\n[* a][*/ b]\n");
+});
+
+test("前後の空白は記号の外へ出す", () => {
+  assert.equal(toMarkdown([row("t"), row("a b c", undefined, [span("bold", 1, 4)])]), "# t\n\na **b** c\n");
+});

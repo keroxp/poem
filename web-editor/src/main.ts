@@ -9,7 +9,7 @@ import { searchExtension, searchKeymap } from "./search.ts";
 import { handleLinkClick, noteDecorations } from "./decorations.ts";
 import { blankNote } from "./note-file.ts";
 import { format, linkAddress, linkContext, markActive, rubyContext, saveLink, saveRuby, serializeRange } from "./inline.ts";
-import { note } from "./note.ts";
+import { note, readRows } from "./note.ts";
 import {
   arrange, backspace, cycleKind, enter, indent, insertCode, insertLineBelow,
   activeBlock, selectAllMatches, stepLine, stepWord, toggleBlock,
@@ -26,6 +26,7 @@ import { wordMouseSelection } from "./words.ts";
 import { installOutlineView } from "./outline-view.ts";
 import { acceleratorFor, createBindings, formatKey, isMac } from "./keybindings.ts";
 import { installTools } from "./tools.ts";
+import { toMarkdown, toScrapbox } from "./export-text.ts";
 import { inFieldOutsideEditor, modalOpen, shortcutsBlocked, tabDigit } from "./shortcuts.ts";
 import type { PoemDesktop } from "./types.ts";
 import { activeEditor } from "./active-editor.ts";
@@ -614,6 +615,10 @@ desktop?.onEditCommand((command, id, arg) => {
     return;
   }
   if (library?.command(command, id, arg)) return;
+  if (command.startsWith("copy-body:")) {
+    if (!document.querySelector("dialog[open]")) void copyBody(command.slice("copy-body:".length));
+    return;
+  }
   if (command === "settings") {
     if (!dialog.open) settings!.open(arg);
     return;
@@ -646,7 +651,29 @@ const editorActions = $(".editor-actions");
 editorActions.addEventListener("mousedown", event => {
   if ((event.target as Element).closest("button[data-action]")) event.preventDefault();
 });
+// 本文全体を、Markdown か Scrapbox の記法でクリップボードへ写す。
+async function copyBody(kind: string, summary?: HTMLElement) {
+  const { state } = view();
+  const rows = readRows(state, 1, state.doc.lines + 1);
+  const label = summary?.textContent;
+  let message = "コピーしました";
+  try {
+    await navigator.clipboard.writeText(kind === "scrapbox" ? toScrapbox(rows) : toMarkdown(rows));
+  } catch {
+    message = "コピーできませんでした";
+  }
+  if (!summary) return;
+  summary.textContent = message;
+  setTimeout(() => { summary.textContent = label ?? ""; }, 1300);
+}
 editorActions.addEventListener("click", event => {
+  const copy = (event.target as Element).closest<HTMLElement>("button[data-copy]");
+  if (copy) {
+    const menu = copy.closest("details")!;
+    menu.open = false;
+    void copyBody(copy.dataset.copy!, $("summary", menu));
+    return;
+  }
   const button = (event.target as Element).closest<HTMLElement>("button[data-action]");
   if (!button) return;
   const menu = button.closest("details");
