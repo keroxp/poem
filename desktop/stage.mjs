@@ -12,7 +12,8 @@ export const git = (...args) => execFileSync("git", args, { cwd: root, encoding:
 
 // dev が true のときは import.meta.env.DEV が有効なビルドにする(動作確認用のサンプルメモを含める)。
 export function buildEditor(dev = false) {
-  execFileSync(process.execPath, [process.env.npm_execpath, "run", dev ? "build:dev" : "build"], { cwd: root, stdio: "inherit" });
+  // pnpm 経由で実行されたときは npm_execpath が pnpm 自身(ネイティブ実行ファイル)を指すので、node を介さず直接起動する。
+  execFileSync(process.env.npm_execpath || "pnpm", ["run", dev ? "build:dev" : "build"], { cwd: root, stdio: "inherit" });
 }
 
 // main.cjs が読む build-info.json を含むアプリのソースを appDir に置く。

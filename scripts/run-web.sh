@@ -49,7 +49,7 @@ EOF
         ;;
 esac
 
-# package-lock.json が node_modules より新しい(依存が変わった後の取り込みなど)ときも入れ直す。
-if [[ ! -x node_modules/.bin/vite || package-lock.json -nt node_modules/.package-lock.json ]]; then npm ci; fi
+# pnpm-lock.yaml が node_modules より新しい(依存が変わった後の取り込みなど)ときも入れ直す。
+if [[ ! -x node_modules/.bin/vite || pnpm-lock.yaml -nt node_modules/.modules.yaml ]]; then pnpm install --frozen-lockfile; fi
 printf 'Branch: %s  URL: %s\n' "$branch" "$url"
-exec npm run web -- --port "$port" --strictPort
+exec pnpm run web --port "$port" --strictPort

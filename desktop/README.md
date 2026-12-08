@@ -10,18 +10,18 @@
 ./scripts/run-app.sh
 ```
 
-ビルドだけを行うには `./scripts/build-app.sh` を使います。起動中の同じワークツリー版は `./scripts/run-app.sh --restart` でビルドし直せます。バックグラウンドでの起動には `--background` を付けます。macOSのアプリは `.build/` 直下に生成されます。初回のビルド時に npm の依存関係とElectronランタイムを取得します。
+ビルドだけを行うには `./scripts/build-app.sh` を使います。起動中の同じワークツリー版は `./scripts/run-app.sh --restart` でビルドし直せます。バックグラウンドでの起動には `--background` を付けます。macOSのアプリは `.build/` 直下に生成されます。初回のビルド時に pnpm の依存関係とElectronランタイムを取得します。
 
 macOSのローカルビルドはアドホック署名です。ウィンドウ左下にワークツリーのブランチ名が表示され、アプリメニューの「このアプリについて」でコミットを確認できます。
 
 ## ホットリロードで開発する
 
 ```sh
-npm ci
+pnpm install --frozen-lockfile
 make dev
 ```
 
-`make dev`（`npm run dev`）は、空いているポートで Vite の開発サーバーを起動し、それを読み込む Electron を起動します。`web-editor/` の変更は Vite の HMR でウィンドウに反映され、HMR で差し替えられないモジュールの変更ではページが再読み込みされます。`desktop/main.cjs`・`preload.cjs`・`notes.cjs` を変えたときは Electron が自動で再起動します。最前面に出さずに起動するには `npm run dev -- --background` とします。
+`make dev`（`pnpm run dev`）は、空いているポートで Vite の開発サーバーを起動し、それを読み込む Electron を起動します。`web-editor/` の変更は Vite の HMR でウィンドウに反映され、HMR で差し替えられないモジュールの変更ではページが再読み込みされます。`desktop/main.cjs`・`preload.cjs`・`notes.cjs` を変えたときは Electron が自動で再起動します。最前面に出さずに起動するには `pnpm run dev --background` とします。
 
 開発版は専用の保存先（`Poem Worktrees/dev-<ID>/`）とアプリ名「Poem Dev」を使うため、通常版やパッケージ版のメモには触れません。メインプロセスの再起動はウィンドウを強制終了するので、編集から700ms以内の変更は保存されない場合があります。パッケージ版（`./scripts/run-app.sh`）は従来どおり、ビルド済みのエディタを読み込みます。
 
@@ -39,11 +39,11 @@ make dev
 
 ## Windows・Linuxでのビルド
 
-対象OSで `npm ci` を実行し、続いて `npm run package` を実行します。出力は `.build/electron/` 以下です。
+対象OSで `pnpm install --frozen-lockfile` を実行し、続いて `pnpm run package` を実行します。出力は `.build/electron/` 以下です。
 
 ## 配布用のビルドとリリース
 
-`npm run release` で、実行中のOS向けのインストーラを `.build/release/` に作ります（electron-builder）。ワークツリーに関係なく、アプリ名は「Poem」、バンドルIDは `com.keroxp.poem` です。
+`pnpm run release` で、実行中のOS向けのインストーラを `.build/release/` に作ります（electron-builder）。ワークツリーに関係なく、アプリ名は「Poem」、バンドルIDは `com.keroxp.poem` です。
 
 | OS | 成果物 | アーキテクチャ |
 |---|---|---|
@@ -66,7 +66,7 @@ macOS は Developer ID Application 証明書で署名し、公証してステー
 
 1. ルートの `package.json` の `version` を上げてコミットし、`main` に入れる。
 2. そのコミットに同じ版のタグ（例: `v0.1.0`）を付けて push する。
-3. 各OSのビルド環境で、タグをチェックアウトして `GH_TOKEN=<トークン> npm run release -- --publish always` を実行する。GitHub Releases の下書きに成果物が上がります。HEAD に `version` と同じタグがないとき、未コミットの変更があるときは公開せずに止まります。
+3. 各OSのビルド環境で、タグをチェックアウトして `GH_TOKEN=<トークン> pnpm run release --publish always` を実行する。GitHub Releases の下書きに成果物が上がります。HEAD に `version` と同じタグがないとき、未コミットの変更があるときは公開せずに止まります。
 4. 下書きを確認して公開する。
 
 Windowsでは [ICO](assets/poem.ico) を実行ファイルに埋め込みます。Linuxでは [透過PNG](assets/poem.png) を `resources/poem.png` に同梱し、ウィンドウアイコンに使います。配布用ランチャーには同じPNGか、拡大縮小できる [SVG原稿](assets/poem.svg) を使えます。

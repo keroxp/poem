@@ -3,8 +3,8 @@
 リポジトリのルートから起動します。Node.js 22.18 以降を使用します。
 
 ```sh
-npm ci
-npm run web -- --port 4173
+pnpm install --frozen-lockfile
+pnpm run web --port 4173
 ```
 
 ターミナルに表示されたローカル URL をブラウザで開きます。開発サーバーでは Electron の OS 連携（`window.poemDesktop`）を `src/dev-desktop.ts` がモックし、文書一覧・設定・右クリックメニューもブラウザ上で確認できます。メモはブラウザの localStorage に保存し、ファイルを表示などの OS 操作はコンソール出力だけです。モックを使わない Web 単体の表示には URL に `?desktop=off` を付けます。本番ビルドにモックは含まれません。モックの保存先が空のときは、動作確認用に「朝の散歩」と「10万行サンプル」を文書一覧へ書き出します（本番では空のメモ1枚だけです）。編集内容と履歴はタブを開いている間、文書ごとに保持します。
@@ -54,13 +54,13 @@ npm run web -- --port 4173
 
 テーマと文字装飾の仕様、設定ダイアログから読み込める JSON テーマの形式は [THEME.md](THEME.md) を参照してください。
 
-モデルのテストは `npm test`、型チェックは `npm run typecheck` で実行できます。
+モデルのテストは `pnpm test`、型チェックは `pnpm run typecheck` で実行できます。
 
 ## 長文での確認
 
 CodeMirror 6 が画面とその周辺の行を描画し、階層や装飾も同じ範囲から取得します。入力時は、変更に合わせて行スタイルと文字装飾の位置を更新します。[CodeMirror Guide](https://codemirror.net/docs/guide/#viewport)
 
-`npm run build:dev` と `npm run preview` で開発ビルドを開き（本番ビルドには10万行サンプルが入りません）、macOS arm64 のヘッドレスブラウザを1440×900で使用しました。
+`pnpm run build:dev` と `pnpm run preview` で開発ビルドを開き（本番ビルドには10万行サンプルが入りません）、macOS arm64 のヘッドレスブラウザを1440×900で使用しました。
 
 - 短文の本文と10万行の先頭・中央・末尾付近で、キー入力をそれぞれ120回実行しました。`beforeinput` から2回目の `requestAnimationFrame` までを計測したため、入力時間の値には60Hzの描画フレーム待ちが含まれます。
 - 10万行のサンプルを毎フレーム約120pxずつ、180フレーム連続でスクロールしました。フレーム間隔と、DOMに存在した行要素の最大数を記録しました。

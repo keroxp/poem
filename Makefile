@@ -1,9 +1,9 @@
 .PHONY: test build dev
 test:
-	npm test
+	pnpm test
 
 build:
 	./scripts/build-app.sh
 
 dev:
-	npm run dev
+	pnpm run dev

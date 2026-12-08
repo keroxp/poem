@@ -7,6 +7,7 @@
   "license": "GPL-3.0-only",
   "homepage": "https://github.com/keroxp/poem",
   "type": "module",
+  "packageManager": "pnpm@12.26.0",
   "scripts": {
     "web": "vite web-editor --host 127.0.0.1",
     "build": "tsc -p web-editor && vite build web-editor",

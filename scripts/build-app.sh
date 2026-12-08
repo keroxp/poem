@@ -8,7 +8,7 @@ if [[ $# != 0 ]]; then
     exit 2
 fi
 
-# package-lock.json が node_modules より新しい(依存が変わった後の取り込みなど)ときも入れ直す。
-if [[ ! -x node_modules/.bin/vite || ! -f node_modules/@electron/packager/package.json || package-lock.json -nt node_modules/.package-lock.json ]]; then npm ci >&2; fi
+# pnpm-lock.yaml が node_modules より新しい(依存が変わった後の取り込みなど)ときも入れ直す。
+if [[ ! -x node_modules/.bin/vite || ! -f node_modules/@electron/packager/package.json || pnpm-lock.yaml -nt node_modules/.modules.yaml ]]; then pnpm install --frozen-lockfile >&2; fi
 
-npm run --silent package -- "$app_name" "$bundle_id" "$worktree_id" "$branch" "$commit" "$dirty" "$icon_label"
+pnpm run --silent package "$app_name" "$bundle_id" "$worktree_id" "$branch" "$commit" "$dirty" "$icon_label"
