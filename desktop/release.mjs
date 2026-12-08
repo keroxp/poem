@@ -63,7 +63,7 @@ try {
       npmRebuild: false,
       artifactName: "Poem-${version}-${os}-${arch}.${ext}",
       mac: {
-        target: [{ target: "dmg", arch: ["arm64", "x64"] }, { target: "zip", arch: ["arm64", "x64"] }],
+        target: [{ target: "dmg", arch: ["arm64"] }, { target: "zip", arch: ["arm64"] }],
         category: "public.app-category.productivity",
         icon: path.join(assets, "Poem.icns"),
         // 証明書がない間はアドホック署名。Hardened Runtime はTeam IDのない署名では使えない。
