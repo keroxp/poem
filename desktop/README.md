@@ -47,7 +47,7 @@ make dev
 
 | OS | 成果物 | アーキテクチャ |
 |---|---|---|
-| macOS | `.dmg`・`.zip`（自動更新用） | arm64・x64 |
+| macOS | `.dmg`・`.zip`（自動更新用） | arm64 |
 | Windows | NSIS インストーラ（`-setup.exe`） | x64・arm64 |
 | Linux | AppImage | x64・arm64 |
 
