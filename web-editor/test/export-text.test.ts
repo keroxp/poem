@@ -72,3 +72,35 @@ test("隣り合う同じ装飾は1つにまとめる", () => {
 test("前後の空白は記号の外へ出す", () => {
   assert.equal(toMarkdown([row("t"), row("a b c", undefined, [span("bold", 1, 4)])]), "# t\n\na **b** c\n");
 });
+
+test("ルビとリンクは装飾の境目で分けない", () => {
+  const ruby = [row("t"), row("漢字", undefined, [span("ruby", 0, 2, "かんじ"), span("bold", 0, 1)])];
+  assert.equal(toMarkdown(ruby), "# t\n\n<ruby>**漢**字<rt>かんじ</rt></ruby>\n");
+  assert.equal(toScrapbox(ruby), "t\n｜[* 漢]字《かんじ》\n");
+  const link = [row("t"), row("リンク", undefined, [span("link", 0, 3, "https://e.com"), span("bold", 0, 1)])];
+  assert.equal(toMarkdown(link), "# t\n\n[**リ**ンク](https://e.com)\n");
+  assert.equal(toScrapbox(link), "t\n[リンク https://e.com]\n");
+});
+
+test("Markdown で記法に読まれる行頭と画像を逃がす", () => {
+  const md = toMarkdown([row("t"), row("---"), row("    四つ"), row("見て!", undefined, []),
+    row("!リンク", undefined, [span("link", 1, 4, "https://e.com")]), row("# 見出し", { kind: "quote", depth: 0 })]);
+  assert.equal(md, "# t\n\n\\---\n\n&#32;&#32;&#32;&#32;四つ\n\n見て!\n\n!\\[リンク\\]\n\n> \\# 見出し\n".replace("!\\[リンク\\]", "\\![リンク](https://e.com)").replace("!\\[", "!["));
+});
+
+test("番号付きの項目の下のコードは中身の位置にそろえ、行末の空白を保つ", () => {
+  const md = toMarkdown([row("t"), row("項目", { kind: "text", depth: 1, number: 1 }), row("x  ", { kind: "code", depth: 1 })]);
+  assert.equal(md, "# t\n\n1. 項目\n   ```\n   x  \n   ```\n");
+});
+
+test("Scrapbox のコードの後に深い行が続くときは空行で区切る", () => {
+  assert.equal(toScrapbox([row("t"), row("x", { kind: "code", depth: 0 }), row("項目", { kind: "text", depth: 1 })]),
+    "t\ncode:code\n x\n\n 項目\n");
+  assert.equal(toScrapbox([row("t"), row("> 引用でない")]), "t\n　> 引用でない\n");
+});
+
+test("メモ間のリンクは Markdown では文字だけ、Scrapbox ではメモのリンクにする", () => {
+  const rows = [row("t"), row("ページ", undefined, [span("link", 0, 3, "poem://page?title=%E9%A1%8C")])];
+  assert.equal(toMarkdown(rows), "# t\n\nページ\n");
+  assert.equal(toScrapbox(rows), "t\n[題]\n");
+});

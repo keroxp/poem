@@ -26,15 +26,11 @@ function segments(row: Row): Segment[] {
 
 // 同じ値の装飾が続く区間をまとめて、外側の装飾から順に包む。
 type Open = (mark: Mark, value: MarkValue, inner: string, before: string) => string;
-type Plain = (part: Segment) => string;
+type Leaf = (parts: Segment[], before: string) => string;
 
-function wrap(parts: Segment[], order: Mark[], open: Open, plain: Plain, previous = ""): string {
+function wrap(parts: Segment[], order: Mark[], open: Open, leaf: Leaf, previous = ""): string {
   const [mark, ...rest] = order;
-  if (!mark) {
-    let out = "";
-    for (const part of parts) out += plain(part);
-    return out;
-  }
+  if (!mark) return leaf(parts, previous);
   let out = "";
   for (let i = 0; i < parts.length;) {
     const value = parts[i]!.marks[mark];
@@ -42,7 +38,7 @@ function wrap(parts: Segment[], order: Mark[], open: Open, plain: Plain, previou
     while (j < parts.length && parts[j]!.marks[mark] === value) j++;
     const run = parts.slice(i, j);
     const before = previous + out;
-    const inner = wrap(run, rest, open, plain, before);
+    const inner = wrap(run, rest, open, leaf, before);
     out += value ? open(mark, value, inner, before) : inner;
     i = j;
   }
@@ -70,7 +66,8 @@ const codeLines = (rows: Row[], i: number) => {
 
 // ---- Markdown ----
 
-const markdownOrder: Mark[] = ["link", "bold", "italic", "strike", "underline", "emphasis", "ruby"];
+// ルビとリンクは分けない。外側に置き、装飾はその内側で区切る。
+const markdownOrder: Mark[] = ["link", "ruby", "bold", "italic", "strike", "underline", "emphasis"];
 
 const escapeMarkdown = (text: string) => text.replace(/[\\`*_[\]<~|]/g, "\\$&");
 
@@ -90,11 +87,15 @@ function markdownInline(row: Row): string {
       case "underline": return `<u>${inner}</u>`;
       case "emphasis": return `<span style="text-emphasis: filled">${inner}</span>`;
       case "ruby": return typeof value === "string" ? `<ruby>${inner}<rt>${escapeHtml(value)}</rt></ruby>` : inner;
-      case "link": return typeof value === "string" ? `[${inner}](${markdownUrl(value)})` : inner;
+      // メモ間のリンク(poem://)は、貼り付け先では開けないので、文字だけにする。
+      case "link": return typeof value === "string" && !value.startsWith("poem:") ? `\u0001[${inner}](${markdownUrl(value)})` : inner;
       default: return inner;
     }
   };
-  return wrap(segments(row), markdownOrder, open, part => part.marks.code ? codeSpan(part.text) : escapeMarkdown(part.text));
+  const out = wrap(segments(row), markdownOrder, open,
+    parts => parts.map(part => part.marks.code ? codeSpan(part.text) : escapeMarkdown(part.text)).join(""));
+  // リンクの直前の ! は、画像の記法になるので逃がす。
+  return out.replace(/!\u0001/g, "\\!").replace(/\u0001/g, "");
 }
 
 const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -102,6 +103,9 @@ const markdownUrl = (url: string) => /[\s()<>]/.test(url) ? `<${url.replace(/[<>
 
 // 行頭に来ると記法として読まれる文字を、逃がす。
 function escapeLead(text: string) {
+  // 行頭の空白(4つ以上はコードブロックになる)は、そのまま保つために文字参照にする。
+  text = text.replace(/^[ \t]+/, spaces => spaces.replace(/ /g, "&#32;").replace(/\t/g, "&#9;"));
+  if (/^(?:-{3,}|={3,}|\*{3,}|_{3,})\s*$/.test(text)) return `\\${text}`;
   return text.replace(/^(\s*)(#{1,6}(?=\s|$)|[-+>](?=\s|$)|>|\d+(?=[.)](?:\s|$)))/u, (_, space: string, lead: string) =>
     /^\d/.test(lead) ? `${space}${lead}\\` : `${space}\\${lead}`);
 }
@@ -116,6 +120,7 @@ export function toMarkdown(rows: Row[]): string {
     out.push(...lines);
     previous = kind;
   };
+  const markerWidth: number[] = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]!;
     if (i === 0) {
@@ -125,7 +130,9 @@ export function toMarkdown(rows: Row[]): string {
     const style = row.style ?? { kind: "text", depth: 0 };
     const indent = "    ".repeat(Math.max(0, style.depth - 1));
     const marker = style.depth > 0 ? (style.number !== undefined ? `${style.number}. ` : "- ") : "";
-    const contentIndent = style.depth > 0 ? indent + " ".repeat(marker.length) : "";
+    if (style.depth > 0 && style.kind !== "code") markerWidth[style.depth] = marker.length;
+    // コードは直前の項目の中身の位置にそろえる。
+    const contentIndent = style.depth > 0 ? indent + " ".repeat(markerWidth[style.depth] ?? 2) : "";
     if (style.kind === "code") {
       const { lines, last } = codeLines(rows, i);
       i = last;
@@ -134,12 +141,12 @@ export function toMarkdown(rows: Row[]): string {
       const body = [fence, ...lines, fence];
       if (style.depth > 0) {
         // コードは項目の続きに入れる(項目の記号は付けない)。
-        push(body.map(line => (contentIndent + line).trimEnd()), "list");
+        push(body.map(line => contentIndent + line), "list");
       } else push(body, "block");
       continue;
     }
     const inline = markdownInline(row);
-    const text = style.kind === "quote" ? `> ${inline}` : inline;
+    const text = style.kind === "quote" ? `> ${escapeLead(inline)}` : inline;
     if (style.depth > 0) {
       push([`${indent}${marker}${style.kind === "quote" ? text : escapeLead(text)}`], "list");
     } else if (style.kind === "quote") {
@@ -156,13 +163,15 @@ export function toMarkdown(rows: Row[]): string {
 
 // ---- Scrapbox ----
 
-const scrapboxOrder: Mark[] = ["link", "emphasis", "ruby"];
+const scrapboxOrder: Mark[] = ["link", "ruby", "emphasis"];
 
 // Scrapbox の [ ] は、中に入れる文字を逃がせない。本文の [ ] は全角にする。
 const scrapboxText = (text: string) => text.replace(/\[/g, "［").replace(/\]/g, "］");
 
 function scrapboxInline(row: Row): string {
-  const parts = segments(row);
+  // リンクの文字の中には、[ ] の記法を入れられない。リンクの中の装飾は落とす。
+  const parts = segments(row).map(part => part.marks.link
+    ? { ...part, marks: { ...part.marks, bold: false, italic: false, strike: false, underline: false } } : part);
   const open: Open = (mark, value, inner, before) => {
     switch (mark) {
       case "emphasis": return `《《${inner}》》`;
@@ -175,19 +184,22 @@ function scrapboxInline(row: Row): string {
       default: return inner;
     }
   };
-  const plain: Plain = part => part.marks.code ? `\`${part.text}\`` : scrapboxText(part.text);
+  const plain = (part: Segment) => part.marks.code ? `\`${part.text}\`` : scrapboxText(part.text);
   // 太字・斜体・取り消し線・下線は、[*/-_ 文字] の1つの記号にまとめる。同じ組み合わせが続く区間ごとに包む。
   const key = (part: Segment) => `${part.marks.bold ? "*" : ""}${part.marks.italic ? "/" : ""}${part.marks.strike ? "-" : ""}${part.marks.underline ? "_" : ""}`;
-  let out = "";
-  for (let i = 0; i < parts.length;) {
-    const k = key(parts[i]!);
-    let j = i + 1;
-    while (j < parts.length && key(parts[j]!) === k) j++;
-    const inner = wrap(parts.slice(i, j), scrapboxOrder, open, plain, out);
-    out += k ? padded(inner, core => `[${k} ${core}]`) : inner;
-    i = j;
-  }
-  return out;
+  const leaf: Leaf = items => {
+    let out = "";
+    for (let i = 0; i < items.length;) {
+      const k = key(items[i]!);
+      let j = i + 1;
+      while (j < items.length && key(items[j]!) === k) j++;
+      const inner = items.slice(i, j).map(plain).join("");
+      out += k ? padded(inner, core => `[${k} ${core}]`) : inner;
+      i = j;
+    }
+    return out;
+  };
+  return wrap(parts, scrapboxOrder, open, leaf);
 }
 
 function internalTitle(url: string) {
@@ -214,11 +226,15 @@ export function toScrapbox(rows: Row[]): string {
       const { lines, last } = codeLines(rows, i);
       i = last;
       out.push(`${indent}code:code`, ...lines.map(line => `${indent} ${line}`));
+      // 次の行がコードと同じ深さの字下げだと、コードの続きになる。空行で区切る。
+      if ((rows[i + 1]?.style?.depth ?? 0) > style.depth) out.push("");
       continue;
     }
     const inline = scrapboxInline(row);
     // 字下げのない行の先頭が空白だと、Scrapbox では箇条書きになる。全角の空白にして字下げを保つ。
-    const body = style.depth === 0 ? inline.replace(/^ +/, spaces => "　".repeat(spaces.length)) : inline;
+    let body = style.depth === 0 ? inline.replace(/^ +/, spaces => "　".repeat(spaces.length)) : inline;
+    // 行頭が引用やブロックの記法に読まれないよう、全角の空白を足す。
+    if (style.kind === "text" && /^(?:>|code:|table:)/.test(body)) body = "　" + body;
     out.push(`${indent}${numberText(style)}${style.kind === "quote" ? "> " : ""}${body}`);
   }
   return out.join("\n") + "\n";

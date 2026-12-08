@@ -655,7 +655,7 @@ editorActions.addEventListener("mousedown", event => {
 async function copyBody(kind: string, summary?: HTMLElement) {
   const { state } = view();
   const rows = readRows(state, 1, state.doc.lines + 1);
-  const label = summary?.textContent;
+  if (summary) summary.dataset.label ??= summary.textContent ?? "";
   let message = "コピーしました";
   try {
     await navigator.clipboard.writeText(kind === "scrapbox" ? toScrapbox(rows) : toMarkdown(rows));
@@ -664,7 +664,7 @@ async function copyBody(kind: string, summary?: HTMLElement) {
   }
   if (!summary) return;
   summary.textContent = message;
-  setTimeout(() => { summary.textContent = label ?? ""; }, 1300);
+  setTimeout(() => { summary.textContent = summary.dataset.label ?? ""; }, 1300);
 }
 editorActions.addEventListener("click", event => {
   const copy = (event.target as Element).closest<HTMLElement>("button[data-copy]");
