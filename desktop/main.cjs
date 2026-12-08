@@ -305,9 +305,6 @@ function setMenu() {
         edit("保存", "save-notes", "CmdOrCtrl+S"),
         edit("タブを閉じる", "close-tab", "CmdOrCtrl+W"),
         { type: "separator" },
-        edit("本文をMarkdownでコピー", "copy-body:markdown"),
-        edit("本文をScrapboxでコピー", "copy-body:scrapbox"),
-        { type: "separator" },
         edit("ファイルを表示", "reveal-note"),
         edit("保存先を表示", "reveal-library"),
         ...(mac ? [] : [{ type: "separator" }, edit("設定…", "settings", "CmdOrCtrl+,"), { role: "quit" }]),
@@ -323,6 +320,11 @@ function setMenu() {
         { role: "copy", label: "コピー" },
         { role: "paste", label: "貼り付け" },
         { role: "selectAll", label: "すべて選択" },
+        { type: "separator" },
+        { label: "本文をコピー", submenu: [
+          edit("Markdown", "copy-body:markdown"),
+          edit("Scrapbox", "copy-body:scrapbox"),
+        ] },
       ],
     },
     {
