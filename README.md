@@ -1,6 +1,8 @@
+<p align="center"><img src="desktop/assets/poem.png" alt="Poem のアイコン" width="128"></p>
+
 # Poem
 
-Poem は、思いついたことを書き留め、あとから階層や書式を付けて整理できる文章編集アプリです。デスクトップ版は Electron で動きます。
+Poemは、Scrapboxに影響を受けたポエムエディタです。デスクトップ版はElectronで動きます。
 
 ## macOSで起動する
 
@@ -10,7 +12,7 @@ Node.js 22.18 以降と Xcode Command Line Tools が必要です。リポジト�
 ./scripts/run-app.sh
 ```
 
-初回は pnpm の依存関係と Electron ランタイムを取得します。依存関係はルートの `package.json` と `pnpm-lock.yaml` にまとめています。以前のチェックアウトに残っている `web-editor/node_modules` と `desktop/node_modules` は削除してください。ビルドだけなら `./scripts/build-app.sh`、起動中の同じワークツリー版を更新するには `./scripts/run-app.sh --restart` を使います。最前面に出さずに起動するには `--background` を付けます。
+初回は pnpm の依存関係と Electron ランタイムを取得します。依存関係はルートの `package.json` と `pnpm-lock.yaml` にまとめています。ビルドだけなら `./scripts/build-app.sh`、起動中の同じワークツリー版を更新するには `./scripts/run-app.sh --restart` を使います。最前面に出さずに起動するには `--background` を付けます。
 
 - [デスクトップ版の保存先、設定、Windows・Linuxでのビルド](desktop/README.md)
 - [デザインガイド](DESIGN.md)
