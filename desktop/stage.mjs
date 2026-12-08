@@ -1,4 +1,5 @@
-// ローカルビルド(package.mjs)とリリースビルド(release.mjs)で共通の、アプリ本体の組み立て。
+// ローカルビルド(package.mjs)と配布用ビルドで共通の、アプリ本体の組み立て。
+// 配布用ビルドはリポジトリの外から buildEditor・stageApp・git・manifest・here を使うので、名前を変えないこと。
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
