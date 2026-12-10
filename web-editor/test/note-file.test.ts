@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -184,4 +185,29 @@ test("groups are directories holding note files, and notes move between them", a
   await restarted.createGroup("b");
   await assert.rejects(() => restarted.renameGroup("b", "が"), { code: "EEXIST" });
   assert.equal(await restarted.renameGroup("b", "B"), "B");
+});
+
+test("deleting a group sends the empty directory to the OS trash and refuses a non-empty one", async t => {
+  const sent: string[] = [];
+  const notes = new storage.Notes(await tempProfile(t), async (file: string) => { sent.push(file); await fs.rm(file, { recursive: true }); });
+  await notes.list([encode([{ text: "最初" }])]);
+  const first = (await notes.list()).notes[0];
+  await notes.createGroup("箱");
+  await notes.move(first.id, "箱");
+  await assert.rejects(() => notes.deleteGroup("箱"), { code: "ENOTEMPTY" });
+  assert.deepEqual(sent, []);
+  await notes.move(first.id, "");
+  const directory = path.join(notes.library, "箱");
+  await fs.writeFile(path.join(directory, ".DS_Store"), "");
+  await notes.deleteGroup("箱");
+  assert.deepEqual(sent, [directory]);
+});
+
+test("a failing OS trash leaves the note in place, and unknown tokens cannot be restored", async t => {
+  const notes = new storage.Notes(await tempProfile(t), async () => { throw new Error("no trash"); });
+  await notes.list([encode([{ text: "残る" }])]);
+  const created = await notes.create();
+  await assert.rejects(() => notes.trash(created.id), /no trash/);
+  assert.equal((await notes.open(created.id)).id, created.id);
+  await assert.rejects(() => notes.restore(randomUUID(), randomUUID()), /Trash entry not found/);
 });

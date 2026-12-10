@@ -170,7 +170,7 @@ class Notes {
     this.profile = profile;
     this.library = path.join(profile, "Notes");
     this.trashItem = trashItem;
-    // 取り消し用に、ゴミ箱へ入れたメモの本文をトークンごとに覚えておく(ウィンドウを開いている間だけ)。
+    // 取り消し用に、ゴミ箱へ入れたメモの本文をトークンごとに覚えておく(アプリを終了するまで。取り消しの履歴は画面側で持つ)。
     this.trashed = new Map();
     this.tail = Promise.resolve();
     // ID → ファイルのパス。list() で作り、作成・保存・移動などで更新する。
@@ -422,18 +422,11 @@ class Notes {
       const dir = this.groupDirectory(group);
       if ((await fs.lstat(dir).catch(error => { if (!missing(error)) throw error; }))?.isDirectory()) directory = dir;
     }
-    for (;;) {
-      const target = await freeName(directory, fileBase(title));
-      try {
-        await fs.writeFile(target, text, { encoding: "utf8", flag: "wx" });
-        this.trashed.delete(String(token).toLowerCase());
-        this.paths.set(key, target);
-        await this.stamp(key, target);
-        return this.item(key, target, text);
-      } catch (error) {
-        if (!exists(error)) throw error;
-      }
-    }
+    const target = await place(directory, fileBase(title), text);
+    this.trashed.delete(String(token).toLowerCase());
+    this.paths.set(key, target);
+    await this.stamp(key, target);
+    return this.item(key, target, text);
   }
 }
 
