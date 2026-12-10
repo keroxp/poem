@@ -165,10 +165,13 @@ async function readNote(file) {
 }
 
 class Notes {
-  constructor(profile) {
+  // trashItem は、ファイルをOSのゴミ箱へ移す関数(Electron では shell.trashItem)。
+  constructor(profile, trashItem) {
     this.profile = profile;
     this.library = path.join(profile, "Notes");
-    this.trashFolder = path.join(profile, "Trash");
+    this.trashItem = trashItem;
+    // 取り消し用に、ゴミ箱へ入れたメモの本文をトークンごとに覚えておく(アプリを終了するまで。取り消しの履歴は画面側で持つ)。
+    this.trashed = new Map();
     this.tail = Promise.resolve();
     // ID → ファイルのパス。list() で作り、作成・保存・移動などで更新する。
     this.paths = new Map();
@@ -339,9 +342,10 @@ class Notes {
   async trash(id) {
     const source = this.path(id);
     if (!(await fs.lstat(source)).isFile()) throw new Error("Expected a regular note file");
+    const text = await readNote(source);
     const token = randomUUID();
-    await fs.mkdir(this.trashFolder, { recursive: true });
-    await fs.rename(source, path.join(this.trashFolder, token + extension));
+    await this.trashItem(source);
+    this.trashed.set(token, text);
     this.paths.delete(id.toLowerCase());
     return token;
   }
@@ -377,12 +381,13 @@ class Notes {
     return path.basename(target);
   }
 
-  // 空のグループだけ消せる。中身があるときは何も変えない。
+  // 空のグループだけ消せる(フォルダはOSのゴミ箱へ移す)。中身があるときは何も変えない。
   async deleteGroup(name) {
     const directory = this.groupDirectory(groupName(name));
     // Finder が置く .DS_Store は、中身がないものとして消す。
     await fs.rm(path.join(directory, ".DS_Store"), { force: true });
-    await fs.rmdir(directory);
+    if ((await fs.readdir(directory)).length) throw Object.assign(new Error("Group is not empty"), { code: "ENOTEMPTY" });
+    await this.trashItem(directory);
   }
 
   // メモを別のグループ(空文字は最上位)へ移す。同じ名前があれば番号を付け直す。
@@ -408,8 +413,8 @@ class Notes {
   async restore(id, token, group = "") {
     const key = checkId(String(id).toLowerCase());
     if (this.paths.has(key)) throw Object.assign(new Error("Note already exists"), { code: "EEXIST" });
-    const source = path.join(this.trashFolder, checkId(String(token).toLowerCase()) + extension);
-    const text = await readNote(source);
+    const text = this.trashed.get(checkId(String(token).toLowerCase()));
+    if (text === undefined) throw new Error("Trash entry not found");
     const { title } = readHead(text);
     // 元のグループが無くなっていれば最上位へ戻す。
     let directory = this.library;
@@ -417,17 +422,11 @@ class Notes {
       const dir = this.groupDirectory(group);
       if ((await fs.lstat(dir).catch(error => { if (!missing(error)) throw error; }))?.isDirectory()) directory = dir;
     }
-    for (;;) {
-      const target = await freeName(directory, fileBase(title));
-      try {
-        await moveFile(source, target);
-        this.paths.set(key, target);
-        await this.stamp(key, target);
-        return this.item(key, target, text);
-      } catch (error) {
-        if (!exists(error)) throw error;
-      }
-    }
+    const target = await place(directory, fileBase(title), text);
+    this.trashed.delete(String(token).toLowerCase());
+    this.paths.set(key, target);
+    await this.stamp(key, target);
+    return this.item(key, target, text);
   }
 }
 

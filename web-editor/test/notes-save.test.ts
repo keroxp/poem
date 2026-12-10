@@ -15,7 +15,7 @@ const editorText = (title: string, body = "本文") => `<!-- poem 1\n-->\n# ${ti
 const seed = editorText("最初");
 
 const setup = async (t: { after(fn: () => unknown): void }) => {
-  const notes = new storage.Notes(await tempProfile(t));
+  const notes = new storage.Notes(await tempProfile(t), (file: string) => fs.rm(file, { recursive: true }));
   const first = (await notes.list([seed])).notes[0];
   return { notes, id: first.id as string };
 };
@@ -104,14 +104,14 @@ test("normal saves are not treated as conflicts", async t => {
 });
 
 test("listing without seeds does not create the library", async t => {
-  const notes = new storage.Notes(await tempProfile(t));
+  const notes = new storage.Notes(await tempProfile(t), (file: string) => fs.rm(file, { recursive: true }));
   const listed = await notes.list();
   assert.equal(listed.empty, true);
   await assert.rejects(fs.readdir(notes.library));
 });
 
 test("every seed is written and the last one is the newest", async t => {
-  const notes = new storage.Notes(await tempProfile(t));
+  const notes = new storage.Notes(await tempProfile(t), (file: string) => fs.rm(file, { recursive: true }));
   const listed = await notes.list([editorText("あ"), editorText("い"), editorText("う")]);
   assert.deepEqual(await names(notes.library), ["あ.poem", "い.poem", "う.poem"]);
   assert.deepEqual(listed.notes.map((item: { title: string }) => item.title), ["う", "い", "あ"]);
