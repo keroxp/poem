@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -58,7 +59,7 @@ test("previews and emptiness are read from saved text", () => {
 });
 
 test("file names follow the title, avoid collisions, and never overwrite", async t => {
-  const notes = new storage.Notes(await tempProfile(t));
+  const notes = new storage.Notes(await tempProfile(t), (file: string) => fs.rm(file, { recursive: true }));
   const first = (await notes.list([encode([{ text: "最初のメモ" }, { text: "本文" }])])).notes[0];
   assert.deepEqual(await names(notes.library), ["最初のメモ.poem"]);
 
@@ -75,7 +76,7 @@ test("file names follow the title, avoid collisions, and never overwrite", async
 
   const saved = await fs.readFile(path.join(notes.library, "a／b： c？.poem"), "utf8");
   assert.equal(saved, `<!-- poem 1\nid: ${created.id}\n-->\n# a/b: c?\n記号\n`);
-  const restarted = new storage.Notes(notes.profile);
+  const restarted = new storage.Notes(notes.profile, (file: string) => fs.rm(file, { recursive: true }));
   const listed = await restarted.list();
   // 最初のメモは一度も保存していないので、ファイルに ID がなく、読み込みのたびに新しい ID になる。
   assert.equal(listed.notes.length, 2);
@@ -100,7 +101,7 @@ test("the title-to-file-name rules", () => {
 });
 
 test("headers keep the ID and unknown keys, and CRLF files stay CRLF", async t => {
-  const notes = new storage.Notes(await tempProfile(t));
+  const notes = new storage.Notes(await tempProfile(t), (file: string) => fs.rm(file, { recursive: true }));
   await notes.list([encode([{ text: "最初" }])]);
   const id = "dd8882b1-59f8-4c06-ae94-22912071c03e";
   const file = path.join(notes.library, "手で置いた.poem");
@@ -117,12 +118,15 @@ test("headers keep the ID and unknown keys, and CRLF files stay CRLF", async t =
   assert.equal(await fs.readFile(file, "utf8"), `<!-- poem 1\r\nid: ${id}\r\nfuture: 残す\r\n-->\r\n# 手で置いた\r\n保存\r\n`);
 });
 
-test("trash and restore keep the note, and restoring never overwrites", async t => {
-  const notes = new storage.Notes(await tempProfile(t));
+test("trash hands the file to the OS trash, and restore recreates it without overwriting", async t => {
+  const sent: string[] = [];
+  const notes = new storage.Notes(await tempProfile(t), async (file: string) => { sent.push(file); await fs.rm(file); });
   await notes.list([encode([{ text: "最初" }])]);
   const created = await notes.create();
   await notes.save(created.id, encode([{ text: "消すメモ" }, { text: "本文" }]));
+  const original = notes.path(created.id);
   const token = await notes.trash(created.id);
+  assert.deepEqual(sent, [original]);
   await assert.rejects(() => notes.open(created.id), { code: "ENOENT" });
   await fs.writeFile(path.join(notes.library, "消すメモ.poem"), "<!-- poem 1\n-->\n# 消すメモ\n\n");
   const restored = await notes.restore(created.id, token);
@@ -134,7 +138,7 @@ test("trash and restore keep the note, and restoring never overwrites", async t 
 });
 
 test("an untitled note is listed with its text so the editor can build a preview", async t => {
-  const notes = new storage.Notes(await tempProfile(t));
+  const notes = new storage.Notes(await tempProfile(t), (file: string) => fs.rm(file, { recursive: true }));
   await notes.list([encode([{ text: "最初" }])]);
   const created = await notes.create();
   await notes.save(created.id, encode([{ text: "" }, { text: "" }, { text: "  書き出し  " }]));
@@ -147,7 +151,7 @@ test("an untitled note is listed with its text so the editor can build a preview
 });
 
 test("groups are directories holding note files, and notes move between them", async t => {
-  const notes = new storage.Notes(await tempProfile(t));
+  const notes = new storage.Notes(await tempProfile(t), (file: string) => fs.rm(file, { recursive: true }));
   const [first] = (await notes.list([encode([{ text: "最初のメモ" }, { text: "本文" }])])).notes;
   await notes.createGroup("日記");
   await assert.rejects(() => notes.createGroup("日記"), { code: "EEXIST" });
@@ -160,7 +164,7 @@ test("groups are directories holding note files, and notes move between them", a
   assert.deepEqual(await names(path.join(notes.library, "日記")), ["最初のメモ 2.poem", "最初のメモ.poem"]);
   await notes.save(first.id, encode([{ text: "移動後に編集" }, { text: "本文" }]));
 
-  const restarted = new storage.Notes(notes.profile);
+  const restarted = new storage.Notes(notes.profile, (file: string) => fs.rm(file, { recursive: true }));
   const listed = await restarted.list();
   assert.deepEqual(listed.groups, ["日記"]);
   assert.deepEqual(listed.notes.map((item: { group: string }) => item.group), ["日記", "日記"]);
@@ -181,4 +185,29 @@ test("groups are directories holding note files, and notes move between them", a
   await restarted.createGroup("b");
   await assert.rejects(() => restarted.renameGroup("b", "が"), { code: "EEXIST" });
   assert.equal(await restarted.renameGroup("b", "B"), "B");
+});
+
+test("deleting a group sends the empty directory to the OS trash and refuses a non-empty one", async t => {
+  const sent: string[] = [];
+  const notes = new storage.Notes(await tempProfile(t), async (file: string) => { sent.push(file); await fs.rm(file, { recursive: true }); });
+  await notes.list([encode([{ text: "最初" }])]);
+  const first = (await notes.list()).notes[0];
+  await notes.createGroup("箱");
+  await notes.move(first.id, "箱");
+  await assert.rejects(() => notes.deleteGroup("箱"), { code: "ENOTEMPTY" });
+  assert.deepEqual(sent, []);
+  await notes.move(first.id, "");
+  const directory = path.join(notes.library, "箱");
+  await fs.writeFile(path.join(directory, ".DS_Store"), "");
+  await notes.deleteGroup("箱");
+  assert.deepEqual(sent, [directory]);
+});
+
+test("a failing OS trash leaves the note in place, and unknown tokens cannot be restored", async t => {
+  const notes = new storage.Notes(await tempProfile(t), async () => { throw new Error("no trash"); });
+  await notes.list([encode([{ text: "残る" }])]);
+  const created = await notes.create();
+  await assert.rejects(() => notes.trash(created.id), /no trash/);
+  assert.equal((await notes.open(created.id)).id, created.id);
+  await assert.rejects(() => notes.restore(randomUUID(), randomUUID()), /Trash entry not found/);
 });

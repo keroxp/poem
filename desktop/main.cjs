@@ -174,7 +174,7 @@ function requestClose(action) {
 }
 
 function registerNotes() {
-  const notes = new Notes(app.getPath("userData"));
+  const notes = new Notes(app.getPath("userData"), file => shell.trashItem(file));
   const operations = {
     list: seeds => notes.list(seeds),
     open: id => notes.open(id),
