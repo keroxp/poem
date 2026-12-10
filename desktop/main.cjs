@@ -285,17 +285,17 @@ function setMenu() {
     ...(mac ? [{
       label: app.name,
       submenu: [
-        { role: "about" },
+        { role: "about", label: `${app.name}について` },
         { type: "separator" },
         edit("設定…", "settings", "CmdOrCtrl+,"),
         { type: "separator" },
-        { role: "services" },
+        { role: "services", label: "サービス" },
         { type: "separator" },
-        { role: "hide" },
-        { role: "hideOthers" },
-        { role: "unhide" },
+        { role: "hide", label: `${app.name}を隠す` },
+        { role: "hideOthers", label: "ほかを隠す" },
+        { role: "unhide", label: "すべてを表示" },
         { type: "separator" },
-        { role: "quit" },
+        { role: "quit", label: `${app.name}を終了` },
       ],
     }] : []),
     {
@@ -367,7 +367,13 @@ function setMenu() {
         })),
       ],
     },
-    { role: "windowMenu", label: "ウィンドウ" },
+    {
+      label: "ウィンドウ",
+      role: "window",
+      submenu: mac
+        ? [{ role: "minimize", label: "しまう" }, { role: "zoom", label: "拡大/縮小" }, { type: "separator" }, { role: "front", label: "すべてを手前に移動" }]
+        : [{ role: "minimize", label: "最小化" }, { role: "close", label: "閉じる" }],
+    },
   ]));
 }
 

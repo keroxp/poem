@@ -71,6 +71,8 @@ try {
     prune: false,
     ...(mac ? {
       icon: prepareMacIcon(staging),
+      // 未指定だと macOS が英語として扱うため、システム言語に合わせて標準メニューなどを日本語にする。
+      extendInfo: { CFBundleDevelopmentRegion: "ja", CFBundleLocalizations: ["ja", "en"] },
       osxSign: {
         identity: "-",
         identityValidation: false,
