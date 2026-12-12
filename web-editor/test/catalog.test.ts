@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { entries } from "../src/catalog/entries.ts";
@@ -28,4 +29,13 @@ test("分類・定義の状態・セレクタを組み合わせて絞り込み�
     entry.category === filters.category && entry.status === filters.status));
   assert.equal(filterEntries({ ...filters, search: "button-base" }).matched, 0);
   assert.equal(filterEntries({ ...filters, category: "環境依存" }).matched, 0);
+});
+
+test("各見本の CSS 参照が本体の定義を指している", () => {
+  for (const entry of entries) {
+    for (const { file, marker } of entry.sources) {
+      const css = readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+      assert.ok(css.includes(marker), `${entry.id}: ${file} に ${marker} が見つかりません`);
+    }
+  }
 });

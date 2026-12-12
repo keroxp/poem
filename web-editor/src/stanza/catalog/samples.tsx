@@ -435,20 +435,27 @@ export const samples: Record<EntryId, () => Child> = {
       </div>
     );
   },
-  "list-action": () => (
-    <>
-      <ul class="list-view">
-        <li class="list-row">
-          <button class="list-row-main">
-            <span class="list-row-label">子供 → 子ども</span>
-            <span class="list-row-meta">12行</span>
-          </button>
-          <button class="list-row-action">修正</button>
-        </li>
-      </ul>
-      <button class="list-row list-row-more">もっと見る</button>
-    </>
-  ),
+  "list-action": () => {
+    const [more, actions] = defineState({ current: null as string | null }, {
+      select: () => ({ current: "page" }),
+    });
+    return (
+      <>
+        <ul class="list-view">
+          <li class="list-row">
+            <button class="list-row-main">
+              <span class="list-row-label">子供 → 子ども</span>
+              <span class="list-row-meta">12行</span>
+            </button>
+            <button class="list-row-action">修正</button>
+          </li>
+        </ul>
+        <button class="list-row list-row-more" aria-current={more.bind.current} onClick={actions.select}>
+          もっと見る
+        </button>
+      </>
+    );
+  },
   "list-rename": () => (
     <div class="list-row" data-specimen="list">
       <input class="list-row-input" aria-label="名前" value="朝の散歩" />
