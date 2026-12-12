@@ -3,7 +3,8 @@ import type { createBindings } from "@/keybindings.ts";
 import type { BackgroundSettings } from "@/background.ts";
 import type { ThemeSettings } from "@/theme-settings.ts";
 import type { WallpaperSettings } from "@/wallpaper.ts";
-import { settingsStore, settingsTabs } from "@/store/settings.ts";
+import { settingsTabList } from "@/settings-view.ts";
+import { settingsStore } from "@/store/settings.ts";
 import { DesignPanel } from "./DesignPanel.tsx";
 import { ProofreadingPanel } from "./ProofreadingPanel.tsx";
 import { ShortcutsPanel } from "./ShortcutsPanel.tsx";
@@ -18,9 +19,9 @@ export const SettingsTabs = (props: Props<{
   selected(tab: string): void;
 }>): StanzaDefinition => {
   const panel = defineStore(settingsStore);
-  const tabs = defineEach(panel, state => state.tabs, tab => tab.name);
   const tab = defineRef("button");
   const tablist = defineRef("div");
+  const tabs = defineEach(panel, state => state.tabs, tab => tab.name);
   return {
     view: html(
       <div class="settings-body">
@@ -67,7 +68,7 @@ export const SettingsTabs = (props: Props<{
         const step = ({ ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>)[event.key];
         if (!step) return;
         event.preventDefault();
-        const names = settingsTabs.map(item => item.name);
+        const names = settingsTabList.map(item => item.name);
         const next = names[(names.indexOf(use(panel).get().tab as never) + step + names.length) % names.length]!;
         use(panel).actions.select(next);
         use(tabs).ref(next, tab)?.focus();

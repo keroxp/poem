@@ -3,6 +3,7 @@ import { jsx, type Child } from "poetic/jsx-runtime";
 import { iconMarkup, iconNames, type IconName } from "@/icons.ts";
 import appHtml from "../../../index.html?raw";
 import type { EntryId } from "@/catalog/entries.ts";
+import { settingsTabList } from "@/settings-view.ts";
 
 const parser = new DOMParser();
 let app: Document | undefined;
@@ -63,20 +64,14 @@ function toolGroup(selector: string) {
 }
 
 function settingsTabs() {
-  const root = source(".settings-tabs");
-  const buttons = [...root.querySelectorAll("button")];
-  const [state, actions] = defineState(
-    { index: buttons.findIndex((b) => b.ariaSelected === "true") },
-    {
-      select: (_, { index }: { index: number }) => ({ index }),
-    },
+  const [state, actions] = defineState({ index: 0 }, { select: (_, { index }: { index: number }) => ({ index }) });
+  return (
+    <div class="settings-tabs" role="tablist" aria-label="設定の種類">
+      {settingsTabList.map((tab, index) => (
+        <button type="button" role="tab" aria-selected={state.bind.index.is(index)} onClick={actions.select.with({ index })}>{tab.label}</button>
+      ))}
+    </div>
   );
-  return fromApp(root, (el) => {
-    if (el === root) return { hidden: false };
-    if (!(el instanceof HTMLButtonElement)) return {};
-    const index = buttons.indexOf(el);
-    return { "aria-selected": state.bind.index.is(index), onClick: actions.select.with({ index }) };
-  });
 }
 
 function statusBar() {

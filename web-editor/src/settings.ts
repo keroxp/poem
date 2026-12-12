@@ -118,8 +118,8 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     if (dialog.open) return;
     theme.reset();
     tabBridge.sync({ tab, session: tabBridge.state.session + 1 });
-    settingsSurface.show();
-    mountTabs().catch(console.error);
+    // 初回は Poetic の読み込みを待ってから開く。中身のない枠を見せない。
+    mountTabs().then(() => settingsSurface.show()).catch(console.error);
   }
 
   return {
