@@ -172,10 +172,10 @@ export const entries = [
     status: "共通定義あり",
     description: "パネル開閉、背景操作、アウトラインモードのトグル、カーソル位置、保存状況、行数。",
     selector: ".status / .status-left / #save-status",
-    uses: "index.html / library.ts / main.ts",
+    uses: "StatusBar.tsx / library.ts / main.ts",
     size: "デスクトップ下帯32px / 本文13px / ボタン24px。",
     states: "保存状況role=status・トグル押下・非表示",
-    note: "保存中や失敗の文字列はlibrary.tsが管理。メッセージの共通コンポーネントはない。",
+    note: "操作中の文書の保存状態とファイル操作の通知を表示。",
     sources: [src("style.css", ".status {"), src("desktop.css", ".desktop .status .sidebar-toggle")],
   },
   {

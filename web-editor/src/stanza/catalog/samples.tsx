@@ -1,3 +1,5 @@
+import { StatusBar } from "../StatusBar.tsx";
+import { initialStatus } from "@/store/status.ts";
 import { defineDerived, defineState } from "poetic";
 import { jsx, type Child } from "poetic/jsx-runtime";
 import { iconMarkup, iconNames, type IconName } from "@/icons.ts";
@@ -75,17 +77,16 @@ function settingsTabs() {
 }
 
 function statusBar() {
-  const labels: Record<string, string> = {
-    "save-status": "保存済み",
-    position: "4行・12列",
-    "line-count": "全24行",
-  };
-  const footer = source("footer.status");
-  return fromApp(footer, (el) => {
-    if (el === footer) return { hidden: false };
-    if (el.matches("button[aria-pressed]")) return pressed(el.getAttribute("aria-pressed")!);
-    return Object.hasOwn(labels, el.id) ? { children: labels[el.id] } : {};
+  const [sample, actions] = defineState({
+    state: { ...initialStatus, desktop: true, message: "保存済み", position: "4行・12列", lineCount: "全 24 行" },
+  }, {
+    bottom: s => ({ state: { ...s.state, bottom: !s.state.bottom } }),
+    outline: s => ({ state: { ...s.state, outline: !s.state.outline } }),
+    backdrop: s => ({ state: { ...s.state, backdrop: !s.state.backdrop } }),
   });
+  return <StatusBar state={sample.bind.state} toggleBottom={actions.bottom}
+    toggleOutline={actions.outline} toggleBackdrop={actions.backdrop}
+    openWindow={actions.backdrop} backdropMenu={actions.backdrop} />;
 }
 
 function rowGroup() {

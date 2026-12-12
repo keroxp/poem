@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Poetic 分割ペイン検証</title>
+<style>
+  .pair { display: flex; }
+  .pair > div { flex: 1; }
+  main.fixed { display: grid; grid-template-columns: 1fr 1fr; }
+  main.fixed .pair > :first-child { display: none; }
+  .cm-editor { height: 240px; }
+</style>
+<main></main>
+<pre></pre>
+<script type="module" src="./panes.tsx"></script>

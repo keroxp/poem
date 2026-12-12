@@ -6,7 +6,6 @@ import type { EditorView } from "@codemirror/view";
 import { $ } from "./dom.ts";
 import type { createBindings } from "./keybindings.ts";
 import type { PoemDesktop } from "./types.ts";
-import { formatKey } from "./keybindings.ts";
 import { designStore } from "./store/design.ts";
 import { windowStore } from "./store/window.ts";
 import { settingsStore } from "./store/settings.ts";
@@ -26,22 +25,16 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     if (tabNames.includes(saved!)) lastTab = saved!;
   } catch { /* この起動中の選択を保持する。 */ }
 
-  // 下部バーのボタンで壁紙を切り替える。壁紙がなければ設定のウィンドウタブを開く。
-  const backdropButton = document.querySelector<HTMLButtonElement>("[data-toggle-backdrop]");
   // 初期化中にも呼ばれるため、壁紙の準備ができるまでは何もしない。
   let ready = false;
-  const syncBackdropButton = () => {
+  const notifyBackdrop = () => {
     if (!ready) return;
-    const active = wallpaper.visible;
-    onBackdropChange(active);
-    if (!backdropButton) return;
-    backdropButton.hidden = false;
-    backdropButton.setAttribute("aria-pressed", String(active));
+    onBackdropChange(wallpaper.visible);
   };
   const background = installBackground(windowStore.actions);
-  const wallpaper = installWallpaper(windowStore.actions, desktop, syncBackdropButton);
+  const wallpaper = installWallpaper(windowStore.actions, desktop, notifyBackdrop);
   ready = true;
-  syncBackdropButton();
+  notifyBackdrop();
   const theme = createThemeSettings(view, desktop, designStore);
 
   let mounted: Promise<void> | undefined;
@@ -72,11 +65,6 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
   });
   const settingsSurface = bindDialog(dialog, { initialFocus: () => $("[data-close-settings]", dialog), restoreFocus: () => view.focus() });
 
-  backdropButton?.addEventListener("contextmenu", event => {
-    event.preventDefault();
-    if (desktop.showBackdropMenu) desktop.showBackdropMenu();
-    else open("window");
-  });
   function toggleBackdrop() {
     if (wallpaper.loading) return;
     if (wallpaper.visible) {
@@ -87,27 +75,13 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
       open("window");
     }
   }
-  // Option(Alt)を押しながらのクリックは、切り替えずに設定のウィンドウタブを開く。
-  backdropButton?.addEventListener("click", event => {
-    if (event.altKey) open("window");
-    else toggleBackdrop();
-  });
-  if (backdropButton) {
-    const updateBackdropTitle = () => {
-      const label = backdropButton.getAttribute("aria-label")!;
-      const key = bindings.keys("backdrop")[0];
-      backdropButton.title = key ? `${label}（${formatKey(key)}）` : label;
-    };
-    updateBackdropTitle();
-    bindings.subscribe(updateBackdropTitle);
-    window.addEventListener("keydown", event => {
-      if (event.isComposing || document.querySelector("dialog[open]")) return;
-      if (bindings.match(event) !== "backdrop") return;
-      event.preventDefault();
-      event.stopPropagation();
-      toggleBackdrop();
-    }, true);
-  }
+  window.addEventListener("keydown", event => {
+    if (event.isComposing || document.querySelector("dialog[open]")) return;
+    if (bindings.match(event) !== "backdrop") return;
+    event.preventDefault();
+    event.stopPropagation();
+    toggleBackdrop();
+  }, true);
 
   function open(tab = lastTab) {
     if (dialog.open) return;

@@ -36,6 +36,9 @@ import type { PanelLayout } from "./panel-layout.ts";
 import { clampSize, editorMinHeight, editorMinWidth, fitSize, parseLayout } from "./panel-layout.ts";
 import { shapeDefaultsCss } from "./theme.ts";
 import { radioMenu } from "./radio-menu.ts";
+import { root as poeticRoot } from "./poetic-root.ts";
+import { StatusBar } from "./stanza/StatusBar.tsx";
+import { cursorStatus, initialStatus, statusStore } from "./store/status.ts";
 import "./ui.css";
 
 // デスクトップモックを使わないブラウザ表示にも、同じ形状の既定値を適用する。
@@ -46,7 +49,7 @@ document.head.append(uiDefaults);
 type Side = "left" | "right" | "bottom";
 interface SideSpec {
   aside: HTMLElement;
-  toggle: string;
+  toggle?: string;
   min: number;
   max: number;
   open: string;
@@ -103,7 +106,7 @@ function installSidebarLayout() {
   const sides: Record<Side, SideSpec> = {
     left: { aside: sidebar, toggle: ".sidebar-toggle:not([data-side])", min: 160, max: 480, open: "sidebarOpen", openDefault: true, variable: "--sidebar-width", width: "width", edge: (event: PointerEvent) => event.clientX, sign: 1, keys: ["ArrowLeft", "ArrowRight"], measure: (box: DOMRect) => box.width, room: () => innerWidth - editorMinWidth - shownWidth(sides.right) },
     right: { aside: $(".desktop-right-sidebar"), toggle: '.sidebar-toggle[data-side="right"]', min: 160, max: 480, open: "rightOpen", openDefault: false, variable: "--right-sidebar-width", width: "rightWidth", edge: (event: PointerEvent) => innerWidth - event.clientX, sign: -1, keys: ["ArrowLeft", "ArrowRight"], measure: (box: DOMRect) => box.width, room: () => innerWidth - editorMinWidth - shownWidth(sides.left) },
-    bottom: { aside: $(".desktop-bottom-panel"), toggle: '.sidebar-toggle[data-side="bottom"]', min: 80, max: 520, open: "bottomOpen", openDefault: false, variable: "--bottom-panel-height", width: "bottomHeight", edge: (event: PointerEvent) => innerHeight - event.clientY - 32, sign: -1, keys: ["ArrowUp", "ArrowDown"], measure: (box: DOMRect) => box.height, room: () => innerHeight - 32 - editorMinHeight },
+    bottom: { aside: $(".desktop-bottom-panel"), min: 80, max: 520, open: "bottomOpen", openDefault: false, variable: "--bottom-panel-height", width: "bottomHeight", edge: (event: PointerEvent) => innerHeight - event.clientY - 32, sign: -1, keys: ["ArrowUp", "ArrowDown"], measure: (box: DOMRect) => box.height, room: () => innerHeight - 32 - editorMinHeight },
   };
   const layout: PanelLayout = parseLayout(localStorage.getItem(key));
   const apply = (persist = true) => {
@@ -111,7 +114,8 @@ function installSidebarLayout() {
       const open = layout[side.open] ?? side.openDefault;
       root.dataset[side.open] = String(open);
       side.aside.hidden = false;
-      $(side.toggle).setAttribute("aria-pressed", String(open));
+      if (!side.toggle) statusStore.actions.sync({ bottom: open });
+      else $(side.toggle).setAttribute("aria-pressed", String(open));
     }
     // 幅は左右の関係で決まるので、二回に分けて当てる(一回目の結果を、もう一方の実測に使うため)。
     for (let pass = 0; pass < 2; pass++) {
@@ -162,10 +166,13 @@ function installSidebarLayout() {
     apply();
   };
   const toggle = (side: SideSpec) => { layout[side.open] = !(layout[side.open] ?? side.openDefault); apply(); };
-  for (const side of Object.values(sides)) $(side.toggle).addEventListener("click", () => toggle(side));
+  for (const side of Object.values(sides)) {
+    if (side.toggle) $(side.toggle).addEventListener("click", () => toggle(side));
+  }
   const toggles: Record<string, SideSpec> = { "sidebar-left": sides.left, "sidebar-right": sides.right, "bottom-panel": sides.bottom };
   function updateToggleTitles() {
     for (const [id, side] of Object.entries(toggles)) {
+      if (!side.toggle) continue;
       const button = $(side.toggle);
       const label = button.getAttribute("aria-label")!;
       const key = bindings.keys(id)[0];
@@ -241,32 +248,26 @@ function installSidebarLayout() {
   };
 }
 
-const position = $("#position");
-const lineCount = $("#line-count");
-const formatNumber = new Intl.NumberFormat("ja");
 let outlineView: ReturnType<typeof installOutlineView> | null | undefined;
 let library: ReturnType<typeof installLibrary> | undefined;
 
-// 状況表示の「アウトラインモード」のトグル。押していないときが文章モード(新しいメモの既定)。操作中のペインの文書を切り替える。
-const outlineToggle = $<HTMLButtonElement>("[data-toggle-outline]");
-outlineToggle.hidden = !desktop;
-outlineToggle.addEventListener("mousedown", event => event.preventDefault());
-outlineToggle.addEventListener("click", () => { toggleProse(view()); });
-function updateOutlineToggleTitle() {
-  const key = bindings.keys("toggle-prose")[0];
-  outlineToggle.title = key ? `アウトラインモード（${formatKey(key)}）` : "アウトラインモード";
+function updateStatusTitles() {
+  function title(label: string, id: string) {
+    const key = bindings.keys(id)[0];
+    return key ? `${label}（${formatKey(key)}）` : label;
+  }
+  statusStore.actions.sync({
+    bottomTitle: title(initialStatus.bottomTitle, "bottom-panel"),
+    backdropTitle: title(initialStatus.backdropTitle, "backdrop"),
+    outlineTitle: title(initialStatus.outlineTitle, "toggle-prose"),
+  });
 }
 
 function updateStatus(view: EditorView) {
-  const pressed = String(modeOf(view.state) === "outline");
-  if (outlineToggle.getAttribute("aria-pressed") !== pressed) outlineToggle.setAttribute("aria-pressed", pressed);
   const { doc, selection } = view.state;
   const head = selection.main.head;
   const line = doc.lineAt(head);
-  const positionText = `${formatNumber.format(line.number)}行・${formatNumber.format(head - line.from + 1)}列`;
-  const lineCountText = `全 ${formatNumber.format(doc.lines)} 行`;
-  if (position.textContent !== positionText) position.textContent = positionText;
-  if (lineCount.textContent !== lineCountText) lineCount.textContent = lineCountText;
+  statusStore.actions.sync(cursorStatus(line.number, head - line.from + 1, doc.lines, modeOf(view.state) === "outline"));
 }
 
 const toolbarMarks: Record<string, Mark> = {
@@ -604,8 +605,8 @@ const view = () => workspace.activeView();
 workspace.show(workspace.activeGroup(), "draft");
 outlineView = desktop ? installOutlineView(view) : null;
 updateStatus(view());
-updateOutlineToggleTitle();
-bindings.subscribe(updateOutlineToggleTitle);
+updateStatusTitles();
+bindings.subscribe(updateStatusTitles);
 
 // 本文の変更は文書ごとに1回だけ届く(同じ文書を複数のペインで開いていても)。
 workspace.onModelChange((id, state, tr) => {
@@ -626,8 +627,26 @@ workspace.onActive(() => {
   outlineView?.refresh();
 });
 
+statusStore.actions.sync({ desktop: Boolean(desktop) });
+poeticRoot.mount(StatusBar, document.body, {
+  props: {
+    state: statusStore,
+    toggleBottom: () => layoutApi?.toggleView("bottom-panel"),
+    toggleOutline: () => { toggleProse(view()); },
+    toggleBackdrop: () => settings?.toggleBackdrop(),
+    openWindow: () => settings?.open("window"),
+    backdropMenu() {
+      if (desktop?.showBackdropMenu) desktop.showBackdropMenu();
+      else settings?.open("window");
+    },
+  },
+});
+
 const settings = desktop ? installEditorSettings(workspace, desktop, bindings, {
-  onBackdropChange: active => layoutApi?.setBackdropChecked(active),
+  onBackdropChange(active) {
+    statusStore.actions.sync({ backdrop: active });
+    layoutApi?.setBackdropChecked(active);
+  },
 }) : null;
 document.querySelector("[data-open-settings]")?.addEventListener("click", () => settings?.open());
 if (desktop?.notes) {

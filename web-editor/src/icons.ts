@@ -1,6 +1,10 @@
 // 操作用アイコン。フォントに依存しない24座標系・16px・線幅2。
 const path = (d: string) => ({ tag: "path", attrs: { d } });
 export const paths = {
+  bottomPanel: [{ tag: "rect", attrs: { x: 3, y: 3, width: 18, height: 18, rx: 2 } }, path("M3 15h18")],
+  backdrop: [{ tag: "rect", attrs: { x: 3, y: 4, width: 18, height: 16, rx: 2 } },
+    { tag: "circle", attrs: { cx: 8.5, cy: 9.5, r: 1.5 } }, path("M3.5 18.5l6-5.5 4 3.5 3-2.5 4 3.5")],
+  outlineMode: [path("M4 6h.01M8 6h12M8 12h.01M12 12h8M8 18h.01M12 18h8")],
   caseSensitive: [path("m2 18 5-12 5 12M4 14h6m5-3c5-3 7 0 7 3v4m0-4h-4a2 2 0 0 0 0 4c2 0 4-1 4-3")],
   wholeWord: [path("M3 5v14h18V5M7 9v6m0-3a2 2 0 1 1 0 2m7-6v7m0-3a2 2 0 1 1 0 2")],
   regexp: [{ tag: "circle", attrs: { cx: 5, cy: 18, r: 1 } }, path("M16 3v12m-5-9 10 6m-10 0 10-6")],
