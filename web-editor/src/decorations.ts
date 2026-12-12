@@ -34,7 +34,6 @@ class LinePlaceholder extends WidgetType {
 
 const title = Decoration.line({ class: "note-title" });
 const titlePlaceholder = Decoration.widget({ widget: new LinePlaceholder("タイトルを入力"), side: 1 });
-const topicPlaceholder = Decoration.widget({ widget: new LinePlaceholder("トピックを入力"), side: 1 });
 const heading = Decoration.line({ class: "note-heading" });
 const inlineClasses: Partial<Record<Mark, string>> = {
   bold: "note-strong",
@@ -152,24 +151,7 @@ function sameBlock(style: RowStyle, other: RowStyle) {
   return style.kind === other.kind && style.depth === other.depth;
 }
 
-// トピックが1つもないときだけ、タイトルより後で最初に現れる階層も種類もない空の行を返す。トピックが書かれる場所として案内する。
-// リストの直後の空行は、リストを抜けたときに入る区切りなので、ほかに空行があればそちらを優先する(キャレットは区切りの下に置かれる)。
-export function firstEmptyTopic(state: EditorState, rows: Parameters<typeof lineStyle>[0]) {
-  let empty = 0, separator = 0;
-  for (let n = 2; n <= state.doc.lines; n++) {
-    const line = state.doc.line(n);
-    const style = lineStyle(rows, line.from);
-    if (style.kind !== "text" || style.depth) continue;
-    if (line.text.trim()) return 0;
-    if (line.length) continue;
-    const above = n > 2 ? lineStyle(rows, state.doc.line(n - 1).from) : undefined;
-    if (above?.kind === "text" && above.depth) separator ||= n;
-    else empty ||= n;
-  }
-  return empty || separator;
-}
-
-function decorateRow(decorations: Range<Decoration>[], state: EditorState, line: { number: number; from: number; length: number }, rows: Parameters<typeof lineStyle>[0], style: RowStyle, emptyTopic: number) {
+function decorateRow(decorations: Range<Decoration>[], state: EditorState, line: { number: number; from: number; length: number }, rows: Parameters<typeof lineStyle>[0], style: RowStyle) {
   if (line.number === 1) {
     decorations.push(title.range(line.from));
     if (!line.length) decorations.push(titlePlaceholder.range(line.from));
@@ -189,12 +171,10 @@ function decorateRow(decorations: Range<Decoration>[], state: EditorState, line:
     }).range(line.from));
   } else if (line.length) {
     decorations.push(heading.range(line.from));
-  } else if (line.number === emptyTopic) {
-    decorations.push(heading.range(line.from), topicPlaceholder.range(line.from));
   }
 }
 
-function viewportDecorations(view: EditorView, emptyTopic: number) {
+function viewportDecorations(view: EditorView) {
   const decorations: Range<Decoration>[] = [];
   const { state } = view;
   const { doc } = state;
@@ -209,7 +189,7 @@ function viewportDecorations(view: EditorView, emptyTopic: number) {
     for (let line = doc.lineAt(range.from); line.from <= range.to; line = doc.line(line.number + 1)) {
       const style = lineStyle(rows, line.from);
       if (line.number > lastLine) {
-        decorateRow(decorations, state, line, rows, style, emptyTopic);
+        decorateRow(decorations, state, line, rows, style);
         lastLine = line.number;
       }
 
@@ -247,20 +227,16 @@ function viewportDecorations(view: EditorView, emptyTopic: number) {
 
 export const noteDecorations = ViewPlugin.fromClass(class {
   decorations: DecorationSet;
-  // 文書全体を調べるので、スクロールのたびではなく、文書か行の種類が変わったときだけ求める。
-  emptyTopic: number;
 
   constructor(view: EditorView) {
-    this.emptyTopic = firstEmptyTopic(view.state, view.state.field(note).rows);
-    this.decorations = viewportDecorations(view, this.emptyTopic);
+    this.decorations = viewportDecorations(view);
   }
 
   update(update: ViewUpdate) {
     const before = update.startState.field(note);
     const after = update.state.field(note);
-    if (update.docChanged || before.rows !== after.rows) this.emptyTopic = firstEmptyTopic(update.state, after.rows);
     if (update.docChanged || update.viewportChanged || before.rows !== after.rows || before.inline !== after.inline) {
-      this.decorations = viewportDecorations(update.view, this.emptyTopic);
+      this.decorations = viewportDecorations(update.view);
     }
   }
 }, { decorations: plugin => plugin.decorations });
