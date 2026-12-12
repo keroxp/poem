@@ -1,8 +1,8 @@
 import { defineDerived, defineStore, html, type StanzaDefinition } from "poetic";
-import { catalogResults } from "./catalog-results.ts";
+import { catalogStore } from "@/store/catalog.ts";
 
 export const CatalogCount = (): StanzaDefinition => {
-  const results = defineStore(catalogResults);
+  const results = defineStore(catalogStore);
   const count = defineDerived(results, ({ matched, total }) => ({
     label: `${matched} / ${total}部品`,
   }));

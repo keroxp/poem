@@ -13,9 +13,19 @@ pnpm install --frozen-lockfile
 
 ## Poetic の利用
 
+Poetic 関連のファイルは役割ごとに分けます。スタンザが増えたら `stanza/library/` など機能別のサブディレクトリにまとめます。
+
+| 配置先 | 役割 | ファイル名の例 |
+|---|---|---|
+| `src/stanza/` | UI の定義・スタイル・振る舞い。部品内で完結する状態は `defineState` で管理 | `CatalogCount.tsx` |
+| `src/store/` | 共有状態とアクション。スタンザには依存しない | `catalog.ts` |
+| `src/channel/` | CSS と状態をつなぐ共有チャネル。最初に必要になった時点で作成 | `theme.ts` |
+
+Vite で読み込むコードでは `@/store/catalog.ts` のように `@/` で `src/` を参照できます。Node が直接読み込むテストやその依存先では相対パスを使います。
+
 [Poetic](https://github.com/keroxp/poetic) は GitHub のコミットを固定して使います。更新時はルートで `pnpm add github:keroxp/poetic#<コミットのSHA>` のプレースホルダーを実際の SHA に置き換えて実行し、`package.json` と `pnpm-lock.yaml` を一緒に更新します。Vite 8 が [tsconfig.json](tsconfig.json) の `jsxImportSource` を使って TSX を変換します。
 
-最初の利用箇所は開発用の [コンポーネントカタログ](component-catalog.html) です。[絞り込み処理](src/component-catalog.ts) が [ストア](src/catalog-results.ts) に一致件数と総数を渡し、[CatalogCount](src/catalog-count.tsx) が既存の `output` 内を描画します。開発サーバーの `/component-catalog.html` で「button-base」を検索すると1件になり、検索語を消すと全件に戻ります。
+最初の利用箇所は開発用の [コンポーネントカタログ](component-catalog.html) です。[絞り込み処理](src/component-catalog.ts) が [ストア](src/store/catalog.ts) に一致件数と総数を渡し、[CatalogCount](src/stanza/CatalogCount.tsx) が既存の `output` 内を描画します。開発サーバーの `/component-catalog.html` で「button-base」を検索すると1件になり、検索語を消すと全件に戻ります。
 
 本体へ広げる際は、文書ごとに `createRoot()` を一度だけ呼び、部品ごとに既存の要素へ `mount` します。動的に外す部品は戻り値の `stop()` で購読も解除します。Node のテストからは TSX を直接読み込めないため、単体テストするロジックは Poetic に依存しない `.ts` に分けます。
 

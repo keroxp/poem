@@ -1,6 +1,6 @@
 import { createRoot } from "poetic";
-import { CatalogCount } from "./catalog-count.tsx";
-import { catalogResults } from "./catalog-results.ts";
+import { CatalogCount } from "@/stanza/CatalogCount.tsx";
+import { catalogStore } from "@/store/catalog.ts";
 import "./component-catalog.css";
 import { iconMarkup, iconNames } from "./icons.ts";
 import baseCss from "./style.css?raw";
@@ -176,7 +176,7 @@ function filter() {
     const matches = (!category.value || entry.category === category.value) && (!status.value || entry.status === status.value) && (!query || `${entry.name} ${entry.id} ${entry.selector} ${entry.uses} ${entry.note}`.toLocaleLowerCase().includes(query));
     cards.get(entry.id)!.hidden = !matches; if (matches) count++;
   }
-  catalogResults.actions.update(count, entries.length);
+  catalogStore.actions.update(count, entries.length);
   $("#catalog-empty").hidden = count !== 0;
 }
 function tokens() {
