@@ -110,3 +110,16 @@ test("見出しを Markdown と Scrapbox に変換する", () => {
   assert.equal(toMarkdown(rows), "# 題\n\n## 一\n\n本文\n\n#### 三\n");
   assert.equal(toScrapbox(rows), "題\n[*** 一]\n本文\n[* 三]\n");
 });
+
+test("コードブロックの言語は Markdown では囲みの開きに、Scrapbox では拡張子にして書き出す", () => {
+  const rows = [row("t"),
+    row("const x = 1", { kind: "code", depth: 0, lang: "javascript" }),
+    row(""),
+    row("print(1)", { kind: "code", depth: 0, lang: "python" }),
+    row(""),
+    row("SELECT 1", { kind: "code", depth: 0, lang: "sql" }),
+    row(""),
+    row("plain", { kind: "code", depth: 0, lang: "plaintext" })];
+  assert.equal(toMarkdown(rows), "# t\n\n```javascript\nconst x = 1\n```\n\n```python\nprint(1)\n```\n\n```sql\nSELECT 1\n```\n\n```plaintext\nplain\n```\n");
+  assert.equal(toScrapbox(rows), "t\ncode:js\n const x = 1\n\ncode:py\n print(1)\n\ncode:sql\n SELECT 1\n\ncode:code\n plain\n");
+});

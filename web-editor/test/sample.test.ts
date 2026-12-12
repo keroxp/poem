@@ -53,6 +53,20 @@ test("長文サンプルは節ごとに校正で指摘される語を含む", ()
   });
 });
 
+test("長文サンプルは節ごとに言語を替えたコードブロックを含む", () => {
+  const blocks = new Map<string, number>();
+  let previous: Row | undefined;
+  for (const row of makeLongSample()) {
+    if (row.style?.kind === "code" && previous?.style?.kind !== "code") {
+      const lang = row.style.lang ?? "";
+      blocks.set(lang, (blocks.get(lang) ?? 0) + 1);
+    }
+    previous = row;
+  }
+  assert.deepEqual([...blocks.keys()].sort(), ["", "javascript", "python", "typescript"]);
+  for (const count of blocks.values()) assert.ok(count > 1000, String(count));
+});
+
 test("sampleNotes serializes both samples with the long one first", async () => {
   const { decodeNote } = await import("../src/note-file.ts");
   const [long, short] = sampleNotes().map(decodeNote);

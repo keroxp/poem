@@ -40,6 +40,8 @@ export class NoteFormatError extends Error {
 export const formatLine = "<!-- poem 1";
 const headerEnd = "-->";
 const keyPattern = /^[a-z][a-z0-9-]*$/;
+// コードの囲みの開きに書く言語名(NOTE_FORMAT.md「コードブロック」)。
+export const languagePattern = /^[A-Za-z0-9_+#.-]+$/;
 
 type Toggle = "bold" | "italic" | "strike" | "underline" | "emphasis" | "code";
 // 1つの位置で並ぶときの順番(NOTE_FORMAT.md「装飾の順番」)。
@@ -215,7 +217,9 @@ export function serializeNote({ header, title, rows }: NoteDocument, eol: "\n" |
       const longest = Math.max(0, ...block.flatMap(text => (text.match(/`+/g) ?? []).map(run => run.length)));
       const fence = "`".repeat(Math.max(3, longest + 1));
       const indent = " ".repeat(4 * depth);
-      lines.push(indent + fence, ...block.map(text => text ? indent + text : ""), indent + fence);
+      const lang = style.lang ?? "";
+      if (lang && !languagePattern.test(lang)) throw new Error("Invalid code language");
+      lines.push(indent + fence + lang, ...block.map(text => text ? indent + text : ""), indent + fence);
       continue;
     }
     if (style.kind === "heading") {
@@ -461,15 +465,16 @@ export function parseNote(source: string): ParsedNote {
       let n = 0;
       while (line[spaces + n] === "`") n++;
       if (n < 3) throw new NoteFormatError("A code fence needs at least 3 backticks", lineNo, spaces + 1);
-      if (spaces + n !== line.length) throw new NoteFormatError("Unexpected text after the code fence", lineNo, spaces + n + 1);
-      const indent = line.slice(0, spaces), close = line;
+      const lang = line.slice(spaces + n);
+      if (lang && !languagePattern.test(lang)) throw new NoteFormatError("Invalid code language", lineNo, spaces + n + 1);
+      const indent = line.slice(0, spaces), close = indent + "`".repeat(n);
       const start = rows.length;
       for (index++; ; index++) {
         if (index >= lines.length) throw new NoteFormatError("Unclosed code block", lineNo);
         const content = lines[index]!;
         if (content === close) break;
         if (content && !content.startsWith(indent)) throw new NoteFormatError("Code line is not indented enough", index + 1);
-        rows.push({ text: content.slice(indent.length), style: { kind: "code", depth } });
+        rows.push({ text: content.slice(indent.length), style: lang ? { kind: "code", depth, lang } : { kind: "code", depth } });
       }
       if (rows.length === start) throw new NoteFormatError("Empty code block", lineNo);
       continue;

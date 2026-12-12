@@ -78,7 +78,8 @@ export function toHtml(rows: Row[], title = false): string {
     if (style.kind === "code") {
       const lines = [row.text];
       while (i + 1 < rows.length && rows[i + 1]!.style?.kind === "code" && rows[i + 1]!.style?.depth === style.depth) lines.push(rows[++i]!.text);
-      body = `<pre><code>${escapeHtml(lines.join("\n"))}</code></pre>`;
+      const language = style.lang ? ` class="language-${escapeHtml(style.lang)}"` : "";
+      body = `<pre><code${language}>${escapeHtml(lines.join("\n"))}</code></pre>`;
     } else {
       const html = inlineHtml(row) || "<br>";
       const level = (style.level ?? 1) + 1;

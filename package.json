@@ -23,6 +23,7 @@
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.5.0",
     "@codemirror/view": "^6.39.0",
+    "highlight.js": "^11.12.0",
     "poetic": "github:keroxp/poetic#60b4c4c1f8b61a48577be6947a8145b725677786"
   },
   "devDependencies": {

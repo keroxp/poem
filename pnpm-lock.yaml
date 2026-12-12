@@ -197,9 +197,12 @@ importers:
       '@codemirror/view':
         specifier: ^6.39.0
         version: 6.44.2
+      highlight.js:
+        specifier: ^11.12.0
+        version: 11.12.0
       poetic:
         specifier: github:keroxp/poetic#60b4c4c1f8b61a48577be6947a8145b725677786
-        version: https://codeload.github.com/keroxp/poetic/tar.gz/60b4c4c1f8b61a48577be6947a8145b725677786(vite@8.4.1(@types/node@26.6.11))
+        version: https://codeload.github.com/keroxp/poetic/tar.gz/60b4c4c1f8b61a48577be6947a8145b725677786(@types/node@26.6.11)
     devDependencies:
       '@electron/packager':
         specifier: 20.3.1
@@ -613,6 +616,10 @@ packages:
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
 
+  highlight.js@11.12.0:
+    resolution: {integrity: sha512-nbfWpyRMcMrPMmDwJB+dhX/eiaPKtc2RB+0QZskqJ3WjRA/FDS0e9hZrx8EC/lbEv8gXy98FcDbNa/dspAaJMg==}
+    engines: {node: '>=12.0.0'}
+
   isbinaryfile@4.0.10:
     resolution: {integrity: sha512-iHrqe5shvBUcFbmZq9zOQHBoeOhZJu6RQGrDpBgenUm/Am+F3JM2MgQj+rK3Z601fzrL5gLZWtAPH2OBaSVcyw==}
     engines: {node: '>= 8.0.0'}
@@ -750,11 +757,6 @@ packages:
   poetic@https://codeload.github.com/keroxp/poetic/tar.gz/60b4c4c1f8b61a48577be6947a8145b725677786:
     resolution: {gitHosted: true, integrity: sha512-3IAy0hegumGa4GwPOFocJAwHKdicrTFtQLt1ubA+J/bcaljdmKfTHXyyQqWCpbLi+1mr3wbMcJM2aXCLKFtJdQ==, tarball: https://codeload.github.com/keroxp/poetic/tar.gz/60b4c4c1f8b61a48577be6947a8145b725677786}
     version: 0.1.0
-    peerDependencies:
-      vite: '>=8'
-    peerDependenciesMeta:
-      vite:
-        optional: true
 
   postcss@8.5.34:
     resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
@@ -1212,6 +1214,8 @@ snapshots:
 
   graceful-fs@4.2.12: {}
 
+  highlight.js@11.12.0: {}
+
   isbinaryfile@4.0.10: {}
 
   isexe@2.0.0: {}
@@ -1302,9 +1306,22 @@ snapshots:
       base64-js: 1.5.1
       xmlbuilder: 15.1.1
 
-  poetic@https://codeload.github.com/keroxp/poetic/tar.gz/60b4c4c1f8b61a48577be6947a8145b725677786(vite@8.4.1(@types/node@26.6.11)):
+  poetic@https://codeload.github.com/keroxp/poetic/tar.gz/60b4c4c1f8b61a48577be6947a8145b725677786(@types/node@26.6.11):
     optionalDependencies:
       vite: 8.4.1(@types/node@26.6.11)
+    transitivePeerDependencies:
+      - '@types/node'
+      - '@vitejs/devtools'
+      - esbuild
+      - jiti
+      - less
+      - sass
+      - sass-embedded
+      - stylus
+      - sugarss
+      - terser
+      - tsx
+      - yaml
 
   postcss@8.5.34:
     dependencies:

@@ -9,7 +9,7 @@ import { automaticLinks, format, markActive, rubyContext, saveRuby, serializeRan
 import type { NoteMode, Row, Span } from "../src/note.ts";
 import { createNote, inlineAt, note, noteHistory, noteMode, plain, readRow, styleAt } from "../src/note.ts";
 import { wordAt } from "../src/words.ts";
-import { activeBlock, activeHeading, activeList, arrange, toggleBlock, backspace, cycleKind, enter, indent, insertCode, insertLineBelow, selectAllMatches, setHeading, stepLine, stepWord, toggleHeading, toggleList } from "../src/outline.ts";
+import { activeBlock, activeHeading, activeList, arrange, setCodeLanguage, toggleBlock, backspace, cycleKind, enter, indent, insertCode, insertLineBelow, selectAllMatches, setHeading, stepLine, stepWord, toggleHeading, toggleList } from "../src/outline.ts";
 
 const text = (text: string, depth = 0, spans?: Span[]): Row => ({ text, style: { ...plain, depth }, spans: spans as Span[] });
 const topic = (text: string): Row => ({ text, style: { kind: "heading", depth: 0, level: 1 } });
@@ -709,4 +709,67 @@ test("prose mode: Command+Enter on a heading adds a paragraph right below it, an
   list.dispatch({ selection: EditorSelection.range(list.state.doc.line(2).from, list.state.doc.line(3).to) });
   toggleList(list, false);
   assert.deepEqual(rows(list).slice(1), [["i", 0, "text"], ["code", 0, "code"]]);
+});
+
+const code = (text: string, lang?: string, depth = 0): Row => ({ text, style: lang ? { kind: "code", depth, lang } : { kind: "code", depth } });
+const langs = (view: EditorView, from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => { const style = styleAt(view.state, from + i); return style.kind === "code" ? style.lang ?? "" : style.kind; });
+
+test("setCodeLanguage changes every row of the block without touching the text, and undo restores it", () => {
+  const view = editor([text("題"), code("a", "python"), code("b", "python"), text("後"), code("c", "python")]);
+  const before = view.state.doc.toString();
+  view.at(3, 0);
+  setCodeLanguage(view, 3, "javascript");
+  assert.equal(view.state.doc.toString(), before);
+  assert.deepEqual(langs(view, 2, 5), ["javascript", "javascript", "text", "python"]);
+  setCodeLanguage(view, 2, "");
+  assert.deepEqual(langs(view, 2, 3), ["", ""]);
+  undo(view);
+  assert.deepEqual(langs(view, 2, 3), ["javascript", "javascript"]);
+  undo(view);
+  assert.deepEqual(langs(view, 2, 3), ["python", "python"]);
+  redo(view);
+  assert.deepEqual(langs(view, 2, 3), ["javascript", "javascript"]);
+});
+
+test("code rows keep the block language through paste, enter and kind changes", () => {
+  const view = editor([text("題"), code("a", "javascript"), text("b"), text("c")]);
+  view.at(2, 1);
+  view.type("\nx\ny", "input.paste");
+  assert.deepEqual(langs(view, 2, 4), ["javascript", "javascript", "javascript"]);
+  view.at(4, 1);
+  enter(view);
+  assert.equal(styleAt(view.state, 5).lang, "javascript");
+  // 直下の地の文をコードにすると、上のブロックの続きになり、その言語にそろう。
+  view.at(6, 0);
+  toggleBlock(view, "code");
+  assert.deepEqual(langs(view, 6, 6), ["javascript"]);
+  // コード以外にすると言語は消える。
+  view.at(6, 0);
+  toggleBlock(view, "quote");
+  assert.equal(styleAt(view.state, 6).kind, "quote");
+  assert.equal(styleAt(view.state, 6).lang, undefined);
+});
+
+test("rows pasted into a code block take that block's language", () => {
+  const view = editor([text("題"), code("one", "javascript"), code("two", "javascript")]);
+  view.at(2, 3);
+  insertRows(view, [code("p1", "python"), code("p2", "python")]);
+  assert.deepEqual(langs(view, 2, view.state.doc.lines), Array(view.state.doc.lines - 1).fill("javascript"));
+});
+
+test("toHtml marks the code language on the code element", () => {
+  assert.equal(toHtml([text("題"), code("x", "python"), code("y", "python")], false), '<p>題</p><pre><code class="language-python">x\ny</code></pre>');
+});
+
+test("a code row added right above a block with a language takes that language", () => {
+  const view = editor([text("題"), text("x"), code("a", "javascript"), code("b", "javascript")]);
+  view.at(2, 0);
+  toggleBlock(view, "code");
+  assert.deepEqual(langs(view, 2, 4), ["javascript", "javascript", "javascript"]);
+  // 上にも言語のあるブロックがあれば、そちらが先頭なので上の言語にそろう。
+  const joined = editor([text("題"), code("p", "python"), text("x"), code("a", "javascript")]);
+  joined.at(3, 0);
+  toggleBlock(joined, "code");
+  assert.deepEqual(langs(joined, 2, 3), ["python", "python"]);
 });

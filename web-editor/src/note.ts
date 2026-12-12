@@ -8,7 +8,8 @@ export type Mark = typeof marks[number];
 export type MarkValue = boolean | string;
 export type RowKind = "text" | "quote" | "code" | "heading" | (string & {});
 // level は見出し(kind: "heading")の段階。1 がいちばん大きい。見出しは階層0だけに置く。
-export interface RowStyle { kind: RowKind; depth: number; number?: number | undefined; level?: number | undefined }
+// lang はコード行だけが持つ、コードブロックの言語名。同じブロックの行はそろえる。
+export interface RowStyle { kind: RowKind; depth: number; number?: number | undefined; level?: number | undefined; lang?: string | undefined }
 export const headingLevels = [1, 2, 3] as const;
 /** アウトラインのトピック。新しく作るトピックは見出し1にする。 */
 export const topicStyle: RowStyle = { kind: "heading", depth: 0, level: 1 };
@@ -147,10 +148,11 @@ const noteField = StateField.define<NoteData>({
       if (inserted.lines > 1) {
         // Paste continues the current depth and kind. Enter handles outline transitions.
         const line = tr.startState.doc.lineAt(from);
-        const { kind, depth } = lineStyle(previous.rows, line.from);
+        const { kind, depth, lang } = lineStyle(previous.rows, line.from);
         if (rows.size || kind !== "text" || depth) {
           // 見出しは貼り付けた続きの行へ引き継がない(続きは通常の段落にする)。
-        const marker = (kind !== "text" && kind !== "heading") || depth ? new LineStyle({ kind, depth }) : null;
+          const marker = (kind !== "text" && kind !== "heading") || depth
+            ? new LineStyle(kind === "code" && lang ? { kind, depth, lang } : { kind, depth }) : null;
           let at = start;
           const lines = inserted.iterLines();
           for (let part = lines.next(); !part.done; part = lines.next()) {
@@ -304,8 +306,33 @@ export function replaceRows(view: EditorView, first: number, after: number, repl
   const inlineAdds = fromMarks(() => [] as ReturnType<InlineStyle["range"]>[]);
   const anchor = start + Number(prependBreak);
   let at = anchor;
+  // コード行が同じ階層のコードブロックの続きになるときは、そのブロックの言語にそろえる。
+  // ブロックの言語は先頭行の言語で決まる(保存・ハイライト・セレクトとも)ので、行ごとに食い違わないようにする。
+  const withLang = ({ lang: _, ...style }: RowStyle, lang: string | undefined): RowStyle => lang ? { ...style, lang } : style;
+  const sameCode = (a: RowStyle, b: RowStyle) => a.kind === "code" && b.kind === "code" && a.depth === b.depth;
+  const above = first > 1 && !prependBreak ? styleAt(state, first - 1) : prependBreak ? styleAt(state, doc.lines) : plain;
+  const styles: RowStyle[] = [];
+  let previous = above;
   for (const row of replacement) {
-    rowAdds.push(...rowMarker(row.style ?? plain, at));
+    let style = row.style ?? plain;
+    if (sameCode(style, previous) && previous.lang !== style.lang) style = withLang(style, previous.lang);
+    styles.push(style);
+    previous = style;
+  }
+  // 言語のないコード行が、言語のあるブロックの真上に付いて新しい先頭になるときは、下のブロックの言語を引き継ぐ。
+  // そうしないと、ブロックの言語(先頭行の言語)が消え、保存でも失われる。
+  const below = after <= doc.lines ? styleAt(state, after) : plain;
+  if (below.lang && styles.length && sameCode(styles.at(-1)!, below)) {
+    let run = styles.length - 1;
+    while (run > 0 && sameCode(styles[run - 1]!, below)) run--;
+    const joinsAbove = run === 0 && sameCode(above, below);
+    if (!joinsAbove && styles.slice(run).every(style => !style.lang)) {
+      for (let i = run; i < styles.length; i++) styles[i] = withLang(styles[i]!, below.lang);
+    }
+  }
+  for (const [index, row] of replacement.entries()) {
+    const style = styles[index]!;
+    rowAdds.push(...rowMarker(style, at));
     for (const span of row.spans ?? []) {
       inlineAdds[span.mark].push(new InlineStyle(span.value).range(at + span.from, at + span.to));
     }
@@ -338,5 +365,20 @@ export function editInline(view: EditorView, changes: ChangeSpec, inline: Inline
     scrollIntoView: true,
     userEvent: "input",
   });
+  return true;
+}
+
+// 文字は変えずに、first から after の手前までの行の種類と階層を書き換える。
+export function restyleRows(view: EditorView, first: number, after: number, map: (style: RowStyle, number: number) => RowStyle) {
+  const { state } = view;
+  const metadata = state.field(note);
+  const lines = Array.from({ length: after - first }, (_, index) => state.doc.line(first + index));
+  const starts = new Set(lines.map(line => line.from));
+  const rows = metadata.rows.update({
+    filter: at => !starts.has(at),
+    add: lines.flatMap(line => rowMarker(map(lineStyle(metadata.rows, line.from), line.number), line.from)),
+    sort: true,
+  });
+  view.dispatch({ effects: setNote.of({ ...metadata, rows }), annotations: isolateHistory.of("full"), userEvent: "input" });
   return true;
 }

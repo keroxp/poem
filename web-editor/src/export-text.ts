@@ -138,7 +138,7 @@ export function toMarkdown(rows: Row[]): string {
       i = last;
       const longest = Math.max(2, ...lines.map(line => /^\s*(`+)/.exec(line)?.[1]?.length ?? 0));
       const fence = "`".repeat(longest + 1);
-      const body = [fence, ...lines, fence];
+      const body = [fence + (style.lang ?? ""), ...lines, fence];
       if (style.depth > 0) {
         // コードは項目の続きに入れる(項目の記号は付けない)。
         push(body.map(line => contentIndent + line), "list");
@@ -216,6 +216,15 @@ function internalTitle(url: string) {
   }
 }
 
+// Scrapbox のコードブロックは `code:` の後の名前の拡張子でハイライトの言語が決まり、拡張子だけでもよい。
+// 言語名(highlight.js の名前)を拡張子にする。表にない言語名はそのまま使い、言語なしとプレーンテキストは code にする。
+const scrapboxExtensions: Record<string, string> = {
+  bash: "sh", csharp: "cs", javascript: "js", kotlin: "kt", markdown: "md", python: "py",
+  ruby: "rb", rust: "rs", typescript: "ts", yaml: "yml",
+};
+const scrapboxCodeName = (lang: string | undefined) =>
+  !lang || lang === "plaintext" ? "code" : scrapboxExtensions[lang] ?? lang;
+
 export function toScrapbox(rows: Row[]): string {
   const out: string[] = [];
   for (let i = 0; i < rows.length; i++) {
@@ -230,7 +239,7 @@ export function toScrapbox(rows: Row[]): string {
     if (style.kind === "code") {
       const { lines, last } = codeLines(rows, i);
       i = last;
-      out.push(`${indent}code:code`, ...lines.map(line => `${indent} ${line}`));
+      out.push(`${indent}code:${scrapboxCodeName(style.lang)}`, ...lines.map(line => `${indent} ${line}`));
       // 次の行がコードと同じ深さの字下げだと、コードの続きになる。空行で区切る。
       if ((rows[i + 1]?.style?.depth ?? 0) > style.depth) out.push("");
       continue;

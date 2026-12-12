@@ -2,9 +2,11 @@ import type { EditorState, Range } from "@codemirror/state";
 import type { DecorationSet, ViewUpdate } from "@codemirror/view";
 import { Decoration, ViewPlugin, WidgetType } from "@codemirror/view";
 import type { EditorView } from "@codemirror/view";
+import { codeLanguages, highlightCode } from "./code-highlight.ts";
 import { automaticLinks, linkAddress } from "./inline.ts";
 import type { Mark, RowStyle } from "./note.ts";
 import { lineStyle, marks, note } from "./note.ts";
+import { setCodeLanguage } from "./outline.ts";
 
 // 行が空のとき、その行に出す。行のクラスの中に置くので文字の大きさはその行と同じになる。
 class LinePlaceholder extends WidgetType {
@@ -107,7 +109,37 @@ const copyIcons = {
   failed: icon('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'),
 };
 
-class BlockCopy extends WidgetType {
+// コードブロックの言語を選ぶセレクト。選んだ言語はブロックの全部の行に付ける。
+function languageSelect(view: EditorView, lang: string) {
+  const select = document.createElement("select");
+  select.className = "block-language";
+  select.setAttribute("aria-label", "コードの言語");
+  select.title = "コードの言語";
+  const options = [{ id: "", label: "言語なし" }, ...codeLanguages];
+  // ファイルに書かれた、セレクトにない言語名も選べるように残す。
+  if (lang && !codeLanguages.some(language => language.id === lang)) options.push({ id: lang, label: lang });
+  for (const { id, label } of options) select.append(new Option(label, id, false, id === lang));
+  select.addEventListener("change", () => {
+    setCodeLanguage(view, view.state.doc.lineAt(view.posAtDOM(select)).number, select.value);
+    view.focus();
+  });
+  return select;
+}
+
+class BlockTools extends WidgetType {
+  kind: string;
+  lang: string;
+
+  constructor(kind: string, lang: string) {
+    super();
+    this.kind = kind;
+    this.lang = lang;
+  }
+
+  eq(other: WidgetType) {
+    return other instanceof BlockTools && other.kind === this.kind && other.lang === this.lang;
+  }
+
   toDOM(view: EditorView) {
     const button = document.createElement("button");
     button.type = "button";
@@ -141,12 +173,46 @@ class BlockCopy extends WidgetType {
     // DOMで測るため、行頭に幅ゼロの目印を置き、カーソルが右端に描かれないようにする。
     const anchor = document.createElement("span");
     anchor.className = "block-copy-anchor";
-    anchor.append(button);
+    const tools = document.createElement("span");
+    tools.className = "block-actions";
+    if (this.kind === "code") tools.append(languageSelect(view, this.lang));
+    tools.append(button);
+    anchor.append(tools);
     return anchor;
   }
 }
 
-const copy = Decoration.widget({ widget: new BlockCopy(), side: -1 });
+const blockTools = (style: RowStyle) =>
+  Decoration.widget({ widget: new BlockTools(style.kind, style.kind === "code" ? style.lang ?? "" : ""), side: -1 });
+
+// これより長いコードブロックは、行番号でそろえたこの行数ごとの区切りに分けてハイライトする。
+// ブロック全体を毎回ハイライトすると、長いブロックではスクロールや入力のたびに時間がかかる。
+// 区切りをまたぐ複数行の構文(コメントや文字列)は、区切りの後ろで色がずれることがある。
+const highlightChunk = 400;
+
+// number 行を含むコードブロック(長いときはその区切り)をハイライトし、表示範囲 [from, to) にかかる部分の装飾を加える。
+// ハイライトした最後の行を返す。
+function highlightBlock(decorations: Range<Decoration>[], state: EditorState, rows: Parameters<typeof lineStyle>[0], number: number, from: number, to: number) {
+  const { doc } = state;
+  const style = lineStyle(rows, doc.line(number).from);
+  const inBlock = (n: number) => n >= 2 && n <= doc.lines && sameBlock(style, lineStyle(rows, doc.line(n).from));
+  let first = number, last = number;
+  while (number - first <= highlightChunk && inBlock(first - 1)) first--;
+  while (last - number <= highlightChunk && inBlock(last + 1)) last++;
+  if (last - first + 1 > highlightChunk) {
+    const chunk = number - (number % highlightChunk);
+    first = Math.max(first, chunk);
+    last = Math.min(last, chunk + highlightChunk - 1);
+  }
+  const start = doc.line(first).from, end = doc.line(last).to;
+  // 言語はブロックの先頭行のもの(保存とセレクトに合わせる)。長いブロックでは区切りの先頭行のものを使う。
+  const lang = lineStyle(rows, start).lang;
+  for (const range of highlightCode(doc.sliceString(start, end), lang)) {
+    const a = Math.max(from, start + range.from), b = Math.min(to, start + range.to);
+    if (a < b) decorations.push(Decoration.mark({ class: range.className }).range(a, b));
+  }
+  return last;
+}
 
 function sameBlock(style: RowStyle, other: RowStyle) {
   return style.kind === other.kind && style.depth === other.depth;
@@ -165,7 +231,7 @@ function decorateRow(decorations: Range<Decoration>[], state: EditorState, line:
       class: `note-block note-${style.kind}${before ? "" : " note-block-start"}${after ? "" : " note-block-end"}`,
       attributes: { style: `--depth: ${style.depth}` },
     }).range(line.from));
-    if (!before) decorations.push(copy.range(line.from));
+    if (!before) decorations.push(blockTools(style).range(line.from));
   } else if (style.depth) {
     const marker = style.number === undefined ? ["•", "◦", "▪"][Math.min(style.depth - 1, 2)] : `${style.number}.`;
     decorations.push(Decoration.line({
@@ -188,6 +254,8 @@ function viewportDecorations(view: EditorView) {
     if (!doc.line(1).length) decorations.push(titlePlaceholder.range(0));
   }
   for (const range of view.visibleRanges) {
+    // ハイライト済みのコードブロックの最後の行。
+    let highlighted = 0;
     for (let line = doc.lineAt(range.from); line.from <= range.to; line = doc.line(line.number + 1)) {
       const style = lineStyle(rows, line.from);
       if (line.number > lastLine) {
@@ -196,6 +264,9 @@ function viewportDecorations(view: EditorView) {
       }
 
       const from = Math.max(line.from, range.from), to = Math.min(line.to, range.to);
+      if (line.number > 1 && style.kind === "code" && line.number > highlighted) {
+        highlighted = highlightBlock(decorations, state, rows, line.number, range.from, range.to);
+      }
       if (line.number > 1 && from < to) {
         // コード行は保存形式が装飾を持たないので、装飾を描画しない。
         for (const mark of style.kind === "code" ? [] : marks) {

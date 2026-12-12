@@ -3,7 +3,7 @@ import { EditorSelection } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { Row, RowKind, RowStyle } from "./note.ts";
 import {
-  lineSelection, modeOf, plain, readRow, topicStyle, readRows, replaceRows, selectionOffsets, sliceRow, styleAt,
+  lineSelection, modeOf, plain, readRow, topicStyle, readRows, replaceRows, restyleRows, selectionOffsets, sliceRow, styleAt,
 } from "./note.ts";
 import { wordEndAfter, wordRangeAt, wordStartAfter, wordStartBefore } from "./words.ts";
 
@@ -254,6 +254,26 @@ export function insertCode(view: EditorView) {
   return replaceRows(view, after, after, [row]);
 }
 
+// number 行を含むコードブロックの最初の行と、最後の行の次の行。
+export function codeBlockAt(state: EditorState, number: number): [number, number] | undefined {
+  const { kind, depth } = styleAt(state, number);
+  if (number === 1 || kind !== "code") return undefined;
+  let first = number;
+  while (first > 2) {
+    const previous = styleAt(state, first - 1);
+    if (previous.kind !== kind || previous.depth !== depth) break;
+    first--;
+  }
+  return [first, blockEnd(state, first)];
+}
+
+// number 行を含むコードブロックの言語を変える。空文字なら言語なし。
+export function setCodeLanguage(view: EditorView, number: number, lang: string) {
+  const block = codeBlockAt(view.state, number);
+  if (!block) return false;
+  return restyleRows(view, block[0], block[1], ({ lang: _, ...style }) => lang ? { ...style, lang } : style);
+}
+
 const kinds: RowKind[] = ["text", "quote", "code"];
 
 function changeKind(view: EditorView, next: RowKind, { uniform = false, skipCode = false } = {}) {
@@ -268,7 +288,8 @@ function changeKind(view: EditorView, next: RowKind, { uniform = false, skipCode
     // コード行は装飾を保存できないので、コードにする行の装飾は取り除く。
     spans: next === "code" ? [] : row.spans,
     style: { kind: next, depth: uniform && next !== "text" ? depth : row.style.depth,
-      number: uniform && next !== "text" ? undefined : row.style.number },
+      number: uniform && next !== "text" ? undefined : row.style.number,
+      ...next === "code" && row.style.lang ? { lang: row.style.lang } : {} },
   }));
   return replaceRows(view, first, last + 1, replacement, selectionOffsets(state, first));
 }

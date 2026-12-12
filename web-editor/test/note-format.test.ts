@@ -147,6 +147,17 @@ test("code blocks group rows of one depth and pick a fence longer than any backt
   assert.deepEqual(rows.map(row => [row.text, row.style!.depth]), [["a ``` b", 0], ["", 0], ["  indented", 0], ["x", 2], ["*not* {parsed}", 2]]);
 });
 
+test("code blocks keep their language on the opening fence", () => {
+  const { source, rows } = roundTrip([
+    { text: "const x = 1", style: { kind: "code", depth: 0, lang: "javascript" } },
+    { text: "return x", style: { kind: "code", depth: 0, lang: "javascript" } },
+    { text: "print(1)", style: { kind: "code", depth: 1, lang: "c++" } },
+  ]);
+  assert.equal(source, head + "# 題\n```javascript\nconst x = 1\nreturn x\n```\n    ```c++\n    print(1)\n    ```\n");
+  assert.deepEqual(rows.map(row => row.style!.lang), ["javascript", "javascript", "c++"]);
+  assert.throws(() => serializeNote(doc("題", [{ text: "x", style: { kind: "code", depth: 0, lang: "a b" } }])));
+});
+
 test("headers keep unknown keys, CRLF files stay CRLF, and empty titles are written as #", () => {
   const source = "<!-- poem 1\r\nid: 0f\r\nmode: outline\r\nfuture-key: 値\r\nempty:\r\n-->\r\n#\r\n本文\r\n";
   const parsed = parseNote(source);
@@ -184,6 +195,7 @@ test("malformed files are rejected with a line and column", () => {
     [head + "# 題\n```\nx\n", 5, 1],
     [head + "# 題\n```\n```\n", 5, 1],
     [head + "# 題\n``` js\nx\n```\n", 5, 4],
+    [head + "# 題\n```js\nx\n```js\n", 5, 1],
     [head + "# 題\n    ```\n  x\n    ```\n", 6, 1],
   ];
   for (const [source, line, column] of bad) {

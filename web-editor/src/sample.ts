@@ -44,10 +44,33 @@ export const shortSample = [
 
 const longSampleLines = 100_000;
 
+const code = (lang: string | undefined, depth: number, ...lines: string[]): Row[] =>
+  lines.map(line => ({ text: line, style: lang ? { kind: "code", depth, lang } : { kind: "code", depth } }));
+
+// ハイライトの負荷を確かめるため、節ごとに言語を替えたコードブロックを入れる。節の番号を含め、中身は節ごとに違える。
+// 校正の語(initial-notation-rules.tsv)は入れない。
+const sectionCode = (section: number): Row[] => [
+  () => code("javascript", 1,
+    `const section = ${section};`,
+    "const levels = records.map(record => record.level ?? 0); // 水位",
+    "console.log(`section ${section}:`, Math.max(...levels));"),
+  () => code("python", 1,
+    `def summarize_${section}(records):`,
+    "    levels = [r[\"level\"] for r in records if r.get(\"level\") is not None]",
+    "    return max(levels, default=0)  # 水位"),
+  () => code("typescript", 1,
+    `interface Record${section} { time: string; level: number }`,
+    `export const latest${section} = (records: Record${section}[]): number =>`,
+    "  records.reduce((max, record) => Math.max(max, record.level), 0);"),
+  () => code(undefined, 1,
+    `section ${section}: home → riverside → bakery → home`,
+    "levels: 1.2 1.3 1.1"),
+][section % 4]!();
+
 export function makeLongSample() {
   // 校正の負荷を確かめるため、節ごとに指摘される語を2つ、引用の中に指摘されない語を1つ含める。
   const rows = [text("10万行サンプル"), text("")];
-  const sectionRows = [
+  const sectionRows = (section: number) => [
     text("川沿いを歩きながら、水の流れと光の変化を記録する。橋を渡ると風向きが変わり、遠くで自転車のベルが聞こえた。帰りには新しい雲が出て、日差しが少しやわらいでいた。", 1),
     text("水位は昨日とほぼ同じ。岸に残った雨の跡を確認する。", 1),
     text("雨のあとに流れ着いた小枝を、子供たちが橋脚のそばに集めていた。", 2),
@@ -56,10 +79,11 @@ export function makeLongSample() {
     block("子供のころと同じ時刻に歩いても、同じ景色にはならない。", "quote", 1),
     formatted("次回は光が当たる側を先に歩く。観察時刻はウェブサイトと log.txt に記録する。", ["bold", "光が当たる側"], ["code", "log.txt"]),
     formatted("川面に映る欄干の影が、風が止むと一瞬だけまっすぐになった。", ["ruby", "欄干", "らんかん"], ["emphasis", "まっすぐ"], ["underline", "一瞬だけ"]),
+    ...sectionCode(section),
     text(""),
   ];
   for (let section = 1; rows.length < longSampleLines; section++) {
-    rows.push(text(`観察記録 ${section}`), ...sectionRows);
+    rows.push(text(`観察記録 ${section}`), ...sectionRows(section));
   }
   rows.length = longSampleLines;
   return rows;
