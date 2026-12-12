@@ -53,6 +53,15 @@ function toolbar(active = false) {
   });
 }
 
+// 文字装飾バーの左右に置く段落の道具(見出しの種類・リスト・引用・コード)。押下状態を試せるようにする。
+function toolGroup(selector: string) {
+  const root = source(selector);
+  return fromApp(root, (el) => {
+    if (el === root) return { hidden: false };
+    return el.matches("button[data-action]") ? pressed("false") : {};
+  });
+}
+
 function settingsTabs() {
   const root = source(".settings-tabs");
   const buttons = [...root.querySelectorAll("button")];
@@ -268,7 +277,15 @@ export const samples: Record<EntryId, () => Child> = {
       </div>
     </div>
   ),
-  "bar-pane": () => <div class="pane-toolbar">{toolbar()}</div>,
+  "bar-pane": () => (
+    <div class="pane-toolbar">
+      <div class="pane-toolbar-main">
+        {toolGroup(".heading-tools")}
+        {toolbar()}
+        {toolGroup(".block-tools")}
+      </div>
+    </div>
+  ),
   "bar-tabs": () => (
     <div class="specimen-stack">
       <div class="editor-group edge-top active">

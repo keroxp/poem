@@ -146,6 +146,11 @@ export function toMarkdown(rows: Row[]): string {
       continue;
     }
     const inline = markdownInline(row);
+    // 見出しは、タイトル(#)の下の段階として ## から書く。
+    if (style.kind === "heading") {
+      if (row.text) push([`${"#".repeat((style.level ?? 1) + 1)} ${inline}`], "block");
+      continue;
+    }
     const text = style.kind === "quote" ? `> ${escapeLead(inline)}` : inline;
     if (style.depth > 0) {
       push([`${indent}${marker}${style.kind === "quote" ? text : escapeLead(text)}`], "list");
@@ -231,6 +236,11 @@ export function toScrapbox(rows: Row[]): string {
       continue;
     }
     const inline = scrapboxInline(row);
+    // 見出しは太字の大きさで表す(段階1が [*** ]、段階3が [* ])。
+    if (style.kind === "heading") {
+      if (row.text) out.push(`[${"*".repeat(4 - (style.level ?? 1))} ${inline}]`);
+      continue;
+    }
     // 字下げのない行の先頭が空白だと、Scrapbox では箇条書きになる。全角の空白にして字下げを保つ。
     let body = style.depth === 0 ? inline.replace(/^ +/, spaces => "　".repeat(spaces.length)) : inline;
     // 行頭が引用やブロックの記法に読まれないよう、全角の空白を足す。

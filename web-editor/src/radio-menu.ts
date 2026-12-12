@@ -1,0 +1,91 @@
+import { iconMarkup } from "./icons.ts";
+
+// バーのボタンから開く、1つを選ぶメニュー(道具の場所の変更・見出しの段階など)。
+// メニューは .tool-menu.list-view の1つの要素を使い回し、選択中の項目にチェックを付ける。
+// 外側のクリックと Escape で閉じ、↑↓ で項目を移る。
+
+export interface RadioMenuItem<T> { value: T; label: string }
+export interface RadioMenuOptions<T> {
+  items: RadioMenuItem<T>[];
+  current: T | undefined;
+  select(value: T): void;
+  /** メニューのどちらの端をボタンにそろえるか。既定は end(右端)。 */
+  align?: "start" | "end";
+}
+
+export function createRadioMenu() {
+  const menu = document.createElement("div");
+  menu.className = "tool-menu list-view";
+  menu.setAttribute("role", "menu");
+  menu.hidden = true;
+  document.body.append(menu);
+  let owner: HTMLElement | null = null;
+
+  function close() {
+    menu.hidden = true;
+    owner?.setAttribute("aria-expanded", "false");
+    owner = null;
+  }
+
+  function open<T>(button: HTMLElement, { items, current, select, align = "end" }: RadioMenuOptions<T>) {
+    close();
+    owner = button;
+    button.setAttribute("aria-expanded", "true");
+    menu.replaceChildren(...items.map(({ value, label }) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "list-row";
+      item.setAttribute("role", "menuitemradio");
+      item.setAttribute("aria-checked", String(current === value));
+      item.textContent = label;
+      const mark = document.createElement("span");
+      mark.className = "menu-check list-row-icon";
+      mark.innerHTML = iconMarkup("check");
+      item.prepend(mark);
+      item.addEventListener("click", () => {
+        close();
+        select(value);
+      });
+      return item;
+    }));
+    menu.hidden = false;
+    const box = button.getBoundingClientRect();
+    const width = menu.offsetWidth;
+    const left = align === "start" ? box.left : box.right - width;
+    menu.style.left = Math.max(8, Math.min(innerWidth - width - 8, left)) + "px";
+    const below = box.bottom + 4;
+    menu.style.top = (below + menu.offsetHeight > innerHeight ? Math.max(8, box.top - 4 - menu.offsetHeight) : below) + "px";
+    (menu.querySelector<HTMLElement>('[aria-checked="true"]') ?? menu.querySelector<HTMLElement>(".list-row"))?.focus();
+  }
+
+  // 同じボタンをもう一度押したら閉じる。
+  function toggle<T>(button: HTMLElement, options: RadioMenuOptions<T>) {
+    if (owner === button) close();
+    else open(button, options);
+  }
+
+  document.addEventListener("pointerdown", event => {
+    const target = event.target as Node;
+    if (!menu.hidden && !menu.contains(target) && !owner?.contains(target)) close();
+  }, true);
+  document.addEventListener("keydown", event => {
+    if (menu.hidden) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      owner?.focus();
+      close();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const items = [...menu.children] as HTMLElement[];
+      const at = items.indexOf(document.activeElement as HTMLElement);
+      items[(at + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]!.focus();
+    }
+  }, true);
+
+  return { open, close, toggle, isOpenFor: (button: HTMLElement) => owner === button };
+}
+
+let shared: ReturnType<typeof createRadioMenu> | undefined;
+/** アプリで共有するメニュー。同時に開くメニューは1つだけ。 */
+export const radioMenu = () => shared ??= createRadioMenu();

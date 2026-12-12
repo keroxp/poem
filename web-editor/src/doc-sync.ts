@@ -4,8 +4,8 @@
 import { history, isolateHistory } from "@codemirror/commands";
 import type { Extension, StateCommand, TransactionSpec } from "@codemirror/state";
 import { Annotation, EditorState, Transaction } from "@codemirror/state";
-import type { Row, Typing } from "./note.ts";
-import { createNote, note, noteHistory, setNote } from "./note.ts";
+import type { NoteMode, Row, Typing } from "./note.ts";
+import { createNote, modeOf, note, noteHistory, noteMode, setMode, setNote } from "./note.ts";
 
 // 同期で写した取引の印。写した先からさらに写さない。
 export const synced = Annotation.define<boolean>();
@@ -36,9 +36,9 @@ const snapshotOf = (state: EditorState, typing?: Typing) => {
 };
 
 /** 正本の状態を作る。 */
-export function createModel(rows: Row[]) {
+export function createModel(rows: Row[], mode: NoteMode = "outline") {
   const { doc, extension } = createNote(rows);
-  return EditorState.create({ doc, extensions: modelExtensions(extension) });
+  return EditorState.create({ doc, extensions: [noteMode.init(() => mode), ...modelExtensions(extension)] });
 }
 
 const modelExtensions = (noteExtension: Extension) => [
@@ -51,7 +51,7 @@ export function editorState(model: EditorState, extensions: Extension[], selecti
   return EditorState.create({
     doc: model.doc,
     selection,
-    extensions: [note.init(() => ({ rows, inline })), ...extensions],
+    extensions: [note.init(() => ({ rows, inline })), noteMode.init(() => modeOf(model)), ...extensions],
   });
 }
 
@@ -76,12 +76,24 @@ export function record(model: EditorState, tr: Transaction) {
 }
 
 /**
+ * 文書の種類を切り替えた正本の取引。履歴には入れず、写した取引として扱う(再び写さない)。
+ * 本文・行・装飾は変えないので、mirrorSpec で各エディタへ種類だけを写す。
+ */
+export const modeTransaction = (model: EditorState, mode: NoteMode) =>
+  model.update({ effects: setMode.of(mode), annotations: [synced.of(true), Transaction.addToHistory.of(false)] });
+
+/**
  * ほかのエディタへ写す取引。本文の変更と、行の種類・文字装飾のスナップショットを写す。
  * 入力中の文字装飾(typing)はエディタごとに違うので、装飾は推測させずに結果を渡す。
  * ただし、どちらにも入力中の指定がなければ推測の結果は同じになるので、本文の変更だけを写して
  * 校正やアウトラインの数え直しを差分で済ませる。
  */
 export function mirrorSpec(tr: Transaction, target: EditorState): TransactionSpec {
+  const modes = tr.effects.filter(effect => effect.is(setMode));
+  // 文書の種類だけが変わった取引は、本文も行も変えないので種類だけを写す。
+  if (modes.length && !tr.docChanged && !tr.effects.some(effect => effect.is(setNote))) {
+    return { effects: modes, annotations: [synced.of(true), Transaction.addToHistory.of(false)] };
+  }
   // 写す先で押してある文字装飾(入力中の指定)は、スナップショットで消さずに残す。
   const { typing } = target.field(note);
   const effects = tr.effects.filter(effect => effect.is(setNote)).map(effect => setNote.of({ ...effect.value, typing }));

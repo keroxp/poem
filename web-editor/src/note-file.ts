@@ -1,7 +1,7 @@
 import type { EditorState, Text } from "@codemirror/state";
-import type { Row } from "./note.ts";
-import { readRows } from "./note.ts";
-import { parseNote, serializeNote } from "./note-format.ts";
+import type { NoteMode, Row } from "./note.ts";
+import { modeOf, readRows } from "./note.ts";
+import { modeHeader, parseNote, serializeNote } from "./note-format.ts";
 
 const previewOf = (texts: Iterable<string>) => {
   for (const text of texts) {
@@ -27,14 +27,17 @@ export function noteIsEmpty(doc: Text) {
 /** エディタの状態を、保存するファイルの文字列にする。ヘッダーと改行コードは保存処理が決める。 */
 export function encodeNote(state: EditorState): string {
   const [title, ...rows] = readRows(state, 1, state.doc.lines + 1);
-  return serializeNote({ header: [], title: title!.text, rows });
+  return serializeNote({ header: modeHeader(modeOf(state)), title: title!.text, rows });
+}
+
+/** ファイルの文字列を、タイトルを1行目とした行の列と、文書の種類にする。 */
+export function decodeNoteFile(text: string): { rows: Row[]; mode: NoteMode } {
+  const { title, rows, mode } = parseNote(text);
+  return { rows: [{ text: title }, ...(rows.length ? rows : [{ text: "" }])], mode };
 }
 
 /** ファイルの文字列を、タイトルを1行目とした行の列にする。 */
-export function decodeNote(text: string): Row[] {
-  const { title, rows } = parseNote(text);
-  return [{ text: title }, ...(rows.length ? rows : [{ text: "" }])];
-}
+export const decodeNote = (text: string): Row[] => decodeNoteFile(text).rows;
 
 // 保存ファイルのタイトルと本文に、空白以外の文字が1つもない。読めないファイルは空とみなさない。
 export function textNoteIsEmpty(text: string) {
@@ -51,5 +54,5 @@ export function textPreview(text: string) {
   catch { return ""; }
 }
 
-/** 保存先が空のときに最初に作る、空のメモ。 */
-export const blankNote = serializeNote({ header: [], title: "", rows: [] });
+/** 保存先が空のときに最初に作る、空のメモ。新しいメモと同じく文章モードで始める。 */
+export const blankNote = serializeNote({ header: modeHeader("prose"), title: "", rows: [] });

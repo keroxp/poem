@@ -1,4 +1,5 @@
 import { iconMarkup } from "./icons.ts";
+import { radioMenu } from "./radio-menu.ts";
 // サイドバーの道具(文書一覧・アウトライン)を、左・右・下のどこへでも移せるようにする。
 // 同じパネルに2つ置いたときは、境目をドラッグして比率を変え、それぞれ折りたためる。
 type Side = "left" | "right" | "bottom";
@@ -45,14 +46,7 @@ export function installTools(panels: Panels) {
   };
   const state = readSaved();
   const elements = Object.fromEntries(toolNames.map(name => [name, document.querySelector<HTMLElement>(tools[name].selector)!])) as Record<ToolName, HTMLElement>;
-  const menu = document.createElement("div");
-  menu.className = "tool-menu list-view";
-  menu.setAttribute("role", "menu");
-  menu.hidden = true;
-  document.body.append(menu);
-  let menuTool: ToolName | null = null;
-  let menuButton: HTMLElement | null = null;
-
+  const menu = radioMenu();
   const save = () => localStorage.setItem(storageKey, JSON.stringify(state));
   const toolsIn = (side: Side) => ([...hosts[side].children] as HTMLElement[]).filter(child => child.classList.contains("desktop-tool"));
 
@@ -169,42 +163,13 @@ export function installTools(panels: Panels) {
     if (from !== "left" && !toolsIn(from).length) panels.setOpen(from, false);
   }
 
-  function closeMenu() {
-    menu.hidden = true;
-    menuButton?.setAttribute("aria-expanded", "false");
-    menuTool = null;
-    menuButton = null;
-  }
-
-  function openMenu(name: ToolName, button: HTMLElement) {
-    closeMenu();
-    menuTool = name;
-    menuButton = button;
-    button.setAttribute("aria-expanded", "true");
-    menu.replaceChildren(...(Object.entries(sideLabels) as [Side, string][]).map(([side, label]) => {
-      const item = document.createElement("button");
-      item.type = "button";
-      item.className = "list-row";
-      item.setAttribute("role", "menuitemradio");
-      item.setAttribute("aria-checked", String(state[name] === side));
-      item.textContent = label;
-      const mark = document.createElement("span");
-      mark.className = "menu-check list-row-icon";
-      mark.innerHTML = iconMarkup("check");
-      item.prepend(mark);
-      item.addEventListener("click", () => {
-        move(name, side);
-        closeMenu();
-      });
-      return item;
-    }));
-    menu.hidden = false;
-    const box = button.getBoundingClientRect();
-    const width = menu.offsetWidth;
-    menu.style.left = Math.max(8, Math.min(innerWidth - width - 8, box.right - width)) + "px";
-    const below = box.bottom + 4;
-    menu.style.top = (below + menu.offsetHeight > innerHeight ? Math.max(8, box.top - 4 - menu.offsetHeight) : below) + "px";
-    menu.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+  // 場所の変更は、バーのボタンから開く共通のメニューで選ぶ。
+  function toggleMenu(name: ToolName, button: HTMLElement) {
+    menu.toggle(button, {
+      items: (Object.entries(sideLabels) as [Side, string][]).map(([value, label]) => ({ value, label })),
+      current: state[name],
+      select: side => move(name, side),
+    });
   }
 
   for (const name of toolNames) {
@@ -234,26 +199,8 @@ export function installTools(panels: Panels) {
     button.setAttribute("aria-haspopup", "menu");
     button.setAttribute("aria-expanded", "false");
     button.innerHTML = dots;
-    button.addEventListener("click", () => (menuTool === name ? closeMenu() : openMenu(name, button)));
+    button.addEventListener("click", () => toggleMenu(name, button));
     header.append(collapse, button);
   }
   arrange();
-
-  document.addEventListener("pointerdown", event => {
-    if (!menu.hidden && !menu.contains(event.target as Node) && !(event.target as Element).closest?.(".tool-move")) closeMenu();
-  }, true);
-  document.addEventListener("keydown", event => {
-    if (menu.hidden) return;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      menuButton?.focus();
-      closeMenu();
-    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const items = [...menu.children] as HTMLElement[];
-      const at = items.indexOf(document.activeElement as HTMLElement);
-      items[(at + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]!.focus();
-    }
-  }, true);
 }

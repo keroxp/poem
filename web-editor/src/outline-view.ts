@@ -2,25 +2,25 @@ import type { ChangeSet, EditorState } from "@codemirror/state";
 import type { ViewUpdate } from "@codemirror/view";
 import { EditorView } from "@codemirror/view";
 import type { RowStyle } from "./note.ts";
-import { lineStyle, note, setNote } from "./note.ts";
+import { lineStyle, note, setMode, setNote } from "./note.ts";
 
-interface Heading { from: number; text: string }
+// level は見出しの段階。
+interface Heading { from: number; text: string; level: number }
 
 const itemLimit = 1000;
 
-const isHeading = (style: RowStyle, from: number, text: string) => from > 0 && style.kind === "text" && style.depth === 0 && Boolean(text.trim());
+// どちらのモードでも、見出しの行(アウトラインのトピック)を一覧に出す。
+const isHeading = (style: RowStyle, from: number, text: string) => from > 0 && Boolean(text.trim()) && style.kind === "heading";
+const headingOf = (style: RowStyle, from: number, text: string): Heading =>
+  ({ from, text: text.trim(), level: style.kind === "heading" ? style.level ?? 1 : 1 });
 
-// トピック(ルートの通常行)を、本文の先頭から順に取り出す。先頭行はタイトルなので含めない。
-// 通常行は note の rows に載らないため、載っていない行として数える。
+// 見出しの行(rows に載っている)を、本文の先頭から順に取り出す。先頭行はタイトルなので含めない。
 export function collectHeadings(state: EditorState) {
-  const marked = new Set<number>();
-  state.field(note).rows.between(0, state.doc.length, from => { marked.add(from); });
   const headings: Heading[] = [];
-  let from = 0;
-  for (const text of state.doc.iterLines()) {
-    if (from > 0 && !marked.has(from) && text.trim()) headings.push({ from, text: text.trim() });
-    from += text.length + 1;
-  }
+  state.field(note).rows.between(0, state.doc.length, (from, _to, value) => {
+    const { text } = state.doc.lineAt(from);
+    if (isHeading(value.style, from, text)) headings.push(headingOf(value.style, from, text));
+  });
   return headings;
 }
 
@@ -44,7 +44,8 @@ export function patchHeadings(headings: Heading[], changes: ChangeSet, state: Ed
   const fresh: Heading[] = [];
   for (let at = start; at <= end;) {
     const line = doc.lineAt(at);
-    if (isHeading(lineStyle(rows, line.from), line.from, line.text)) fresh.push({ from: line.from, text: line.text.trim() });
+    const style = lineStyle(rows, line.from);
+    if (isHeading(style, line.from, line.text)) fresh.push(headingOf(style, line.from, line.text));
     at = line.to + 1;
   }
   const merged: Heading[] = [];
@@ -93,10 +94,12 @@ export function installOutlineView(editor: () => EditorView) {
     headings ??= collectHeadings(editor().state);
     const shown = headings.slice(0, itemLimit);
     // トピックの文字が変わらない編集では、ボタンを作り直さない。
-    const key = shown.map(heading => heading.text).join("\n");
+    const key = shown.map(heading => `${heading.level}:${heading.text}`).join("\n");
     if (key !== shownKey) {
       list.replaceChildren(...shown.map((heading, index) => {
         const item = document.createElement("li");
+        // 文章モードの見出しは、段階に合わせて字下げする。
+        if (heading.level > 1) item.dataset.level = String(heading.level);
         const button = document.createElement("button");
         button.type = "button";
         button.className = "list-row";
@@ -133,7 +136,8 @@ export function installOutlineView(editor: () => EditorView) {
     // 文書が変わったら、トピックがなくても一覧を作り直す(空の文書へ切り替えたとき、前のトピックを残さない)。
     refresh() { headings = null; shownKey = "\0"; schedule(); },
     update(update: ViewUpdate) {
-      const restored = update.transactions.some(tr => tr.effects.some(effect => effect.is(setNote)));
+      // 文書の種類が変わったときも数え直す。
+      const restored = update.transactions.some(tr => tr.effects.some(effect => effect.is(setNote) || effect.is(setMode)));
       if (restored) headings = null;
       else if (update.docChanged && headings && open()) headings = patchHeadings(headings, update.changes, update.state);
       else if (update.docChanged) headings = null;

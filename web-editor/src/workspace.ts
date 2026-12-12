@@ -5,8 +5,9 @@ import type { EditorState, Extension, StateCommand, StateEffect, Transaction } f
 import { EditorView } from "@codemirror/view";
 import { setActiveEditor } from "./active-editor.ts";
 import { formatKey } from "./keybindings.ts";
-import { createModel, editorState, mirrorSpec, needsSync, record, runOnModel } from "./doc-sync.ts";
-import type { Row } from "./note.ts";
+import { createModel, editorState, mirrorSpec, modeTransaction, needsSync, record, runOnModel } from "./doc-sync.ts";
+import type { NoteMode, Row } from "./note.ts";
+import { modeOf } from "./note.ts";
 import type { RevivedLeaf, SplitTree } from "./split-tree.ts";
 import { clampRatio, edgesOf, leavesOf, mapTree, removeLeaf, reviveTree, serializeTree, splitLeaf } from "./split-tree.ts";
 import { addTab, neighbourTab, receiveTab, removeTab, reorderTab, tabAt } from "./tabs.ts";
@@ -45,10 +46,15 @@ interface Options {
   extensions: Extension[];
   /** 正本がまだない文書を、読み込み元を指定せずに開いたときの内容。 */
   rows(id: string): Row[];
+  /** そのときの文書の種類。既定は outline。 */
+  mode?: NoteMode;
   /** ペインごとの文字装飾バー。見出し(タブ)と本文のあいだに置く。 */
   toolbar?(group: Group): HTMLElement;
   splitTitle(direction: SplitDirection): string;
 }
+
+/** 読み込んだ文書の内容。 */
+export interface NoteContent { rows: Row[]; mode: NoteMode }
 
 export const emptyDoc = "empty";
 const storageKey = "poem-editor-layout";
@@ -57,7 +63,7 @@ const plusIcon = icon('<path d="M12 5v14"/><path d="M5 12h14"/>');
 const splitRightIcon = icon('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/>');
 const splitDownIcon = icon('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18"/>');
 
-export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }: Options) {
+export function createWorkspace({ root, extensions, rows, mode: initialMode = "outline", splitTitle, toolbar }: Options) {
   const models = new Map<string, EditorState>();
   const activeListeners = new Set<() => void>();
   const modelListeners = new Set<(id: string, state: EditorState, tr: Transaction) => void>();
@@ -75,10 +81,19 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
   const leaves = (node: Tree = tree): Group[] => leavesOf(node);
   const notifyActive = () => { for (const listener of activeListeners) listener(); };
 
-  function ensureModel(id: string, initial?: Row[]) {
+  function ensureModel(id: string, initial?: NoteContent) {
     let model = models.get(id);
-    if (!model) models.set(id, model = createModel(initial ?? rows(id)));
+    if (!model) models.set(id, model = initial ? createModel(initial.rows, initial.mode) : createModel(rows(id), initialMode));
     return model;
+  }
+
+  // 文書の種類を切り替える。正本と、同じ文書を開いているすべてのペイン(表示していないタブも)へ写す。
+  function setMode(id: string, mode: NoteMode) {
+    const model = models.get(id);
+    if (!model || id === emptyDoc || modeOf(model) === mode) return false;
+    const tr = modeTransaction(model, mode);
+    commit(id, tr.state, tr);
+    return true;
   }
 
   // 正本を更新し、同じ文書を開いているほかのエディタ(表示していないタブの状態も含む)へ写す。
@@ -411,7 +426,7 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
   // ---- 表示 ----
 
   // mode: "preview" ならプレビューで開く。"pin" なら固定にする。省略時は、すでにタブにあればプレビューの状態を変えない。
-  function show(group: Group, id: string, initial?: Row[], mode?: "preview" | "pin") {
+  function show(group: Group, id: string, initial?: NoteContent, mode?: "preview" | "pin") {
     if (!leaves().includes(group)) return;
     if (group.doc !== id) {
       const view = group.view;
@@ -629,6 +644,8 @@ export function createWorkspace({ root, extensions, rows, splitTitle, toolbar }:
     hasModel: (id: string) => models.has(id),
     model: (id: string) => models.get(id),
     show,
+    setMode,
+    modeOf: (id: string) => { const model = models.get(id); return model ? modeOf(model) : "outline"; },
     pin,
     split,
     closeTab,

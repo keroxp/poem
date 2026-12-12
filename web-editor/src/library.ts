@@ -2,11 +2,10 @@ import type { EditorState } from "@codemirror/state";
 import { confirmDialog } from "./confirm-dialog.ts";
 import { $ } from "./dom.ts";
 import { iconNode } from "./icons.ts";
-import { bodyPreview, decodeNote, encodeNote, noteIsEmpty, textNoteIsEmpty, textPreview } from "./note-file.ts";
+import { bodyPreview, decodeNoteFile, encodeNote, noteIsEmpty, textNoteIsEmpty, textPreview } from "./note-file.ts";
 import { NoteFormatError } from "./note-format.ts";
-import type { Row } from "./note.ts";
 import type { NoteFile, NoteListResult, NoteSummary, PoemDesktop } from "./types.ts";
-import type { Group, Workspace } from "./workspace.ts";
+import type { Group, NoteContent, Workspace } from "./workspace.ts";
 import { emptyDoc } from "./workspace.ts";
 
 interface LibraryOptions {
@@ -240,10 +239,10 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     if (!notes.has(id)) return false;
     const ticket = Symbol();
     requested.set(group, ticket);
-    let rows: Row[] | undefined;
+    let content: NoteContent | undefined;
     if (!workspace.hasModel(id)) {
       const text = (file ?? await desktop.notes("open", id) as NoteFile).text;
-      try { rows = decodeNote(text); }
+      try { content = decodeNoteFile(text); }
       catch (error) {
         if (!(error instanceof NoteFormatError)) throw error;
         // どのメモが、ファイルのどこで読めないかを示す。
@@ -256,7 +255,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     }
     if (requested.get(group) !== ticket || !notes.has(id) || !workspace.contains(group)) return false;
     requested.delete(group);
-    workspace.show(group, id, rows, mode);
+    workspace.show(group, id, content, mode);
     selectGroup(undefined);
     const folder = notes.get(id)!.group;
     if (folder && collapsed.has(folder)) setCollapsed(folder, false);

@@ -4,10 +4,10 @@ import { redo, undo } from "@codemirror/commands";
 import type { EditorState, Transaction, TransactionSpec } from "@codemirror/state";
 import { EditorSelection } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { createModel, editorState, mirrorSpec, needsSync, record, runOnModel } from "../src/doc-sync.ts";
+import { createModel, editorState, mirrorSpec, modeTransaction, needsSync, record, runOnModel } from "../src/doc-sync.ts";
 import { format } from "../src/inline.ts";
 import type { Row } from "../src/note.ts";
-import { plain, readRow, readRows } from "../src/note.ts";
+import { modeOf, plain, readRow, readRows } from "../src/note.ts";
 import { enter, indent } from "../src/outline.ts";
 
 interface Editor {
@@ -55,7 +55,13 @@ function workspace(rows: Row[]) {
     }
     return true;
   };
-  return { left, right, model: () => model, undo: (e: Editor) => history(undo, e), redo: (e: Editor) => history(redo, e) };
+  // 文書のモードを変える(取り消しの履歴には入れない)。
+  const setMode = (mode: "outline" | "prose") => {
+    const tr = modeTransaction(model, mode);
+    model = tr.state;
+    for (const target of editors) target.state = target.state.update(mirrorSpec(tr, target.state)).state;
+  };
+  return { left, right, setMode, model: () => model, undo: (e: Editor) => history(undo, e), redo: (e: Editor) => history(redo, e) };
 }
 
 const snapshot = (state: EditorState) => readRows(state, 1, state.doc.lines + 1);
@@ -129,4 +135,23 @@ test("an edit in one editor keeps a pending style in the other editor", () => {
   w.right.type("B");
   assert.deepEqual(readRow(w.right.state, 3).spans.map(span => span.mark), ["bold"]);
   assert.deepEqual(snapshot(w.left.state), snapshot(w.right.state));
+});
+
+test("switching the document mode reaches every editor and the model, stays out of the undo history, and survives new editors", () => {
+  const w = workspace([text("Title"), text("Heading")]);
+  w.left.at(2, 7);
+  w.left.type("!");
+  const tr = modeTransaction(w.model(), "prose");
+  assert.equal(modeOf(tr.state), "prose");
+  assert.equal(needsSync(tr), false);
+  for (const editor of [w.left, w.right]) editor.state = editor.state.update(mirrorSpec(tr, editor.state)).state;
+  assert.deepEqual([modeOf(w.left.state), modeOf(w.right.state)], ["prose", "prose"]);
+  assert.equal(modeOf(editorState(tr.state, [])), "prose");
+  assert.equal(modeOf(createModel([{ text: "" }], "prose")), "prose");
+  assert.equal(modeOf(createModel([{ text: "" }])), "outline");
+  // モードを変えてから取り消すと、直前の入力だけが戻り、モードはそのまま。
+  w.setMode("prose");
+  assert.equal(w.undo(w.left), true);
+  assert.equal(w.left.state.doc.line(2).text, "Heading");
+  assert.deepEqual([modeOf(w.model()), modeOf(w.left.state), modeOf(w.right.state)], ["prose", "prose", "prose"]);
 });

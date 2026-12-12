@@ -6,8 +6,12 @@ import type { EditorView } from "@codemirror/view";
 export const marks = ["bold", "italic", "underline", "strike", "code", "emphasis", "ruby", "link"] as const;
 export type Mark = typeof marks[number];
 export type MarkValue = boolean | string;
-export type RowKind = "text" | "quote" | "code" | (string & {});
-export interface RowStyle { kind: RowKind; depth: number; number?: number | undefined }
+export type RowKind = "text" | "quote" | "code" | "heading" | (string & {});
+// level は見出し(kind: "heading")の段階。1 がいちばん大きい。見出しは階層0だけに置く。
+export interface RowStyle { kind: RowKind; depth: number; number?: number | undefined; level?: number | undefined }
+export const headingLevels = [1, 2, 3] as const;
+/** アウトラインのトピック。新しく作るトピックは見出し1にする。 */
+export const topicStyle: RowStyle = { kind: "heading", depth: 0, level: 1 };
 export interface Span { mark: Mark; from: number; to: number; value: MarkValue }
 export interface Row { text: string; style?: RowStyle; spans?: Span[] }
 export type InlineSets = Record<Mark, RangeSet<InlineStyle>>;
@@ -145,7 +149,8 @@ const noteField = StateField.define<NoteData>({
         const line = tr.startState.doc.lineAt(from);
         const { kind, depth } = lineStyle(previous.rows, line.from);
         if (rows.size || kind !== "text" || depth) {
-          const marker = kind !== "text" || depth ? new LineStyle({ kind, depth }) : null;
+          // 見出しは貼り付けた続きの行へ引き継がない(続きは通常の段落にする)。
+        const marker = (kind !== "text" && kind !== "heading") || depth ? new LineStyle({ kind, depth }) : null;
           let at = start;
           const lines = inserted.iterLines();
           for (let part = lines.next(); !part.done; part = lines.next()) {
@@ -179,6 +184,24 @@ const noteField = StateField.define<NoteData>({
 });
 
 export const note = noteField;
+
+// 文書の種類。どちらも見出し・段落・リストを使う。outline は見出し(トピック)の下に項目を育てる編集をし、prose は通常の文章として書く。
+// 行の種類・文字装飾・ファイル形式は同じで、アウトライン固有の編集動作だけが変わる。
+export type NoteMode = "outline" | "prose";
+export const noteModes: readonly NoteMode[] = ["outline", "prose"];
+export const setMode = StateEffect.define<NoteMode>();
+
+// 文書の種類は取り消し履歴に入れない(noteHistory で反転させない)。切り替えは各ペインと正本へ別途写す。
+export const noteMode = StateField.define<NoteMode>({
+  create: () => "outline",
+  update(mode, tr) {
+    for (const effect of tr.effects) if (effect.is(setMode)) mode = effect.value;
+    return mode;
+  },
+});
+
+/** 状態の文書の種類。noteMode を持たない状態(テストなど)は outline。 */
+export const modeOf = (state: EditorState): NoteMode => state.field(noteMode, false) ?? "outline";
 
 export const noteHistory = invertedEffects.of(tr => {
   const before = tr.startState.field(note);

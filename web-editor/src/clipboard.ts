@@ -81,7 +81,8 @@ export function toHtml(rows: Row[], title = false): string {
       body = `<pre><code>${escapeHtml(lines.join("\n"))}</code></pre>`;
     } else {
       const html = inlineHtml(row) || "<br>";
-      body = style.kind === "quote" ? `<blockquote>${html}</blockquote>` : html;
+      const level = (style.level ?? 1) + 1;
+      body = style.kind === "quote" ? `<blockquote>${html}</blockquote>` : style.kind === "heading" ? `<h${level}>${html}</h${level}>` : html;
     }
     if (style.depth === 0) {
       closeTo(0);
@@ -154,9 +155,12 @@ export function insertRows(view: EditorView, rows: Row[]) {
   const prefix = sliceRow(readRow(state, startLine.number), 0, from - startLine.from);
   const suffix = sliceRow(readRow(state, endLine.number), to - endLine.from);
   const shift = prefix.style.depth - (rows[0]!.style?.depth ?? prefix.style.depth);
-  const lines: Row[] = rows.map((row, index) => index === 0 ? row : {
-    ...row,
-    style: row.style ? { ...row.style, depth: Math.max(0, row.style.depth + shift) } : prefix.style,
+  // 見出しは階層0にしか置けないので、字下げされる見出しは同じ階層の通常の項目にする。
+  const lines: Row[] = rows.map((row, index) => {
+    if (index === 0) return row;
+    if (!row.style) return { ...row, style: prefix.style };
+    const depth = Math.max(0, row.style.depth + shift);
+    return { ...row, style: row.style.kind === "heading" && depth ? { kind: "text", depth } : { ...row.style, depth } };
   });
   const out = [join(prefix, lines[0]!), ...lines.slice(1)];
   const last = out.length - 1;

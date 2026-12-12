@@ -457,7 +457,7 @@ export const groups: Record<string, Record<string, SettingField>> = {
     lineHeight: metric("行の高さ", 28, 16, 56),
     wrapWidth: metric("折り返し幅", 840, 360, 1400, 10),
   },
-  "トピック": {
+  "見出し": {
     headingFont: font("var(--editor-body-font)", "本文と同じ"),
     headingForeground: color("文字色", "heading.foreground"),
     headingSize: metric("フォントサイズ", 18, 11, 40),

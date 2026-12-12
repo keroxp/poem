@@ -7,12 +7,13 @@ import test from "node:test";
 import { EditorState } from "@codemirror/state";
 import storage from "../../desktop/notes.cjs";
 import type { Row } from "../src/note.ts";
-import { createNote, readRows } from "../src/note.ts";
-import { bodyPreview, decodeNote, encodeNote, noteIsEmpty, textNoteIsEmpty, textPreview } from "../src/note-file.ts";
+import type { NoteMode } from "../src/note.ts";
+import { createNote, noteMode, readRows } from "../src/note.ts";
+import { blankNote, bodyPreview, decodeNote, decodeNoteFile, encodeNote, noteIsEmpty, textNoteIsEmpty, textPreview } from "../src/note-file.ts";
 
-const makeState = (rows: Row[]) => {
+const makeState = (rows: Row[], mode: NoteMode = "outline") => {
   const { doc, extension } = createNote(rows);
-  return EditorState.create({ doc, extensions: [extension] });
+  return EditorState.create({ doc, extensions: [extension, noteMode.init(() => mode)] });
 };
 const encode = (rows: Row[]) => encodeNote(makeState(rows));
 const tempProfile = async (t: { after(fn: () => unknown): void }) => {
@@ -75,7 +76,7 @@ test("file names follow the title, avoid collisions, and never overwrite", async
   assert.deepEqual(await names(notes.library), ["a／b： c？.poem", "最初のメモ.poem"]);
 
   const saved = await fs.readFile(path.join(notes.library, "a／b： c？.poem"), "utf8");
-  assert.equal(saved, `<!-- poem 1\nid: ${created.id}\n-->\n# a/b: c?\n記号\n`);
+  assert.equal(saved, `<!-- poem 1\nid: ${created.id}\nmode: outline\n-->\n# a/b: c?\n記号\n`);
   const restarted = new storage.Notes(notes.profile, (file: string) => fs.rm(file, { recursive: true }));
   const listed = await restarted.list();
   // 最初のメモは一度も保存していないので、ファイルに ID がなく、読み込みのたびに新しい ID になる。
@@ -115,7 +116,7 @@ test("headers keep the ID and unknown keys, and CRLF files stay CRLF", async t =
   assert.equal(new Set(ids).size, 4, "重なった ID には新しい ID を割り当てる(名前順で先のファイルが ID を持つ)");
   assert.ok(ids.includes(id));
   await notes.save(id, encode([{ text: "手で置いた" }, { text: "保存" }]));
-  assert.equal(await fs.readFile(file, "utf8"), `<!-- poem 1\r\nid: ${id}\r\nfuture: 残す\r\n-->\r\n# 手で置いた\r\n保存\r\n`);
+  assert.equal(await fs.readFile(file, "utf8"), `<!-- poem 1\r\nid: ${id}\r\nmode: outline\r\nfuture: 残す\r\n-->\r\n# 手で置いた\r\n保存\r\n`);
 });
 
 test("trash hands the file to the OS trash, and restore recreates it without overwriting", async t => {
@@ -210,4 +211,44 @@ test("a failing OS trash leaves the note in place, and unknown tokens cannot be 
   await assert.rejects(() => notes.trash(created.id), /no trash/);
   assert.equal((await notes.open(created.id)).id, created.id);
   await assert.rejects(() => notes.restore(randomUUID(), randomUUID()), /Trash entry not found/);
+});
+
+test("the first note of an empty library starts in prose mode, also after the desktop save adds its ID", () => {
+  assert.equal(decodeNoteFile(blankNote).mode, "prose");
+  assert.match(storage.compose(blankNote, randomUUID()).text, /\nmode: prose\n/);
+});
+
+test("the document mode is written for both modes and read back", () => {
+  const rows: Row[] = [{ text: "題" }, { text: "本文" }];
+  const outline = encodeNote(makeState(rows));
+  assert.equal(outline, "<!-- poem 1\nmode: outline\n-->\n# 題\n本文\n");
+  const prose = encodeNote(makeState(rows, "prose"));
+  assert.equal(prose, "<!-- poem 1\nmode: prose\n-->\n# 題\n本文\n");
+  assert.equal(decodeNoteFile(outline).mode, "outline");
+  assert.equal(decodeNoteFile(prose).mode, "prose");
+  assert.deepEqual(decodeNoteFile(prose).rows, decodeNote(prose));
+  assert.throws(() => decodeNote("<!-- poem 1\nmode: draft\n-->\n# 題\n"));
+});
+
+test("saving takes the mode from the editor text and keeps the other header keys of the file", async t => {
+  const notes = new storage.Notes(await tempProfile(t), (file: string) => fs.rm(file, { recursive: true }));
+  await notes.list([encode([{ text: "最初" }])]);
+  const id = "dd8882b1-59f8-4c06-ae94-22912071c03e";
+  const file = path.join(notes.library, "手で置いた.poem");
+  await fs.writeFile(file, `<!-- poem 1\nfuture: 残す\nmode: outline\nid: ${id}\n-->\n# 手で置いた\n本文\n`);
+  await notes.list();
+  const rows: Row[] = [{ text: "手で置いた" }, { text: "保存" }];
+  await notes.save(id, encodeNote(makeState(rows, "prose")));
+  assert.equal(await fs.readFile(file, "utf8"), `<!-- poem 1\nid: ${id}\nmode: prose\nfuture: 残す\n-->\n# 手で置いた\n保存\n`);
+  // outline に戻すと、mode: outline と書く。
+  await notes.save(id, encodeNote(makeState(rows)));
+  assert.equal(await fs.readFile(file, "utf8"), `<!-- poem 1\nid: ${id}\nmode: outline\nfuture: 残す\n-->\n# 手で置いた\n保存\n`);
+  // prose のファイルは一覧に読み込める。新しいメモは prose で、空の段落から始まる。
+  await notes.save(id, encodeNote(makeState(rows, "prose")));
+  assert.match((await notes.open(id)).text, /mode: prose/);
+  assert.match((await notes.create()).text, /\nmode: prose\n-->\n# 無題のメモ\n\n$/);
+  // mode のない文字列(以前の形式のサンプルなど)は、mode を足さずに残す。
+  assert.equal(storage.compose("<!-- poem 1\n-->\n# 題\nトピック\n", id).text, `<!-- poem 1\nid: ${id}\n-->\n# 題\nトピック\n`);
+  assert.throws(() => storage.compose("<!-- poem 1\nmode: bad\n-->\n# 題\n", id), /Invalid note mode/);
+  assert.equal(storage.compose("<!-- poem 1\nmode: prose\n-->\n# 題\n本文\n", id).text, `<!-- poem 1\nid: ${id}\nmode: prose\n-->\n# 題\n本文\n`);
 });

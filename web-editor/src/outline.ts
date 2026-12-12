@@ -3,7 +3,7 @@ import { EditorSelection } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { Row, RowKind, RowStyle } from "./note.ts";
 import {
-  lineSelection, plain, readRow, readRows, replaceRows, selectionOffsets, sliceRow, styleAt,
+  lineSelection, modeOf, plain, readRow, topicStyle, readRows, replaceRows, selectionOffsets, sliceRow, styleAt,
 } from "./note.ts";
 import { wordEndAfter, wordRangeAt, wordStartAfter, wordStartBefore } from "./words.ts";
 
@@ -42,7 +42,9 @@ function placeCursor(view: EditorView, number: number) {
 }
 
 function toBody(view: EditorView) {
-  return view.state.doc.lines > 1 ? placeCursor(view, 2) : replaceRows(view, 2, 2, [emptyRow()]);
+  // アウトラインでは、本文の最初の行を空のトピック(見出し1)として作る。
+  const style = modeOf(view.state) === "outline" ? topicStyle : plain;
+  return view.state.doc.lines > 1 ? placeCursor(view, 2) : replaceRows(view, 2, 2, [emptyRow(style)]);
 }
 
 function single(view: EditorView) {
@@ -55,17 +57,34 @@ export function indent(view: EditorView, delta: number, tab = false) {
   const [first, last] = lineSelection(state);
   if (first === 1) return tab && delta > 0 ? toBody(view) : true;
   const style = styleAt(state, first);
-  if (tab && style.kind !== "text") {
+  const prose = modeOf(state) === "prose";
+  // 文章モードでは、段落と見出しの字下げで箇条書きにする(選択した行だけを、前の行の子にはせずに項目へ変える)。
+  // 階層0の段落を字上げしても何もしない。
+  if (prose && !style.depth && (style.kind === "text" || style.kind === "heading")) {
+    if (delta < 0) return true;
+    const rows = readRows(state, first, last + 1).map(row => row.style.kind === "code" || row.style.kind === "quote" ? row : {
+      ...row,
+      style: { kind: "text", depth: row.style.depth + 1, number: row.style.depth ? row.style.number : undefined },
+    });
+    return replaceRows(view, first, last + 1, rows, selectionOffsets(state, first));
+  }
+  // アウトラインでは、トピック(見出し)を字下げすると、前の行の下の項目にする。
+  const topic = !prose && style.kind === "heading";
+  if (tab && style.kind !== "text" && !topic) {
     if (delta < 0) return changeKind(view, "text");
     view.dispatch({ ...state.replaceSelection("\t"), userEvent: "input.type" });
     return true;
   }
-  if (delta < 0 && style.depth <= (tab ? 1 : 0)) return true;
+  // 階層1の項目を字上げすると、文章モードでは段落、アウトラインではトピック(見出し1)になる。
+  if (delta < 0 && style.depth <= 0) return true;
   if (delta > 0 && style.depth > styleAt(state, first - 1).depth) return true;
   const after = subtreeEnd(state, last);
   const group = readRows(state, first, after);
   if (group.some(row => row.style.depth < style.depth)) return true;
-  const shifted = group.map(row => withDepth(row, delta));
+  const shifted = group.map(row => {
+    const moved = withDepth(row.style.kind === "heading" ? { ...row, style: plain } : row, delta);
+    return !prose && moved.style.kind === "text" && !moved.style.depth ? { ...moved, style: topicStyle } : moved;
+  });
   const offsets = selectionOffsets(state, first);
 
   if (delta < 0 && style.depth > 1) {
@@ -89,9 +108,15 @@ function splitBodyRow(view: EditorView, number: number) {
   const to = main.to - line.from;
   const before = sliceRow(row, 0, from);
   const following = sliceRow(row, to);
-  if (row.style.kind === "text" && row.style.depth === 0 && row.text.length) {
-    following.style = { ...plain, depth: 1 };
-  } else if (row.style.number !== undefined) {
+  if (row.style.kind === "heading") {
+    // 見出しの改行では、続きを通常の段落にする(アウトラインでは、トピックの下の項目にする)。
+    // 行頭で押したときは、見出しを残して前に空の段落を入れる。
+    const next = modeOf(state) === "outline" ? { ...plain, depth: 1 } : plain;
+    if (from === 0 && row.text.length) before.style = plain;
+    else following.style = next;
+    return replaceRows(view, number, number + 1, [before, following], [from + 1, from + 1]);
+  }
+  if (row.style.number !== undefined) {
     following.style = { ...row.style, number: row.style.number + 1 };
   }
   return replaceRows(view, number, number + 1, [before, following], [from + 1, from + 1]);
@@ -105,12 +130,17 @@ export function enter(view: EditorView) {
   const line = state.doc.line(first);
   if (state.selection.main.to > line.to) return false;
   const style = styleAt(state, first);
+  // 空の見出しで改行すると、見出しをやめて通常の段落にする。
+  if (!line.length && style.kind === "heading") return replaceRows(view, first, first + 1, [emptyRow()], [0, 0]);
   if (!line.length && style.kind === "text" && style.depth > 0) {
     const after = subtreeEnd(state, first);
     const rows = readRows(state, first, after).map(row => withDepth(row, -1));
     rows[0].style = { ...rows[0].style, number: undefined };
-    if (style.depth === 1) rows.splice(1, 0, emptyRow());
-    const caret = style.depth === 1 ? 1 : 0;
+    // アウトラインで階層1の空の項目を抜けると、空行を挟んで新しいトピック(見出し1)を作る。
+    // 文章モードでは、余分な空行を足さずに段落にする。
+    const extra = style.depth === 1 && modeOf(state) === "outline";
+    if (extra) rows.splice(1, 0, emptyRow(topicStyle));
+    const caret = extra ? 1 : 0;
     return replaceRows(view, first, after, rows, [caret, caret]);
   }
   return splitBodyRow(view, first);
@@ -132,6 +162,13 @@ export function insertLineBelow(view: EditorView) {
   const { state } = view;
   const [, last] = lineSelection(state);
   const style = styleAt(state, last);
+  // アウトラインのトピックの下には、項目の後ろに同じ段階の新しいトピックを作る。
+  if (style.kind === "heading" && modeOf(state) === "outline") {
+    const after = subtreeEnd(state, last);
+    return replaceRows(view, after, after, [emptyRow(style)]);
+  }
+  // 文章モードの見出しは1行で完結するので、すぐ下に段落を入れる(続く見出しを飛ばさない)。
+  if (style.kind === "heading") return replaceRows(view, last + 1, last + 1, [emptyRow()]);
   if (style.kind !== "text") return afterBlock(view, last);
   const after = last === 1 ? 2 : subtreeEnd(state, last);
   const number = style.number === undefined ? undefined : style.number + 1;
@@ -147,13 +184,23 @@ export function backspace(view: EditorView) {
   if (main.head !== line.from || state.doc.lines === 1) return false;
   const style = styleAt(state, line.number);
   if (!line.length) {
+    // 文章モードでは、空の通常行はその行だけを消す(後ろの行を字上げしたり、節をつなげたりしない)。
+    if (!style.depth && modeOf(state) === "prose") {
+      const caret = line.number === 1 || line.number === state.doc.lines ? 0 : -1;
+      return replaceRows(view, line.number, line.number + 1, [], [caret, caret]);
+    }
     const after = subtreeEnd(state, line.number);
     let root = line.number - 1;
     if (!style.depth) while (root > 1 && styleAt(state, root).depth) root--;
-    const joinsSection = !style.depth && root > 1 && styleAt(state, root).kind === "text";
+    const joinsSection = !style.depth && root > 1 && ["text", "heading"].includes(styleAt(state, root).kind);
     const rows = readRows(state, line.number + 1, after).map(row => joinsSection ? row : withDepth(row, -1));
     const caret = line.number === 1 || after > state.doc.lines && !rows.length ? 0 : -1;
     return replaceRows(view, line.number, after, rows, [caret, caret]);
+  }
+  // 文章モードでは、文字のある見出しの行頭で、見出しをやめて通常の段落にする。
+  // アウトラインのトピックは、前の行につなげる。
+  if (style.kind === "heading" && line.number > 1 && modeOf(state) === "prose") {
+    return replaceRows(view, line.number, line.number + 1, [{ ...readRow(state, line.number), style: plain }], [0, 0]);
   }
   if (line.number === 1 || !style.depth || style.kind === "code") return false;
   const before = readRow(state, line.number - 1);
@@ -263,6 +310,110 @@ export function toggleBlock(view: EditorView, kind: RowKind) {
   if (view.compositionStarted) return false;
   if (!single(view)) return true;
   return changeKind(view, activeBlock(view.state) === kind ? "text" : kind);
+}
+
+// 選択している本文の行(タイトルを除く)。
+function bodyLines(state: EditorState): [number, number] | undefined {
+  const [start, last] = lineSelection(state);
+  const first = Math.max(start, 2);
+  return first > last ? undefined : [first, last];
+}
+
+// 選択行の見出しの段階。すべて同じ段階の見出しならその段階、すべて階層0の通常行なら 0、それ以外は undefined。
+export function activeHeading(state: EditorState) {
+  const lines = bodyLines(state);
+  if (!lines) return undefined;
+  let found: number | undefined;
+  for (let n = lines[0]; n <= lines[1]; n++) {
+    const style = styleAt(state, n);
+    const level = style.kind === "heading" ? style.level ?? 1 : style.kind === "text" && !style.depth ? 0 : undefined;
+    if (level === undefined || (found !== undefined && found !== level)) return undefined;
+    found = level;
+  }
+  return found;
+}
+
+// 選択行を段階 level の見出しにする。0 なら通常の段落に戻す。コードの行はそのまま残す。
+export function setHeading(view: EditorView, level: number) {
+  if (!single(view)) return !view.compositionStarted;
+  const { state } = view;
+  const lines = bodyLines(state);
+  if (!lines) return true;
+  const rows = readRows(state, lines[0], lines[1] + 1).map(row => row.style.kind === "code" ? row : ({
+    ...row,
+    style: level ? { kind: "heading", depth: 0, level } : plain,
+  }));
+  return replaceRows(view, lines[0], lines[1] + 1, rows, selectionOffsets(state, lines[0]));
+}
+
+// 見出しの切り替え。選択がすでにその段階の見出しなら通常の段落に戻す。
+export function toggleHeading(view: EditorView, level: number) {
+  return setHeading(view, activeHeading(view.state) === level ? 0 : level);
+}
+
+const isItem = (style: RowStyle, numbered: boolean) =>
+  style.kind === "text" && style.depth > 0 && (style.number !== undefined) === numbered;
+
+// 選択行がすべて(コードを除いて)箇条書きなら "bullet"、番号付きなら "numbered"。
+export function activeList(state: EditorState) {
+  const lines = bodyLines(state);
+  if (!lines) return undefined;
+  for (const numbered of [false, true]) {
+    let any = false, all = true;
+    for (let n = lines[0]; n <= lines[1]; n++) {
+      const style = styleAt(state, n);
+      if (style.kind === "code") continue;
+      any = true;
+      if (!isItem(style, numbered)) { all = false; break; }
+    }
+    if (any && all) return numbered ? "numbered" : "bullet";
+  }
+  return undefined;
+}
+
+// 選択行を箇条書き(numbered なら番号付き)にする。すでにそのリストなら、通常の段落に戻す。
+// 階層0の行は階層1の項目にし、見出しは通常の項目にする。引用とコードはそのまま残す。
+// 番号は、同じ階層の直前の番号付きの項目から続ける。
+export function toggleList(view: EditorView, numbered: boolean) {
+  if (!single(view)) return !view.compositionStarted;
+  const { state } = view;
+  const lines = bodyLines(state);
+  if (!lines) return true;
+  const [first, last] = lines;
+  const rows = readRows(state, first, last + 1);
+  const offsets = selectionOffsets(state, first);
+  if (activeList(state) === (numbered ? "numbered" : "bullet")) {
+    // 選択の中でいちばん浅い項目を階層0にし、深い項目は同じだけ字上げする。
+    const shallowest = Math.min(...rows.filter(row => row.style.kind !== "code").map(row => row.style.depth));
+    const lifted = rows.map(row => row.style.kind === "code" ? row : withDepth(row, -shallowest));
+    return replaceRows(view, first, last + 1, lifted.map(row => row.style.depth || row.style.kind === "code" ? row : { ...row, style: plain }), offsets);
+  }
+  const counters = new Map<number, number>();
+  const counterAt = (depth: number) => {
+    if (!counters.has(depth)) {
+      // 選択の直前にある同じ階層の番号付き項目から続ける。
+      let n = first - 1, start = 1;
+      while (n > 1) {
+        const before = styleAt(state, n);
+        if (before.depth < depth) break;
+        if (before.depth === depth) { if (before.kind === "text" && before.number !== undefined) start = before.number + 1; break; }
+        n--;
+      }
+      counters.set(depth, start);
+    }
+    const value = counters.get(depth)!;
+    counters.set(depth, value + 1);
+    return value;
+  };
+  const converted = rows.map(row => {
+    const { kind } = row.style;
+    if (kind === "code" || kind === "quote") return row;
+    const depth = Math.max(1, row.style.depth);
+    // 深い階層の番号は、浅い項目が来たら数え直す。
+    for (const key of [...counters.keys()]) if (key > depth) counters.delete(key);
+    return { ...row, style: { kind: "text", depth, number: numbered ? counterAt(depth) : undefined } };
+  });
+  return replaceRows(view, first, last + 1, converted, offsets);
 }
 
 function* occurrences(doc: Text, phrase: string, from: number, to: number) {

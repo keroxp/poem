@@ -34,7 +34,8 @@ class LinePlaceholder extends WidgetType {
 
 const title = Decoration.line({ class: "note-title" });
 const titlePlaceholder = Decoration.widget({ widget: new LinePlaceholder("タイトルを入力"), side: 1 });
-const heading = Decoration.line({ class: "note-heading" });
+// 文章モードの見出し(行の種類 heading)。段階ごとに大きさを変える。
+const headingLevel = [1, 2, 3].map(level => Decoration.line({ class: `note-heading note-h${level}` }));
 const inlineClasses: Partial<Record<Mark, string>> = {
   bold: "note-strong",
   italic: "note-emphasis",
@@ -155,6 +156,8 @@ function decorateRow(decorations: Range<Decoration>[], state: EditorState, line:
   if (line.number === 1) {
     decorations.push(title.range(line.from));
     if (!line.length) decorations.push(titlePlaceholder.range(line.from));
+  } else if (style.kind === "heading") {
+    decorations.push(headingLevel[Math.min(Math.max(style.level ?? 1, 1), 3) - 1]!.range(line.from));
   } else if (style.kind !== "text") {
     const before = line.number > 2 && sameBlock(style, lineStyle(rows, state.doc.line(line.number - 1).from));
     const after = line.number < state.doc.lines && sameBlock(style, lineStyle(rows, state.doc.line(line.number + 1).from));
@@ -169,9 +172,8 @@ function decorateRow(decorations: Range<Decoration>[], state: EditorState, line:
       class: "note-list",
       attributes: { "data-marker": marker, style: `--depth: ${style.depth}; --marker-width: ${Math.max(1.15, marker.length * 0.62)}em` },
     }).range(line.from));
-  } else if (line.length) {
-    decorations.push(heading.range(line.from));
   }
+  // ルートの通常行は、どちらのモードでも段落として表示する。トピックは見出しの行で表す。
 }
 
 function viewportDecorations(view: EditorView) {

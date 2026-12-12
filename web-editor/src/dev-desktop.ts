@@ -12,7 +12,8 @@ interface Store { notes: Record<string, StoredNote>; trash: Record<string, Store
 
 // 旧形式(JSON)のころの保存先は読まない。
 const storeKey = "poem-dev-desktop-v1";
-const newNote = "<!-- poem 1\n-->\n# 無題のメモ\n\n";
+// 新しいメモは文章モードで、空の段落から書き始める。
+const newNote = "<!-- poem 1\nmode: prose\n-->\n# 無題のメモ\n\n";
 
 export function installDevDesktop() {
   const params = new URLSearchParams(location.search);

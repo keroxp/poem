@@ -156,6 +156,8 @@ select {
   font-size: 1.125rem;
   font-weight: 650;
 }
+#editor .note-h2 { font-size: 1.0625rem; }
+#editor .note-h3 { font-size: 1rem; }
 
 #editor .note-list {
   --indent: min(calc(var(--depth) * 1.1875rem), 55%);

@@ -1,7 +1,8 @@
 // メモファイル形式(NOTE_FORMAT.md)の読み込みと書き出し。
 // エディタの状態には依存せず、行(Row)の列とファイルの文字列を相互に変換する。
 import { linkAddress } from "./inline.ts";
-import type { Mark, MarkValue, Row, RowStyle, Span } from "./note.ts";
+import type { Mark, MarkValue, NoteMode, Row, RowStyle, Span } from "./note.ts";
+import { headingLevels, noteModes, topicStyle } from "./note.ts";
 
 export type Header = [key: string, value: string][];
 export interface NoteDocument {
@@ -10,7 +11,20 @@ export interface NoteDocument {
   /** 本文の行(エディタの2行目以降)。 */
   rows: Row[];
 }
-export interface ParsedNote extends NoteDocument { eol: "\n" | "\r\n" }
+export interface ParsedNote extends NoteDocument {
+  eol: "\n" | "\r\n";
+  /** ヘッダーの `mode`。省略は outline(以前の形式。ルートの通常行を見出し1として読む)。 */
+  mode: NoteMode;
+}
+
+const isMode = (value: string): value is NoteMode => (noteModes as readonly string[]).includes(value);
+/** ヘッダーから文書の種類を読む。`mode` がなければ outline。 */
+export const headerMode = (header: Header): NoteMode => {
+  const value = header.find(([key]) => key === "mode")?.[1];
+  return value !== undefined && isMode(value) ? value : "outline";
+};
+/** 保存するヘッダー。どちらのモードも書く(省略は以前の形式の印になる)。 */
+export const modeHeader = (mode: NoteMode): Header => [["mode", mode]];
 
 export class NoteFormatError extends Error {
   line: number;
@@ -182,6 +196,7 @@ export function serializeNote({ header, title, rows }: NoteDocument, eol: "\n" |
     if (!keyPattern.test(key) || seen.has(key) || /[\r\n]/.test(value) || value.includes(headerEnd)) {
       throw new Error("Invalid header field");
     }
+    if (key === "mode" && !isMode(value)) throw new Error("Invalid note mode");
     seen.add(key);
     lines.push(value ? `${key}: ${value}` : `${key}:`);
   }
@@ -201,6 +216,12 @@ export function serializeNote({ header, title, rows }: NoteDocument, eol: "\n" |
       const fence = "`".repeat(Math.max(3, longest + 1));
       const indent = " ".repeat(4 * depth);
       lines.push(indent + fence, ...block.map(text => text ? indent + text : ""), indent + fence);
+      continue;
+    }
+    if (style.kind === "heading") {
+      if (depth !== 0 || !headingLevels.includes(style.level as 1)) throw new Error("Invalid heading");
+      const content = serializeInline(row);
+      lines.push("#".repeat(style.level! + 1) + (content ? " " + content : ""));
       continue;
     }
     if (style.kind !== "text" && style.kind !== "quote") throw new Error("Invalid row kind");
@@ -252,6 +273,7 @@ export function parseHead(lines: string[]) {
     const value = rest.slice(1);
     if (value.includes(headerEnd)) throw new NoteFormatError("Header value cannot contain -->", index + 1, colon + 3);
     if (keys.has(key)) throw new NoteFormatError("Duplicate header key", index + 1);
+    if (key === "mode" && !isMode(value)) throw new NoteFormatError("Invalid mode", index + 1, colon + 3);
     keys.add(key);
     header.push([key, value]);
   }
@@ -476,9 +498,24 @@ export function parseNote(source: string): ParsedNote {
       rows.push(textRow(line, 2, lineNo, { kind: "quote", depth: 0 }));
       continue;
     }
+    // 見出し: "##"〜"####" の後にスペースか行末。それ以外の "#" で始まる行は地の文として読む。
+    if (c === "#") {
+      let n = 0;
+      while (line[n] === "#") n++;
+      const level = n - 1;
+      if (headingLevels.includes(level as 1) && (n === line.length || line[n] === " ")) {
+        if (n === line.length) { rows.push({ text: "", style: { kind: "heading", depth: 0, level } }); continue; }
+        if (n + 1 === line.length) throw new NoteFormatError("Trailing space after the heading marker", lineNo, n + 2);
+        rows.push(textRow(line, n + 1, lineNo, { kind: "heading", depth: 0, level }));
+        continue;
+      }
+    }
     rows.push(textRow(line, 0, lineNo, { kind: "text", depth: 0 }));
   }
-  return { header, title, rows, eol };
+  // mode のないファイルは以前のアウトライン。トピックだったルートの通常行(空行を除く)を見出し1として読む。
+  const legacy = !header.some(([key]) => key === "mode");
+  const read = legacy ? rows.map(row => row.style?.kind === "text" && !row.style.depth && row.text ? { ...row, style: topicStyle } : row) : rows;
+  return { header, title, rows: read, eol, mode: headerMode(header) };
 }
 
 function itemRow(line: string, found: { end: number; number: string | undefined }, at: number, lineNo: number, depth: number) {

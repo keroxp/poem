@@ -86,6 +86,9 @@
   font-size: var(--editor-heading-size);
   line-height: max(var(--editor-heading-height), 1.1em);
 }
+/* 見出し1(アウトラインのトピック)は設定の大きさのまま。段階2・3は小さくし、本文より小さくはしない。 */
+.desktop #editor .note-heading.note-h2 { font-size: max(1em, calc(var(--editor-heading-size) * 0.9)); }
+.desktop #editor .note-heading.note-h3 { font-size: max(1em, calc(var(--editor-heading-size) * 0.8)); }
 
 .desktop #editor .note-list::before, .desktop #editor .note-link, .settings-preview > span {
   color: var(--accent);

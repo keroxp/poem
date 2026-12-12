@@ -3,16 +3,16 @@ import { EditorState, Prec } from "@codemirror/state";
 import type { Extension } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, scrollPastEnd } from "@codemirror/view";
 import { $, $$ } from "./dom.ts";
-import type { Mark, Row } from "./note.ts";
+import type { Mark, NoteMode, Row } from "./note.ts";
 import { copiedRows, forgetCopy, pasteRich, rememberCopy, toHtml } from "./clipboard.ts";
 import { searchExtension, searchKeymap } from "./search.ts";
 import { handleLinkClick, noteDecorations } from "./decorations.ts";
 import { blankNote } from "./note-file.ts";
 import { format, linkAddress, linkContext, markActive, rubyContext, saveLink, saveRuby, serializeRange } from "./inline.ts";
-import { note, readRows } from "./note.ts";
+import { modeOf, note, readRows } from "./note.ts";
 import {
   arrange, backspace, cycleKind, enter, indent, insertCode, insertLineBelow,
-  activeBlock, selectAllMatches, stepLine, stepWord, toggleBlock,
+  activeBlock, activeHeading, activeList, selectAllMatches, setHeading, stepLine, stepWord, toggleBlock, toggleHeading, toggleList,
 } from "./outline.ts";
 import { notationCheck } from "./notation.ts";
 import "./style.css";
@@ -35,6 +35,7 @@ import { createWorkspace, emptyDoc } from "./workspace.ts";
 import type { PanelLayout } from "./panel-layout.ts";
 import { clampSize, editorMinHeight, editorMinWidth, fitSize, parseLayout } from "./panel-layout.ts";
 import { shapeDefaultsCss } from "./theme.ts";
+import { radioMenu } from "./radio-menu.ts";
 import "./ui.css";
 
 // デスクトップモックを使わないブラウザ表示にも、同じ形状の既定値を適用する。
@@ -253,7 +254,19 @@ const linkSurface = bindDialog(dialog, { initialFocus: () => addressInput, resto
 let outlineView: ReturnType<typeof installOutlineView> | null | undefined;
 let library: ReturnType<typeof installLibrary> | undefined;
 
+// 状況表示の「アウトラインモード」のトグル。押していないときが文章モード(新しいメモの既定)。操作中のペインの文書を切り替える。
+const outlineToggle = $<HTMLButtonElement>("[data-toggle-outline]");
+outlineToggle.hidden = !desktop;
+outlineToggle.addEventListener("mousedown", event => event.preventDefault());
+outlineToggle.addEventListener("click", () => { toggleProse(view()); });
+function updateOutlineToggleTitle() {
+  const key = bindings.keys("toggle-prose")[0];
+  outlineToggle.title = key ? `アウトラインモード（${formatKey(key)}）` : "アウトラインモード";
+}
+
 function updateStatus(view: EditorView) {
+  const pressed = String(modeOf(view.state) === "outline");
+  if (outlineToggle.getAttribute("aria-pressed") !== pressed) outlineToggle.setAttribute("aria-pressed", pressed);
   const { doc, selection } = view.state;
   const head = selection.main.head;
   const line = doc.lineAt(head);
@@ -273,12 +286,39 @@ const toolbarButtons = $$<HTMLButtonElement>(".editor-actions button[data-action
 // デスクトップ版では、文字装飾バーをペインごとに置く(ペインの文書にくっつける)。
 const paneToolbars = new WeakMap<EditorView, HTMLButtonElement[]>();
 const formatTemplate = $(".desktop-format");
+const blockTemplate = $(".block-tools");
+const headingTemplate = $(".heading-tools");
+const paneHeadingMenus = new WeakMap<EditorView, HTMLButtonElement>();
+// 段落の種類。見出しの段階(0 は本文)と、その表示名。
+const headingChoices = [{ value: 0, label: "本文" }, { value: 1, label: "見出し1" }, { value: 2, label: "見出し2" }, { value: 3, label: "見出し3" }];
 function createPaneToolbar(group: Group) {
   const bar = document.createElement("div");
   bar.className = "pane-toolbar";
   const format = formatTemplate.cloneNode(true) as HTMLElement;
   format.hidden = false;
-  bar.append(format);
+  // 行全体に効く道具(リスト・引用・コード)と、段落の種類(見出し)。
+  const blocks = blockTemplate.cloneNode(true) as HTMLElement;
+  blocks.hidden = false;
+  const headings = headingTemplate.cloneNode(true) as HTMLElement;
+  headings.hidden = false;
+  // 段落の種類・文字装飾・行の道具の順に、中央へ置く。
+  const main = document.createElement("div");
+  main.className = "pane-toolbar-main";
+  main.append(headings, format, blocks);
+  bar.append(main);
+  // 段落の種類は、道具の場所の変更と同じ、バーのボタンから開くメニューで選ぶ。
+  const headingMenu = $<HTMLButtonElement>(".heading-menu", headings);
+  headingMenu.addEventListener("click", () => {
+    radioMenu().toggle(headingMenu, {
+      items: headingChoices,
+      current: activeHeading(group.view.state),
+      align: "start",
+      select(level) {
+        setHeading(group.view, level);
+        group.view.focus();
+      },
+    });
+  });
   bar.addEventListener("mousedown", event => {
     if ((event.target as Element).closest("button[data-action]")) event.preventDefault();
   });
@@ -288,22 +328,43 @@ function createPaneToolbar(group: Group) {
     group.view.focus();
     actions[button.dataset.action!]!(group.view);
   });
-  paneToolbars.set(group.view, $$<HTMLButtonElement>("button[data-action]", format));
+  paneToolbars.set(group.view, $$<HTMLButtonElement>("button[data-action]", bar));
+  paneHeadingMenus.set(group.view, headingMenu);
   return bar;
+}
+
+// 段落の種類のボタンに、選んでいる行の種類を反映する。
+function updateHeadingMenu(view: EditorView) {
+  const headingMenu = paneHeadingMenus.get(view);
+  if (headingMenu) {
+    // タイトルの行だけを選んでいるときは、段落の種類を選べない。種類が混ざっているときは「—」を出す。
+    const onTitle = view.state.doc.lineAt(view.state.selection.main.to).number === 1;
+    const level = onTitle ? 0 : activeHeading(view.state);
+    const label = headingChoices.find(choice => choice.value === level)?.label ?? "—";
+    const text = headingMenu.firstElementChild!;
+    if (text.textContent !== label) {
+      text.textContent = label;
+      headingMenu.setAttribute("aria-label", `段落の種類：${label}`);
+    }
+    if (headingMenu.disabled !== onTitle) headingMenu.disabled = onTitle;
+  }
 }
 
 // 文字装飾とブロックの適用状態をツールバーのボタンに反映する。
 function updateToolbar(view: EditorView) {
+  updateHeadingMenu(view);
   const { state } = view;
   const buttons = paneToolbars.get(view) ?? (view === activeEditor() ? toolbarButtons : []);
   if (!buttons.length) return;
   const block = activeBlock(state);
+  const listState = activeList(state);
   const active: Record<string, boolean> = {};
   for (const button of buttons) {
     const action = button.dataset.action!;
     if (!(action in active)) {
       active[action] = action in toolbarMarks
         ? action === "link" ? Boolean(linkContext(view)?.address) : markActive(state, toolbarMarks[action]!)
+        : action === "bullet-list" || action === "numbered-list" ? listState === action.replace("-list", "")
         : block === action;
     }
     const pressed = String(active[action]);
@@ -373,6 +434,14 @@ function editLink(view: EditorView) {
   return true;
 }
 
+// 操作中の文書の種類(アウトライン・文章)を切り替える。同じ文書を開いているペインすべてに反映し、保存する。
+function toggleProse(view: EditorView) {
+  const group = workspace.groups().find(candidate => candidate.view === view);
+  if (!group || group.doc === emptyDoc || view.compositionStarted) return false;
+  workspace.setMode(group.doc, modeOf(view.state) === "prose" ? "outline" : "prose");
+  return true;
+}
+
 const actions: Record<string, Command> = {
   bold: view => format(view, "bold"),
   italic: view => format(view, "italic"),
@@ -395,6 +464,12 @@ const actions: Record<string, Command> = {
   grow: view => stepWord(view),
   "grow-back": view => stepWord(view, false),
   "all-matches": selectAllMatches,
+  "toggle-prose": toggleProse,
+  "heading-1": view => toggleHeading(view, 1),
+  "heading-2": view => toggleHeading(view, 2),
+  "heading-3": view => toggleHeading(view, 3),
+  "bullet-list": view => toggleList(view, false),
+  "numbered-list": view => toggleList(view, true),
 };
 
 // 固定のキー。設定画面では変更できない。
@@ -427,6 +502,12 @@ const commandRuns: Record<string, Command> = {
   link: actions.link,
   code: actions.code,
   quote: actions.quote,
+  "toggle-prose": actions["toggle-prose"],
+  "heading-1": actions["heading-1"],
+  "heading-2": actions["heading-2"],
+  "heading-3": actions["heading-3"],
+  "bullet-list": actions["bullet-list"],
+  "numbered-list": actions["numbered-list"],
   "all-matches": actions["all-matches"],
   grow: actions.grow,
   "grow-back": actions["grow-back"],
@@ -512,7 +593,7 @@ const extensions: Extension[] = [
     if (update.docChanged || update.selectionSet || update.transactions.some(tr => tr.effects.length)) scheduleToolbar(update.view);
     if (update.view !== activeEditor()) return;
     outlineView?.update(update);
-    if (update.docChanged || update.selectionSet) updateStatus(update.view);
+    if (update.docChanged || update.selectionSet || modeOf(update.startState) !== modeOf(update.state)) updateStatus(update.view);
   }),
 ];
 
@@ -524,6 +605,7 @@ const workspace = createWorkspace({
   } : {}),
   extensions,
   rows: () => [{ text: "" }, { text: "" }],
+  mode: "prose",
   splitTitle(direction) {
     const id = direction === "right" ? "split-right" : "split-down";
     const label = direction === "right" ? "エディタを右に分割" : "エディタを下に分割";
@@ -535,12 +617,14 @@ const view = () => workspace.activeView();
 workspace.show(workspace.activeGroup(), "draft");
 outlineView = desktop ? installOutlineView(view) : null;
 updateStatus(view());
+updateOutlineToggleTitle();
+bindings.subscribe(updateOutlineToggleTitle);
 
 // 本文の変更は文書ごとに1回だけ届く(同じ文書を複数のペインで開いていても)。
 workspace.onModelChange((id, state, tr) => {
   if (library) {
     const before = tr.startState.field(note), current = state.field(note);
-    if (tr.docChanged || before.rows !== current.rows || before.inline !== current.inline) library.changed(id, state);
+    if (tr.docChanged || before.rows !== current.rows || before.inline !== current.inline || modeOf(tr.startState) !== modeOf(state)) library.changed(id, state);
   }
 });
 
@@ -583,6 +667,15 @@ if (desktop) {
     split(direction);
   }, true);
 }
+
+// モードの切り替え(既定は ⌘P)は、フォーカスがエディタの外(モードのタブなど)にあっても効かせる。
+// ブラウザの印刷より先に受け取り、エディタのキー処理と二重に切り替えないよう伝播を止める。
+window.addEventListener("keydown", event => {
+  if (event.isComposing || shortcutsBlocked(event) || bindings.match(event) !== "toggle-prose") return;
+  event.preventDefault();
+  event.stopPropagation();
+  toggleProse(view());
+}, true);
 
 // ⌘+数字(Mac 以外は Ctrl+数字)で、操作中のペインのタブを選ぶ。⌘0 は右端のタブ。
 // 設定でこのキーをほかの操作に割り当てていれば、そちらを優先する。

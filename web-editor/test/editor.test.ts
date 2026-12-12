@@ -6,12 +6,13 @@ import type { TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { insertRows, parseNotation, pasteRich, toHtml } from "../src/clipboard.ts";
 import { automaticLinks, format, markActive, rubyContext, saveRuby, serializeRange, linkAddress, linkContext, saveLink } from "../src/inline.ts";
-import type { Row, Span } from "../src/note.ts";
-import { createNote, inlineAt, note, noteHistory, plain, readRow, styleAt } from "../src/note.ts";
+import type { NoteMode, Row, Span } from "../src/note.ts";
+import { createNote, inlineAt, note, noteHistory, noteMode, plain, readRow, styleAt } from "../src/note.ts";
 import { wordAt } from "../src/words.ts";
-import { activeBlock, arrange, toggleBlock, backspace, cycleKind, enter, indent, insertCode, insertLineBelow, selectAllMatches, stepLine, stepWord } from "../src/outline.ts";
+import { activeBlock, activeHeading, activeList, arrange, toggleBlock, backspace, cycleKind, enter, indent, insertCode, insertLineBelow, selectAllMatches, setHeading, stepLine, stepWord, toggleHeading, toggleList } from "../src/outline.ts";
 
 const text = (text: string, depth = 0, spans?: Span[]): Row => ({ text, style: { ...plain, depth }, spans: spans as Span[] });
+const topic = (text: string): Row => ({ text, style: { kind: "heading", depth: 0, level: 1 } });
 
 interface TestView {
   at(number: number, from: number, to?: number): void;
@@ -19,12 +20,12 @@ interface TestView {
   row(number: number): Required<Row>;
 }
 
-function editor(rows: Row[]) {
+function editor(rows: Row[], mode: NoteMode = "outline") {
   const { doc, extension } = createNote(rows);
   const view = {
     state: EditorState.create({
       doc,
-      extensions: [extension, noteHistory, history(), EditorState.allowMultipleSelections.of(true)],
+      extensions: [extension, noteMode.init(() => mode), noteHistory, history(), EditorState.allowMultipleSelections.of(true)],
     }),
     dispatch(spec: TransactionSpec) { view.state = view.state.update(spec).state; },
     at(number: number, from: number, to = from) {
@@ -46,20 +47,22 @@ function rows(view: EditorView & TestView) {
   });
 }
 
-test("Enter moves from title to body, splits root headings and exits empty list items", () => {
+test("Enter moves from title to a new topic, splits topics into items and exits empty list items into a new topic", () => {
   const view = editor([text("Title")]);
   enter(view);
+  assert.deepEqual(view.row(2).style, { kind: "heading", depth: 0, level: 1 }, "本文の最初の行はトピック(見出し1)");
   view.type("HeadingChild");
   view.at(2, 7);
   enter(view);
   assert.deepEqual(rows(view), [
-    ["Title", 0, "text"], ["Heading", 0, "text"], ["Child", 1, "text"],
+    ["Title", 0, "text"], ["Heading", 0, "heading"], ["Child", 1, "text"],
   ]);
   view.at(3, 5);
   enter(view);
   assert.equal(view.row(4).style.depth, 1);
   enter(view);
-  assert.deepEqual(rows(view).slice(3), [["", 0, "text"], ["", 0, "text"]]);
+  assert.deepEqual(rows(view).slice(3), [["", 0, "text"], ["", 0, "heading"]]);
+  assert.deepEqual(view.row(5).style, { kind: "heading", depth: 0, level: 1 });
   assert.equal(view.state.selection.main.head, view.state.doc.length);
 });
 
@@ -73,6 +76,26 @@ test("Command+Enter inserts a sibling after descendants without splitting the cu
   assert.equal(view.state.selection.main.head, view.state.doc.line(4).from);
   undo(view);
   assert.equal(view.state.doc.lines, 4);
+});
+
+test("outline topics: Command+Enter adds a topic after its items, Backspace at its start joins the line above, root paragraphs split into paragraphs", () => {
+  const view = editor([text("Title"), topic("節"), text("項目", 1), topic("次")]);
+  view.at(2, 1);
+  insertLineBelow(view);
+  assert.deepEqual(rows(view).slice(1), [["節", 0, "heading"], ["項目", 1, "text"], ["", 0, "heading"], ["次", 0, "heading"]]);
+  assert.equal(view.state.selection.main.head, view.state.doc.line(4).from);
+  // ⌘[ でも、階層1の項目はトピック(見出し1)になる。
+  const lifted = editor([text("Title"), topic("節"), text("項目", 1), text("孫", 2)]);
+  lifted.at(3, 0);
+  indent(lifted, -1);
+  assert.deepEqual(rows(lifted).slice(1), [["節", 0, "heading"], ["項目", 0, "heading"], ["孫", 1, "text"]]);
+  const joined = editor([text("Title"), text("項目", 1), topic("節")]);
+  joined.at(3, 0);
+  assert.equal(backspace(joined), false, "トピックの行頭は前の行につなげる(既定の動作)");
+  const paragraph = editor([text("Title"), text("一段落目")]);
+  paragraph.at(2, 3);
+  enter(paragraph);
+  assert.deepEqual(rows(paragraph).slice(1), [["一段落", 0, "text"], ["目", 0, "text"]]);
 });
 
 test("Command+Enter exits code and quote blocks at their depth", () => {
@@ -402,6 +425,21 @@ test("rich paste keeps formatting, kinds and relative depth", () => {
   assert.equal(view.state.selection.main.head, view.state.doc.line(7).from + 1);
 });
 
+test("pasting headings into a list item turns the indented ones into items, so the note can still be saved", () => {
+  const view = editor([text("Title"), topic("節"), text("項目", 1)]);
+  view.at(3, 2);
+  insertRows(view, [
+    { text: "x", style: { kind: "text", depth: 0 }, spans: [] },
+    { text: "H", style: { kind: "heading", depth: 0, level: 2 }, spans: [] },
+  ]);
+  assert.deepEqual(rows(view).slice(2), [["項目x", 1, "text"], ["H", 1, "text"]]);
+  // 字下げされない見出しは見出しのまま。
+  const root = editor([text("Title"), text("段落")]);
+  root.at(2, 2);
+  insertRows(root, [{ text: "", style: { kind: "text", depth: 0 }, spans: [] }, { text: "H", style: { kind: "heading", depth: 0, level: 2 }, spans: [] }]);
+  assert.deepEqual(root.row(3).style, { kind: "heading", depth: 0, level: 2 });
+});
+
 test("pasting 《》 notation restores ruby and emphasis dots", () => {
   assert.deepEqual(parseNotation("漢字《かんじ》と｜ひらがな《ほんぶん》と《《強調》》").map(row => [row.text, row.spans]), [[
     "漢字とひらがなと強調", [
@@ -503,4 +541,172 @@ test("moving the caret forgets the formatting chosen for the next character", ()
   view.at(2, 7);
   view.at(2, 8);
   assert.equal(markActive(view.state, "code"), true);
+});
+
+test("prose mode: Enter on a root row starts a new paragraph instead of a child", () => {
+  const view = editor([text("Title"), text("一段落目の文章")], "prose");
+  view.at(2, 3);
+  enter(view);
+  assert.deepEqual(rows(view), [["Title", 0, "text"], ["一段落", 0, "text"], ["目の文章", 0, "text"]]);
+  assert.equal(view.state.selection.main.head, view.state.doc.line(3).from);
+  // アウトラインのトピックで同じ操作をすると子項目になる。
+  const outline = editor([text("Title"), topic("一段落目の文章")]);
+  outline.at(2, 3);
+  enter(outline);
+  assert.equal(outline.row(3).style.depth, 1);
+});
+
+test("prose mode: lists and quotes keep their Enter behaviour, and leaving an empty item adds no extra row", () => {
+  const view = editor([text("Title"), text("項目", 1)], "prose");
+  view.at(2, 2);
+  enter(view);
+  assert.deepEqual(rows(view), [["Title", 0, "text"], ["項目", 1, "text"], ["", 1, "text"]]);
+  enter(view);
+  assert.deepEqual(rows(view), [["Title", 0, "text"], ["項目", 1, "text"], ["", 0, "text"]]);
+  assert.equal(view.state.selection.main.head, view.state.doc.length);
+  const only = editor([text("Title"), text("", 1)], "prose");
+  only.at(2, 0);
+  enter(only);
+  assert.deepEqual(rows(only), [["Title", 0, "text"], ["", 0, "text"]]);
+  const outline = editor([text("Title"), text("", 1)]);
+  outline.at(2, 0);
+  enter(outline);
+  assert.equal(outline.state.doc.lines, 3);
+  const quote = editor([text("Title"), { text: "引用", style: { kind: "quote", depth: 0 } }], "prose");
+  quote.at(2, 1);
+  enter(quote);
+  assert.deepEqual(rows(quote).slice(1), [["引", 0, "quote"], ["用", 0, "quote"]]);
+});
+
+test("prose mode: Tab turns paragraphs and headings into bullet items, Shift-Tab turns them back", () => {
+  const view = editor([text("Title"), text("段落"), { text: "見出し", style: { kind: "heading", depth: 0, level: 1 } }, text("次の段落")], "prose");
+  view.dispatch({ selection: EditorSelection.range(view.state.doc.line(2).from + 1, view.state.doc.line(3).to) });
+  assert.equal(indent(view, 1, true), true);
+  assert.deepEqual(rows(view).slice(1), [["段落", 1, "text"], ["見出し", 1, "text"], ["次の段落", 0, "text"]]);
+  assert.equal(view.row(2).style.number, undefined);
+  assert.equal(view.state.selection.main.from, view.state.doc.line(2).from + 1, "選択は同じ文字に残る");
+  // 項目をさらに Tab で字下げし、⇧Tab で段落まで戻す。
+  view.at(3, 0);
+  indent(view, 1, true);
+  assert.equal(view.row(3).style.depth, 2);
+  indent(view, -1, true);
+  indent(view, -1, true);
+  assert.deepEqual(rows(view)[2], ["見出し", 0, "text"]);
+  // 段落の ⇧Tab と、⌘] でも同じに動く。
+  view.at(4, 0);
+  assert.equal(indent(view, -1, true), true);
+  assert.equal(view.row(4).style.depth, 0);
+  indent(view, 1);
+  assert.equal(view.row(4).style.depth, 1);
+  // アウトラインの Tab は、トピックを前の行の下の項目にする。⇧Tab で階層1の項目はトピック(見出し1)に戻る。
+  const outline = editor([text("Title"), topic("節"), topic("次の節"), text("項目", 1)]);
+  outline.at(3, 1);
+  indent(outline, 1, true);
+  assert.deepEqual(rows(outline).slice(1), [["節", 0, "heading"], ["次の節", 1, "text"], ["項目", 2, "text"]]);
+  indent(outline, -1, true);
+  assert.deepEqual(rows(outline).slice(1), [["節", 0, "heading"], ["次の節", 0, "heading"], ["項目", 1, "text"]]);
+  assert.equal(outline.row(3).style.level, 1);
+});
+
+test("prose mode: Backspace on an empty root row only removes that row", () => {
+  const source = () => [text("Title"), text("見出し"), text("子", 1), text(""), text("子2", 1), text("後ろ")];
+  const prose = editor(source(), "prose");
+  prose.at(4, 0);
+  backspace(prose);
+  assert.deepEqual(rows(prose), [["Title", 0, "text"], ["見出し", 0, "text"], ["子", 1, "text"], ["子2", 1, "text"], ["後ろ", 0, "text"]]);
+  assert.equal(prose.state.selection.main.head, prose.state.doc.line(3).to);
+  const outline = editor(source());
+  outline.at(4, 0);
+  backspace(outline);
+  assert.deepEqual(rows(outline).slice(2), [["子", 1, "text"], ["子2", 1, "text"], ["後ろ", 0, "text"]]);
+  // 末尾の空行も、その行だけを消す。
+  const last = editor([text("Title"), text("本文"), text("")], "prose");
+  last.at(3, 0);
+  backspace(last);
+  assert.deepEqual(rows(last), [["Title", 0, "text"], ["本文", 0, "text"]]);
+  assert.equal(last.state.selection.main.head, last.state.doc.length);
+});
+
+const heading = (text: string, level: number): Row => ({ text, style: { kind: "heading", depth: 0, level } });
+const styles = (view: EditorView & TestView) =>
+  Array.from({ length: view.state.doc.lines }, (_, i) => {
+    const { text, style } = view.row(i + 1);
+    return [text, style.kind, style.depth, style.level ?? style.number ?? null];
+  });
+
+test("headings: set, toggle back to a paragraph and report the active level", () => {
+  const view = editor([text("Title"), text("節"), text("本文")], "prose");
+  view.at(2, 1);
+  assert.equal(activeHeading(view.state), 0);
+  setHeading(view, 2);
+  assert.deepEqual(styles(view)[1], ["節", "heading", 0, 2]);
+  assert.equal(activeHeading(view.state), 2);
+  assert.equal(view.state.selection.main.head, view.state.doc.line(2).from + 1, "カーソルは同じ文字の位置に残る");
+  toggleHeading(view, 2);
+  assert.deepEqual(styles(view)[1], ["節", "text", 0, null]);
+  // 段階の違う見出しを含む選択は混在。
+  const mixed = editor([text("Title"), heading("一", 1), heading("二", 2)], "prose");
+  mixed.at(2, 0);
+  mixed.dispatch({ selection: EditorSelection.range(mixed.state.doc.line(2).from, mixed.state.doc.line(3).to) });
+  assert.equal(activeHeading(mixed.state), undefined);
+});
+
+test("headings: Enter continues with a paragraph, Backspace at the start drops the heading", () => {
+  const view = editor([text("Title"), heading("見出し", 1)], "prose");
+  view.at(2, 3);
+  enter(view);
+  assert.deepEqual(styles(view).slice(1), [["見出し", "heading", 0, 1], ["", "text", 0, null]]);
+  // 行頭の Enter は、見出しを残して前に空の段落を入れる。
+  view.at(2, 0);
+  enter(view);
+  assert.deepEqual(styles(view).slice(1, 3), [["", "text", 0, null], ["見出し", "heading", 0, 1]]);
+  view.at(3, 0);
+  backspace(view);
+  assert.deepEqual(styles(view)[2], ["見出し", "text", 0, null]);
+  // 空の見出しで Enter を押すと、通常の段落になる。
+  const empty = editor([text("Title"), heading("", 2)], "prose");
+  empty.at(2, 0);
+  enter(empty);
+  assert.deepEqual(styles(empty), [["Title", "text", 0, null], ["", "text", 0, null]]);
+});
+
+test("lists: bullet and numbered toggles convert paragraphs and headings and turn back", () => {
+  const view = editor([text("Title"), text("一"), heading("二", 1), text("三")], "prose");
+  view.dispatch({ selection: EditorSelection.range(view.state.doc.line(2).from, view.state.doc.line(4).to) });
+  toggleList(view, false);
+  assert.deepEqual(styles(view).slice(1), [["一", "text", 1, null], ["二", "text", 1, null], ["三", "text", 1, null]]);
+  assert.equal(activeList(view.state), "bullet");
+  toggleList(view, true);
+  assert.deepEqual(styles(view).slice(1), [["一", "text", 1, 1], ["二", "text", 1, 2], ["三", "text", 1, 3]]);
+  assert.equal(activeList(view.state), "numbered");
+  toggleList(view, true);
+  assert.deepEqual(styles(view).slice(1), [["一", "text", 0, null], ["二", "text", 0, null], ["三", "text", 0, null]]);
+  assert.equal(activeList(view.state), undefined);
+});
+
+test("lists: numbering continues from the previous numbered item and quotes stay as they are", () => {
+  const view = editor([text("Title"), { text: "前", style: { kind: "text", depth: 1, number: 4 } }, text("次"),
+    { text: "引用", style: { kind: "quote", depth: 0 } }], "prose");
+  view.dispatch({ selection: EditorSelection.range(view.state.doc.line(3).from, view.state.doc.line(4).to) });
+  toggleList(view, true);
+  assert.deepEqual(styles(view).slice(2), [["次", "text", 1, 5], ["引用", "quote", 0, null]]);
+});
+
+test("pasting several lines into a heading continues with paragraphs", () => {
+  const view = editor([text("Title"), heading("見出し", 1)], "prose");
+  view.at(2, 3);
+  view.type("\n続き", "input.paste");
+  assert.deepEqual(styles(view).slice(1), [["見出し", "heading", 0, 1], ["続き", "text", 0, null]]);
+});
+
+test("prose mode: Command+Enter on a heading adds a paragraph right below it, and un-listing keeps root code rows", () => {
+  const h = (level: number): Row => ({ text: level === 1 ? "A" : "B", style: { kind: "heading", depth: 0, level } });
+  const view = editor([text("Title"), h(1), h(2), text("p")], "prose");
+  view.at(2, 1);
+  insertLineBelow(view);
+  assert.deepEqual(rows(view).slice(1), [["A", 0, "heading"], ["", 0, "text"], ["B", 0, "heading"], ["p", 0, "text"]]);
+  const list = editor([text("Title"), text("i", 1), { text: "code", style: { kind: "code", depth: 0 } }], "prose");
+  list.dispatch({ selection: EditorSelection.range(list.state.doc.line(2).from, list.state.doc.line(3).to) });
+  toggleList(list, false);
+  assert.deepEqual(rows(list).slice(1), [["i", 0, "text"], ["code", 0, "code"]]);
 });

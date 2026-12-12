@@ -423,6 +423,9 @@
 .desktop-right-sidebar { display: flex; flex-direction: column; }
 .outline-panel { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .outline-list { overflow-y: auto; }
+/* 文章モードの見出しの段階(2・3)を字下げで示す。 */
+.outline-list li[data-level="2"] .list-row { padding-inline-start: calc(var(--list-row-pad) + 12px); }
+.outline-list li[data-level="3"] .list-row { padding-inline-start: calc(var(--list-row-pad) + 24px); }
 
 /* 下部パネルの校正結果一覧。 */
 .notation-panel { display: flex; flex-direction: column; min-height: 0; flex: 1; }
@@ -574,6 +577,53 @@
 }
 .pane-toolbar .desktop-format { flex: none; padding-inline-end: 0; border-inline-end: 0; }
 .desktop[data-format-open="false"] .pane-toolbar, .editor-group[data-empty="true"] .pane-toolbar { display: none; }
+/* 中央の列に、段落の種類・文字装飾・行の道具を置く。左右の列を同じ幅にして中央をそろえ、幅が足りないときは中央だけを横スクロールさせる。 */
+.desktop .pane-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(0, 1fr); overflow-x: hidden; }
+.pane-toolbar-main { grid-column: 2; display: flex; align-items: center; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* 行全体に効く道具(リスト・引用・コード)。文字装飾と同じ大きさのバーの部品にし、どちらのモードでも出す。 */
+.block-tools[hidden] { display: none; }
+/* 段落の種類(見出し)のボタンは、文字装飾の左に独立したグループとして置く。 */
+.pane-toolbar .heading-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-inline-end: 7px;
+  padding-inline-end: 7px;
+  border-inline-end: var(--divider-width) solid var(--border);
+}
+.heading-tools[hidden] { display: none; }
+.pane-toolbar .block-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: 7px;
+  padding-inline-start: 7px;
+  border-inline-start: var(--divider-width) solid var(--border);
+}
+.pane-toolbar .block-tools button, .pane-toolbar .heading-tools button {
+  display: grid;
+  place-items: center;
+  width: var(--control-size-icon);
+  min-height: var(--control-size-icon);
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+/* 段落の種類のボタン。現在の種類の名前と、メニューを開く印を並べる。 */
+.pane-toolbar .heading-tools .heading-menu {
+  display: inline-flex;
+  gap: 2px;
+  /* 表示する名前(本文・見出し1〜3・—)で幅が変わらないように固定する。 */
+  flex: none;
+  width: 5.5rem;
+  justify-content: space-between;
+  padding: 0 4px 0 8px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.heading-menu > svg { flex: none; width: 12px; height: 12px; color: var(--muted); }
+.heading-menu-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* 操作中でないペインでは、開いているタブの下線を控えめにする。 */
 #editor[data-split="true"] .editor-group:not(.active) .desktop-tab[aria-selected="true"] {
   background: transparent;

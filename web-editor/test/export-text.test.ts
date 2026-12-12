@@ -104,3 +104,9 @@ test("メモ間のリンクは Markdown では文字だけ、Scrapbox ではメ�
   assert.equal(toMarkdown(rows), "# t\n\nページ\n");
   assert.equal(toScrapbox(rows), "t\n[題]\n");
 });
+
+test("見出しを Markdown と Scrapbox に変換する", () => {
+  const rows: Row[] = [row("題"), row("一", { kind: "heading", depth: 0, level: 1 }), row("本文"), row("三", { kind: "heading", depth: 0, level: 3 })];
+  assert.equal(toMarkdown(rows), "# 題\n\n## 一\n\n本文\n\n#### 三\n");
+  assert.equal(toScrapbox(rows), "題\n[*** 一]\n本文\n[* 三]\n");
+});

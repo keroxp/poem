@@ -9,6 +9,7 @@ const formatLine = "<!-- poem 1";
 const headerEnd = "-->";
 const keyPattern = /^[a-z][a-z0-9-]*$/;
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const noteModes = ["outline", "prose"];
 const untitled = "無題のメモ";
 
 const missing = error => error.code === "ENOENT";
@@ -51,20 +52,26 @@ function readHead(text) {
   if (title === undefined || !(title === "#" || title.startsWith("# "))) throw formatError("Missing title line");
   const id = header.find(([key]) => key === "id")?.[1];
   if (id !== undefined && !uuidPattern.test(id)) throw formatError("Invalid note ID");
-  return { header, id, title: title.slice(2), eol, body: lines.slice(index + 2), lines };
+  const mode = header.find(([key]) => key === "mode")?.[1] ?? "outline";
+  if (!noteModes.includes(mode)) throw formatError("Invalid note mode");
+  return { header, id, mode, title: title.slice(2), eol, body: lines.slice(index + 2), lines };
 }
 
-// レンダラーが書き出した文字列(ヘッダーは空、改行は LF)に、ID と残すヘッダーと改行コードを付ける。
+// レンダラーが書き出した文字列(改行は LF)に、ID と残すヘッダーと改行コードを付ける。
+// ヘッダーのうち、レンダラーが決めるのは mode だけ。ほかは保存済みのファイルのものを残す。
+// mode のない文字列(以前の形式のサンプルなど)は mode を書かずに残し、開くときに以前の形式として読ませる。
 function compose(text, id, keep = [], eol = "\n") {
   const head = readHead(text);
   if (head.eol !== "\n") throw formatError("Expected LF line breaks from the editor");
-  const header = [["id", id], ...keep.filter(([key]) => key !== "id")];
+  const header = [["id", id], ...(head.header.some(([key]) => key === "mode") ? [["mode", head.mode]] : []),
+    ...keep.filter(([key]) => key !== "id" && key !== "mode")];
   const lines = [formatLine, ...header.map(([key, value]) => value ? `${key}: ${value}` : `${key}:`), headerEnd,
     head.title ? `# ${head.title}` : "#", ...head.body];
   return { text: lines.join(eol) + eol, title: head.title };
 }
 
-const newNote = id => compose(`${formatLine}\n${headerEnd}\n# ${untitled}\n\n`, id);
+// 新しいメモは文章モードで、空の段落から書き始める。
+const newNote = id => compose(`${formatLine}\nmode: prose\n${headerEnd}\n# ${untitled}\n\n`, id);
 
 // ---------------------------------------------------------------- ファイル名(NOTE_FORMAT.md「ファイル名」)
 

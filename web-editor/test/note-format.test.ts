@@ -3,8 +3,8 @@ import test from "node:test";
 import type { Row } from "../src/note.ts";
 import { NoteFormatError, parseNote, serializeNote } from "../src/note-format.ts";
 
-const head = "<!-- poem 1\n-->\n";
-const doc = (title: string, rows: Row[]) => ({ header: [] as [string, string][], title, rows });
+const head = "<!-- poem 1\nmode: outline\n-->\n";
+const doc = (title: string, rows: Row[]) => ({ header: [["mode", "outline"]] as [string, string][], title, rows });
 const text = (depth = 0, kind = "text", number?: number) => number === undefined ? { kind, depth } : { kind, depth, number };
 
 function roundTrip(rows: Row[], title = "題") {
@@ -17,7 +17,7 @@ function roundTrip(rows: Row[], title = "題") {
 
 test("the example in NOTE_FORMAT.md parses and is canonical", () => {
   const source = [
-    "<!-- poem 1", "-->", "# 夏の夕暮れ",
+    "<!-- poem 1", "mode: outline", "-->", "# 夏の夕暮れ",
     "　いつもより*少し早く*家を出た。",
     "{昨晩|ゆうべ}の==かたち==が、まだ**残って**いる。",
     "> 引用した一節。",
@@ -114,7 +114,7 @@ test("reserved characters are escaped only where they would be misread", () => {
 test("the start of a row is escaped so it never reads as Markdown structure", () => {
   const starts = ["- x", "-x", "+x", "=x", "_x", "#x", ">x", " x", "\tx", "12. x", "3) x", "12.", "1999年"];
   const { source } = roundTrip(starts.map(value => ({ text: value })));
-  assert.deepEqual(source.split("\n").slice(3, -1), [
+  assert.deepEqual(source.split("\n").slice(4, -1), [
     "\\- x", "\\-x", "\\+x", "\\=x", "\\_x", "\\#x", "\\>x", "\\ x", "\\\tx", "12\\. x", "3\\) x", "12\\.", "1999年",
   ]);
   const nested = roundTrip([{ text: "- x", style: text(1) }, { text: "> y", style: text(0, "quote") }]);
@@ -148,9 +148,9 @@ test("code blocks group rows of one depth and pick a fence longer than any backt
 });
 
 test("headers keep unknown keys, CRLF files stay CRLF, and empty titles are written as #", () => {
-  const source = "<!-- poem 1\r\nid: 0f\r\nfuture-key: 値\r\nempty:\r\n-->\r\n#\r\n本文\r\n";
+  const source = "<!-- poem 1\r\nid: 0f\r\nmode: outline\r\nfuture-key: 値\r\nempty:\r\n-->\r\n#\r\n本文\r\n";
   const parsed = parseNote(source);
-  assert.deepEqual(parsed.header, [["id", "0f"], ["future-key", "値"], ["empty", ""]]);
+  assert.deepEqual(parsed.header, [["id", "0f"], ["mode", "outline"], ["future-key", "値"], ["empty", ""]]);
   assert.equal(parsed.eol, "\r\n");
   assert.equal(parsed.title, "");
   assert.equal(serializeNote(parsed, parsed.eol), source);
@@ -166,25 +166,25 @@ test("malformed files are rejected with a line and column", () => {
     ["<!-- poem 1\na: \n-->\n# 題\n", 2, 3],
     ["<!-- poem 1\na: 1\na: 2\n-->\n# 題\n", 3, 1],
     ["<!-- poem 1\n-->\n#題\n", 3, 1],
-    [head + "# 題\n  - x\n", 4, 3],
-    [head + "# 題\n    x\n", 4, 5],
-    [head + "# 題\n-x\n    -x\n", 5, 6],
-    [head + "# 題\n01. x\n", 4, 1],
-    [head + "# 題\n>x\n", 4, 2],
-    [head + "# 題\n**x\n", 4, 4],
-    [head + "# 題\n****\n", 4, 3],
-    [head + "# 題\n{x|}\n", 4, 4],
-    [head + "# 題\n{|x}\n", 4, 2],
-    [head + "# 題\n{x\n", 4, 1],
-    [head + "# 題\n{a{b|c}|d}\n", 4, 3],
-    [head + "# 題\n[a](ftp://x)\n", 4, 5],
-    [head + "# 題\n[a] b\n", 4, 4],
-    [head + "# 題\na\\b\n", 4, 2],
-    [head + "# 題\na\\\n", 4, 2],
-    [head + "# 題\n```\nx\n", 4, 1],
-    [head + "# 題\n```\n```\n", 4, 1],
-    [head + "# 題\n``` js\nx\n```\n", 4, 4],
-    [head + "# 題\n    ```\n  x\n    ```\n", 5, 1],
+    [head + "# 題\n  - x\n", 5, 3],
+    [head + "# 題\n    x\n", 5, 5],
+    [head + "# 題\n-x\n    -x\n", 6, 6],
+    [head + "# 題\n01. x\n", 5, 1],
+    [head + "# 題\n>x\n", 5, 2],
+    [head + "# 題\n**x\n", 5, 4],
+    [head + "# 題\n****\n", 5, 3],
+    [head + "# 題\n{x|}\n", 5, 4],
+    [head + "# 題\n{|x}\n", 5, 2],
+    [head + "# 題\n{x\n", 5, 1],
+    [head + "# 題\n{a{b|c}|d}\n", 5, 3],
+    [head + "# 題\n[a](ftp://x)\n", 5, 5],
+    [head + "# 題\n[a] b\n", 5, 4],
+    [head + "# 題\na\\b\n", 5, 2],
+    [head + "# 題\na\\\n", 5, 2],
+    [head + "# 題\n```\nx\n", 5, 1],
+    [head + "# 題\n```\n```\n", 5, 1],
+    [head + "# 題\n``` js\nx\n```\n", 5, 4],
+    [head + "# 題\n    ```\n  x\n    ```\n", 6, 1],
   ];
   for (const [source, line, column] of bad) {
     assert.throws(() => parseNote(source), (error: unknown) => {
@@ -198,4 +198,57 @@ test("malformed files are rejected with a line and column", () => {
 test("adjacent links with the same address are merged when read", () => {
   const { rows } = parseNote(head + "# 題\n[a](https://e.com)[b](https://e.com)\n");
   assert.deepEqual(rows[0]!.spans, [{ mark: "link", from: 0, to: 2, value: "https://e.com/" }]);
+});
+
+test("the mode header is read, defaults to outline and rejects unknown values", () => {
+  assert.equal(parseNote(head + "# 題\n").mode, "outline");
+  assert.equal(parseNote("<!-- poem 1\nmode: outline\n-->\n# 題\n").mode, "outline");
+  assert.equal(parseNote("<!-- poem 1\nmode: prose\n-->\n# 題\n").mode, "prose");
+  for (const value of ["mode: Prose", "mode: novel", "mode:"]) {
+    assert.throws(() => parseNote(`<!-- poem 1\n${value}\n-->\n# 題\n`), (error: unknown) =>
+      error instanceof NoteFormatError && error.line === 2);
+  }
+  assert.throws(() => serializeNote({ header: [["mode", "novel"]], title: "", rows: [] }));
+});
+
+test("a file without mode is a legacy outline: its non-empty root text rows are read as level-1 headings", () => {
+  const parsed = parseNote("<!-- poem 1\n-->\n# 題\nトピック\n- 項目\n\n> 引用\n## 見出し\n");
+  assert.equal(parsed.mode, "outline");
+  assert.deepEqual(parsed.rows.map(row => [row.text, row.style]), [
+    ["トピック", { kind: "heading", depth: 0, level: 1 }],
+    ["項目", text(1)],
+    ["", text()],
+    ["引用", text(0, "quote")],
+    ["見出し", { kind: "heading", depth: 0, level: 1 }],
+  ]);
+  // mode のあるファイルの地の文は、そのまま段落として読む。
+  assert.deepEqual(parseNote(head + "# 題\n段落\n").rows[0]!.style, text());
+});
+
+test("the header keeps unknown keys after mode and is written back canonically", () => {
+  const source = "<!-- poem 1\nmode: prose\nfuture: 1\n-->\n# 題\n";
+  const parsed = parseNote(source);
+  assert.deepEqual(parsed.header, [["mode", "prose"], ["future", "1"]]);
+  assert.equal(serializeNote(parsed), source);
+});
+
+test("headings round-trip as ## to #### and keep inline marks", () => {
+  const { source, rows } = roundTrip([
+    { text: "大見出し", style: { kind: "heading", depth: 0, level: 1 } },
+    { text: "", style: { kind: "heading", depth: 0, level: 2 } },
+    { text: "#小", style: { kind: "heading", depth: 0, level: 3 }, spans: [{ mark: "bold", from: 1, to: 2, value: true }] },
+    { text: "## 地の文", style: text() },
+  ]);
+  assert.equal(source, head + "# 題\n## 大見出し\n###\n#### \\#**小**\n\\## 地の文\n");
+  assert.deepEqual(rows.map(row => row.style), [
+    { kind: "heading", depth: 0, level: 1 }, { kind: "heading", depth: 0, level: 2 }, { kind: "heading", depth: 0, level: 3 }, text(),
+  ]);
+});
+
+test("lines starting with # that are not headings read as text, and a trailing space after the marker is an error", () => {
+  const parsed = parseNote(head + "# 題\n#一つ\n##### 五つ\n##続き\n");
+  assert.deepEqual(parsed.rows.map(row => [row.text, row.style?.kind]), [["#一つ", "text"], ["##### 五つ", "text"], ["##続き", "text"]]);
+  assert.throws(() => parseNote(head + "# 題\n## \n"), (error: unknown) => error instanceof NoteFormatError && error.line === 5);
+  assert.throws(() => serializeNote(doc("題", [{ text: "x", style: { kind: "heading", depth: 1, level: 1 } }])), /Invalid heading/);
+  assert.throws(() => serializeNote(doc("題", [{ text: "x", style: { kind: "heading", depth: 0, level: 4 } }])), /Invalid heading/);
 });
