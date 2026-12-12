@@ -267,7 +267,7 @@
 [data-settings-panel][hidden] { display: none; }
 
 .settings-shortcuts { display: grid; gap: 12px; padding: 14px 20px 22px; font-size: 0.875rem; }
-.settings-shortcuts > button { justify-self: start; font-size: 0.8125rem; }
+.settings-shortcuts .shortcut-reset { justify-self: start; font-size: 0.8125rem; }
 .shortcut-groups { display: grid; gap: 12px; }
 
 .shortcut-group {
@@ -280,6 +280,7 @@
   gap: 7px;
 }
 
+.shortcut-rows { display: contents; }
 .shortcut-group legend { padding-inline: 4px; font-weight: 650; }
 .shortcut-row { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .shortcut-row > span { flex: 1; min-width: 0; }
@@ -297,8 +298,9 @@
   background: transparent;
   font-size: 0.875rem;
 }
-.shortcut-combo { display: inline-flex; gap: 3px; }
-.shortcut-keys kbd {
+.shortcut-combo { display: inline-flex; align-items: center; gap: 3px; }
+.shortcut-chip { font: inherit; }
+.shortcut-chip[data-kind="cap"] {
   display: inline-grid;
   place-items: center;
   box-sizing: border-box;
@@ -312,11 +314,11 @@
   font-size: var(--editor-font-size);
   line-height: 1;
 }
-.shortcut-or { color: var(--muted); font-size: 0.8125rem; }
+.shortcut-chip[data-kind="or"] { color: var(--muted); font-size: 0.8125rem; }
 .shortcut-keys[data-recording="true"] { color: var(--accent); }
 .shortcut-keys[data-empty="true"] { color: var(--muted); }
 .shortcut-keys[data-error="true"] { color: var(--error); }
-.shortcut-row[data-customized="true"] .shortcut-keys kbd { font-weight: 650; }
+.shortcut-row[data-customized="true"] .shortcut-chip[data-kind="cap"] { font-weight: 650; }
 .shortcut-row .list-row-action {
   display: grid;
   place-items: center;
