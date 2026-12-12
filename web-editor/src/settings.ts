@@ -1,68 +1,36 @@
 import "./settings.css";
 import { bindDialog } from "./dialog.ts";
-import { installProofreading } from "./proofreading-settings.ts";
-import { installShortcuts } from "./shortcuts-settings.ts";
 import { installWallpaper } from "./wallpaper.ts";
 import { installBackground } from "./background.ts";
 import type { EditorView } from "@codemirror/view";
-import { $, $$ } from "./dom.ts";
+import { $ } from "./dom.ts";
+import { initialDesignState, themeListState } from "./design-view.ts";
 import type { createBindings } from "./keybindings.ts";
-import type { ColorCustomizations, ColorKey, FontKey, ListedTheme, NumberField, RemovedUserTheme, Settings, ShapeCustomizations, TextField } from "./theme.ts";
 import type { PoemDesktop } from "./types.ts";
 import { formatKey } from "./keybindings.ts";
 import { builtinThemes } from "./builtin-themes.ts";
-import {
-  addUserTheme, colorVariables, fontCss, groups, normalizedTypography,
-  readSettings, readUserThemes, removeUserTheme, resolveShape, restoreUserTheme, shapeFields, themeCss, themeList, typography,
-} from "./theme.ts";
+import { createBridge } from "./panel-bridge.ts";
+import { mountSettingsTabs } from "./settings-tabs.ts";
+import { createThemeSettings } from "./theme-settings.ts";
+import { themeList } from "./theme.ts";
+import { initialWindowState } from "./window-view.ts";
 
-const settingsKey = "poem-editor-settings-v3";
-const userThemesKey = "poem-editor-themes-v2";
-const maxThemeSize = 256 * 1024;
-
-function readJson(key: string): any {
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? "null");
-  } catch {
-    return null;
-  }
-}
-
-function variable(key: string) {
-  return "--editor-" + key.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
-}
-
-let sampler: CanvasRenderingContext2D;
-
-function hex(cssColor: string, fallback: string) {
-  if (/^#[0-9a-f]{6}$/i.test(cssColor)) return cssColor;
-  if (!sampler) {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 1;
-    sampler = canvas.getContext("2d", { willReadFrequently: true })!;
-  }
-  sampler.clearRect(0, 0, 1, 1);
-  sampler.fillStyle = fallback;
-  sampler.fillStyle = cssColor;
-  sampler.fillRect(0, 0, 1, 1);
-  return "#" + Array.from(sampler.getImageData(0, 0, 1, 1).data.slice(0, 3), channel =>
-    channel.toString(16).padStart(2, "0")).join("");
-}
-
-function newThemeId() {
-  return "user-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
-}
+const tabKey = "poem-settings-tab";
+const tabNames = ["design", "window", "shortcuts", "proofreading"];
 
 export function installEditorSettings(view: Pick<EditorView, "focus" | "requestMeasure">, desktop: PoemDesktop, bindings: ReturnType<typeof createBindings>,
   { onBackdropChange = () => {} }: { onBackdropChange?: (active: boolean) => void } = {}) {
-  let userThemes = readUserThemes(readJson(userThemesKey));
-  let themes = themeList(builtinThemes, userThemes);
-  let settings = readSettings(readJson(settingsKey), themes.map(theme => theme.id));
-  let lastRemoved: RemovedUserTheme | null = null;
-  let nativeAppearance: { source: string; background: string } | undefined;
-
   const dialog = $<HTMLDialogElement>("#editor-settings");
-  const root = document.documentElement;
+  // 壁紙・背景・テーマの状態は起動直後から動かす。画面（Poetic）は、設定を初めて開くときに読み込んで載せる。
+  const windowBridge = createBridge(initialWindowState);
+  const designBridge = createBridge({ ...initialDesignState(), ...themeListState(themeList(builtinThemes, [])) });
+  let lastTab = "design";
+  try {
+    const saved = localStorage.getItem(tabKey);
+    if (tabNames.includes(saved!)) lastTab = saved!;
+  } catch { /* この起動中の選択を保持する。 */ }
+  const tabBridge = createBridge({ tab: lastTab, session: 0 });
+
   // 下部バーのボタンで壁紙を切り替える。壁紙がなければ設定のウィンドウタブを開く。
   const backdropButton = document.querySelector<HTMLButtonElement>("[data-toggle-backdrop]");
   // 初期化中にも呼ばれるため、壁紙の準備ができるまでは何もしない。
@@ -75,300 +43,23 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     backdropButton.hidden = false;
     backdropButton.setAttribute("aria-pressed", String(active));
   };
-  installBackground(dialog);
-  const wallpaper = installWallpaper(dialog, desktop, syncBackdropButton);
+  const background = installBackground(windowBridge);
+  const wallpaper = installWallpaper(windowBridge, desktop, syncBackdropButton);
   ready = true;
   syncBackdropButton();
-  const themeStyle = document.head.appendChild(document.createElement("style"));
-  themeStyle.id = "poem-theme";
-  const controls = new Map<string, HTMLInputElement>();
-  const themeSelect = $<HTMLSelectElement>("[data-theme-setting]", dialog);
-  const userList = $("[data-user-themes]", dialog);
-  const userEmpty = $("[data-user-themes-empty]", dialog);
-  const importInput = $<HTMLInputElement>("[data-theme-file]", dialog);
-  const themeStatus = $("[data-theme-status]", dialog);
-  const themeMessage = $("[data-theme-message]", themeStatus);
-  const undoButton = $("[data-undo-theme]", themeStatus);
-  const resetColors = $<HTMLButtonElement>("[data-reset-colors]", dialog);
-  const shapeGroup = $("[data-theme-shape]", dialog);
-  const resetShape = $<HTMLButtonElement>("[data-reset-shape]", shapeGroup);
-  const shapeControls = new Map<string, HTMLInputElement>();
+  const theme = createThemeSettings(view, desktop, designBridge);
 
-  const currentTheme = () => themes.find(theme => theme.id === settings.colorTheme) ?? themes[0]!;
-  const customizations = (): ColorCustomizations => settings.colorCustomizations[currentTheme().id] ?? {};
-  const shapeCustomizations = (): ShapeCustomizations => settings.shapeCustomizations[currentTheme().id] ?? {};
-
-  function syncResetButtons() {
-    resetColors.disabled = !Object.keys(customizations()).length;
-    resetShape.disabled = !Object.keys(shapeCustomizations()).length;
-  }
-
-  function save() {
-    localStorage.setItem(settingsKey, JSON.stringify(settings));
-  }
-
-  function saveThemes() {
-    localStorage.setItem(userThemesKey, JSON.stringify(userThemes));
-    themes = themeList(builtinThemes, userThemes);
-  }
-
-  function apply() {
-    const theme = currentTheme();
-    themeStyle.textContent = themeCss(theme, customizations(), shapeCustomizations());
-    for (const [key, field] of Object.entries(typography)) {
-      const value = settings[key];
-      root.style.setProperty(variable(key), field.type === "number" ? value + "px"
-        : fontCss(theme, key, value));
-    }
-    const background = hex(getComputedStyle(root).getPropertyValue("--paper").trim(), "#faf9f6");
-    const source = theme.type;
-    if (nativeAppearance?.source !== source || nativeAppearance.background !== background) {
-      nativeAppearance = { source, background };
-      desktop.setAppearance(source, background);
-    }
-    view.requestMeasure();
-  }
-
-  function showStatus(message: string, { failed = false, undo = false } = {}) {
-    themeMessage.textContent = message;
-    themeStatus.dataset.failed = String(failed);
-    themeStatus.hidden = !message;
-    undoButton.hidden = !undo;
-  }
-
-  function renderThemes() {
-    const builtin = document.createElement("optgroup");
-    builtin.label = "組み込み";
-    const installed = document.createElement("optgroup");
-    installed.label = "読み込んだテーマ";
-    for (const theme of themes) {
-      (theme.builtin ? builtin : installed).append(new Option(theme.name, theme.id));
-    }
-    themeSelect.replaceChildren(builtin, ...(installed.children.length ? [installed] : []));
-    themeSelect.value = settings.colorTheme;
-    userList.replaceChildren(...themes.filter(theme => !theme.builtin).map(theme => {
-      const item = document.createElement("li");
-      const name = document.createElement("span");
-      name.textContent = theme.name;
-      name.title = theme.name;
-      const type = document.createElement("small");
-      type.textContent = theme.type === "dark" ? "ダーク" : "ライト";
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.textContent = "削除";
-      remove.setAttribute("aria-label", `「${theme.name}」を削除`);
-      remove.addEventListener("click", () => deleteTheme(theme));
-      item.append(name, type, remove);
-      return item;
-    }));
-    userEmpty.hidden = userList.children.length > 0;
-  }
-
-  // 画面の値を設定に合わせる。色は選択中のテーマとカスタマイズから求めた値を表示する。
-  function sync() {
-    const theme = currentTheme();
-    const style = getComputedStyle(root);
-    const paper = hex(style.getPropertyValue("--paper").trim(), "#faf9f6");
-    for (const [key, input] of controls) {
-      const spec = typography[key];
-      if (spec) {
-        input.value = settings[key];
-        if (input.type === "text") input.placeholder = theme.fonts[key as FontKey]?.[0] ?? (spec as TextField).placeholder;
-        continue;
-      }
-      const name = input.dataset.color as ColorKey;
-      const value = customizations()[name] ?? style.getPropertyValue(colorVariables[name]).trim();
-      input.value = value === "transparent" ? paper : hex(value, paper);
-    }
-    const shapeOverrides = shapeCustomizations();
-    const shape = resolveShape(theme, shapeOverrides);
-    for (const [key, input] of shapeControls) {
-      const themeRadius = key === "inlineCodeRadius" && shapeOverrides[key] === undefined && theme.shape[key] === undefined
-        ? theme.decorations.inlineCode?.borderRadius : undefined;
-      input.value = String(themeRadius ?? shape[key]);
-    }
-    syncResetButtons();
-    renderThemes();
-  }
-
-  function commit(refresh = true) {
-    save();
-    apply();
-    if (refresh) sync();
-    else syncResetButtons();
-  }
-
-  function setCustomization(name: ColorKey, value: string) {
-    const id = currentTheme().id;
-    settings = {
-      ...settings,
-      colorCustomizations: { ...settings.colorCustomizations, [id]: { ...settings.colorCustomizations[id], [name]: value } },
-    };
-  }
-
-  for (const section of $$("[data-settings-group]", dialog)) {
-    for (const [key, field] of Object.entries(groups[section.dataset.settingsGroup!]!)) {
-      const label = document.createElement("label");
-      label.textContent = field.label;
-      const input = document.createElement("input");
-      input.type = field.type;
-      if (field.type === "number") {
-        input.min = String(field.min);
-        input.max = String(field.max);
-        input.step = String(field.step);
-      } else if (field.type === "text") {
-        input.setAttribute("list", "editor-font-suggestions");
-      } else {
-        input.dataset.color = field.key;
-      }
-      input.dataset.setting = key;
-      if (field.type === "color") {
-        input.addEventListener("input", () => { setCustomization(field.key, input.value); commit(false); });
-        input.addEventListener("change", sync);
-      } else {
-        input.addEventListener("change", () => {
-          const value = field.type === "number" ? input.valueAsNumber : input.value;
-          settings = { ...settings, [key]: normalizedTypography(key, value) };
-          commit();
-        });
-      }
-      label.append(input);
-      section.insertBefore(label, section.querySelector("button"));
-      controls.set(key, input);
-    }
-  }
-
-  for (const [key, field] of Object.entries(shapeFields)) {
-    // 旧テーマの互換キー。分割境界の操作領域は現在すべて共通値。
-    if (key === "explorerSplitGap") continue;
-    const label = document.createElement("label");
-    label.textContent = field.label;
-    const input = document.createElement("input");
-    input.type = "number";
-    input.min = String(field.min);
-    input.max = String(field.max);
-    input.addEventListener("input", () => {
-      if (!Number.isFinite(input.valueAsNumber)) return;
-      const value = Math.max(field.min, Math.min(field.max, Math.round(input.valueAsNumber)));
-      const id = currentTheme().id;
-      settings.shapeCustomizations = {
-        ...settings.shapeCustomizations, [id]: { ...shapeCustomizations(), [key]: value },
-      };
-      commit(false);
-    });
-    input.addEventListener("change", sync);
-    label.append(input);
-    shapeGroup.insertBefore(label, resetShape);
-    shapeControls.set(key, input);
-  }
-
-  function clearStatus() {
-    lastRemoved = null;
-    showStatus("");
-  }
-
-  // 読み込んだ JSON は新しいテーマとして一覧に追加し、使うテーマに設定する。
-  async function importTheme(file: File) {
-    clearStatus();
-    if (file.size > maxThemeSize) {
-      showStatus("読み込めません: ファイルが大きすぎます（256KBまで）", { failed: true });
-      return;
-    }
-    let added: ReturnType<typeof addUserTheme>;
-    try {
-      added = addUserTheme(userThemes, themes.map(theme => theme.name), await file.text(),
-        file.name.replace(/\.json$/i, ""), newThemeId());
-    } catch (error) {
-      const problems: string[] = (error as { problems?: string[] }).problems ?? ["ファイルを読み取れません"];
-      showStatus("読み込めません。\n" + problems.slice(0, 6).join("\n") +
-        (problems.length > 6 ? `\n…ほか${problems.length - 6}件` : ""), { failed: true });
-      return;
-    }
-    userThemes = added.userThemes;
-    saveThemes();
-    settings = { ...settings, colorTheme: added.item.id };
-    commit();
-    showStatus(`「${added.item.name}」を追加しました`);
-  }
-
-  function deleteTheme(theme: ListedTheme) {
-    const result = removeUserTheme(userThemes, settings, theme.id, theme.type);
-    if (!result) return;
-    userThemes = result.userThemes;
-    settings = result.settings;
-    lastRemoved = result.removed;
-    saveThemes();
-    commit();
-    showStatus(`「${theme.name}」を削除しました`, { undo: true });
-  }
-
-  undoButton.addEventListener("click", () => {
-    if (!lastRemoved) return;
-    const { name } = lastRemoved.item;
-    ({ userThemes, settings } = restoreUserTheme(userThemes, settings, lastRemoved));
-    lastRemoved = null;
-    saveThemes();
-    commit();
-    showStatus(`「${name}」を元に戻しました`);
+  let mounted: Promise<void> | undefined;
+  const mountTabs = () => mounted ??= mountSettingsTabs($("[data-settings-body]", dialog), {
+    theme, wallpaper, background, bindings, design: designBridge, window: windowBridge, tab: tabBridge,
+    selected(tab) {
+      lastTab = tab;
+      try { localStorage.setItem(tabKey, tab); } catch { /* この起動中は保持する。 */ }
+    },
+  }).catch(error => {
+    mounted = undefined;
+    throw error;
   });
-  themeSelect.addEventListener("change", () => {
-    clearStatus();
-    settings = { ...settings, colorTheme: themeSelect.value };
-    commit();
-  });
-  $("[data-import-theme]", dialog).addEventListener("click", () => importInput.click());
-  importInput.addEventListener("change", async () => {
-    const [file] = importInput.files!;
-    importInput.value = "";
-    if (file) await importTheme(file);
-  });
-  resetColors.addEventListener("click", () => {
-    settings = { ...settings, colorCustomizations: { ...settings.colorCustomizations } };
-    delete settings.colorCustomizations[currentTheme().id];
-    commit();
-  });
-  resetShape.addEventListener("click", () => {
-    delete settings.shapeCustomizations[currentTheme().id];
-    commit();
-  });
-  $("[data-reset-metrics]", dialog).addEventListener("click", () => {
-    const metrics = Object.entries(typography).filter(([, field]) => field.type === "number");
-    settings = { ...settings, ...Object.fromEntries(metrics.map(([key, field]) => [key, (field as NumberField).value])) };
-    commit();
-  });
-  const tabs = $$("[data-settings-tab]", dialog);
-  const tabKey = "poem-settings-tab";
-  let lastTab = "design";
-  try {
-    const saved = localStorage.getItem(tabKey);
-    if (tabs.some(tab => tab.dataset.settingsTab === saved)) lastTab = saved!;
-  } catch { /* この起動中の選択を保持する。 */ }
-  function selectTab(name: string, focus = false) {
-    lastTab = name;
-    try { localStorage.setItem(tabKey, name); } catch { /* この起動中は保持する。 */ }
-    shortcuts.stopRecording();
-    for (const tab of tabs) {
-      const selected = tab.dataset.settingsTab === name;
-      tab.setAttribute("aria-selected", String(selected));
-      tab.tabIndex = selected ? 0 : -1;
-      $(`[data-settings-panel="${tab.dataset.settingsTab}"]`, dialog).hidden = !selected;
-      if (selected && focus) tab.focus();
-    }
-    if (name === "shortcuts") shortcuts.show().catch(console.error);
-    if (name === "proofreading") proofreading.show().catch(console.error);
-  }
-  for (const [index, tab] of tabs.entries()) {
-    tab.addEventListener("click", () => selectTab(tab.dataset.settingsTab!));
-    tab.addEventListener("keydown", event => {
-      const step = ({ ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>)[event.key];
-      if (!step) return;
-      event.preventDefault();
-      selectTab(tabs[(index + step + tabs.length) % tabs.length]!.dataset.settingsTab!, true);
-    });
-  }
-
-  const shortcuts = installShortcuts($("[data-settings-panel=shortcuts]", dialog), bindings);
-  const proofreading = installProofreading($("[data-settings-panel=proofreading]", dialog), () => dialog.open);
 
   $("[data-close-settings]", dialog).addEventListener("click", () => dialog.close());
   // ダイアログは余白なしなので、target がダイアログ自身のクリックは backdrop へのクリックになる。
@@ -384,15 +75,7 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     if (event.target === dialog && pressedBackdrop && outside(event)) dialog.close();
     pressedBackdrop = false;
   });
-  dialog.addEventListener("cancel", event => {
-    if (shortcuts.isRecording()) { event.preventDefault(); shortcuts.stopRecording(); }
-  });
   const settingsSurface = bindDialog(dialog, { initialFocus: () => $("[data-close-settings]", dialog), restoreFocus: () => view.focus() });
-  dialog.addEventListener("close", () => {
-    shortcuts.stopRecording();
-    lastRemoved = null;
-  });
-  apply();
 
   backdropButton?.addEventListener("contextmenu", event => {
     event.preventDefault();
@@ -433,16 +116,15 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
 
   function open(tab = lastTab) {
     if (dialog.open) return;
-    showStatus("");
-    proofreading.reset();
-    sync();
-    selectTab(tab);
+    theme.reset();
+    tabBridge.sync({ tab, session: tabBridge.state.session + 1 });
     settingsSurface.show();
+    mountTabs().catch(console.error);
   }
 
   return {
     dialog,
     toggleBackdrop,
-    open: (tab?: string) => open(tabs.some(item => item.dataset.settingsTab === tab) ? tab : undefined),
+    open: (tab?: string) => open(tabNames.includes(tab!) ? tab : undefined),
   };
 }

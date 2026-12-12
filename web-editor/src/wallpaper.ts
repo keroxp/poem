@@ -1,5 +1,9 @@
-import { $ } from "./dom.ts";
 import type { PoemDesktop } from "./types.ts";
+import type { Bridge } from "./panel-bridge.ts";
+import { pickFile } from "./pick-file.ts";
+import { type WindowViewState, wallpaperControls } from "./window-view.ts";
+
+type WindowPanel = Bridge<WindowViewState>;
 
 const layoutKey = "poem-wallpaper-layout";
 const enabledKey = "poem-wallpaper-enabled";
@@ -30,21 +34,8 @@ export async function saveWallpaperFile(file: File, save: (bytes: Uint8Array, ty
   }
 }
 
-export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop, onChange: () => void = () => {}) {
+export function installWallpaper(panel: WindowPanel, desktop: PoemDesktop, onChange: () => void = () => {}) {
   const root = document.documentElement;
-  const input = $<HTMLInputElement>("[data-wallpaper-file]", dialog);
-  const choose = $<HTMLButtonElement>("[data-choose-wallpaper]", dialog);
-  const remove = $<HTMLButtonElement>("[data-remove-wallpaper]", dialog);
-  const preview = $<HTMLImageElement>("[data-wallpaper-preview]", dialog);
-  const status = $("[data-wallpaper-status]", dialog);
-  const fit = $<HTMLSelectElement>("[data-wallpaper-fit]", dialog);
-  const x = $<HTMLInputElement>("[data-wallpaper-x]", dialog);
-  const y = $<HTMLInputElement>("[data-wallpaper-y]", dialog);
-  const xOutput = $<HTMLOutputElement>("[data-wallpaper-x-value]", dialog);
-  const yOutput = $<HTMLOutputElement>("[data-wallpaper-y-value]", dialog);
-  const center = $<HTMLButtonElement>("[data-wallpaper-center]", dialog);
-  const toggle = $<HTMLInputElement>("[data-wallpaper-enabled]", dialog);
-  const transparency = $<HTMLInputElement>("[data-background-transparency]", dialog);
   let enabled = true;
   let hasImage = false;
   try { enabled = localStorage.getItem(enabledKey) !== "false"; } catch { /* 初期値を使う。 */ }
@@ -65,31 +56,31 @@ export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop
   layer.hidden = true;
   document.body.prepend(layer);
   let loading = false;
+  let previewSrc = "";
 
   function syncControls() {
-    const unavailable = loading || !hasImage;
-    choose.disabled = loading;
-    remove.disabled = toggle.disabled = unavailable;
-    toggle.checked = enabled;
-    fit.disabled = transparency.disabled = unavailable || !enabled;
-    preview.hidden = !hasImage;
     const width = layer.clientWidth, height = layer.clientHeight;
     if (width > 0 && height > 0) root.style.setProperty("--wallpaper-preview-ratio", `${width} / ${height}`);
-    const ready = !unavailable && enabled && layer.complete && layer.naturalWidth > 0 && layer.naturalHeight > 0 && width > 0 && height > 0;
+    const measurable = hasImage && !loading && enabled && layer.complete && layer.naturalWidth > 0 && layer.naturalHeight > 0 && width > 0 && height > 0;
     // contain は余白、cover は切り抜きが生じる方向だけ位置を変えられる。
-    const scale = ready ? Math[layout.fit === "contain" ? "min" : "max"](
+    const scale = measurable ? Math[layout.fit === "contain" ? "min" : "max"](
       width / layer.naturalWidth, height / layer.naturalHeight) : 0;
-    x.disabled = !ready || Math.abs(width - layer.naturalWidth * scale) < 0.5;
-    y.disabled = !ready || Math.abs(height - layer.naturalHeight * scale) < 0.5;
-    center.disabled = x.disabled && y.disabled;
-    preview.dataset.movable = String(!center.disabled);
+    panel.sync({
+      ...wallpaperControls({
+        loading, hasImage, enabled, measurable,
+        movableX: Math.abs(width - layer.naturalWidth * scale) >= 0.5,
+        movableY: Math.abs(height - layer.naturalHeight * scale) >= 0.5,
+      }),
+      previewSrc: hasImage ? previewSrc : "",
+      xText: `${layout.x}%`, yText: `${layout.y}%`,
+      enabled, fit: layout.fit, x: layout.x, y: layout.y,
+      naturalWidth: layer.naturalWidth, naturalHeight: layer.naturalHeight,
+    });
   }
   window.addEventListener("resize", syncControls);
 
   function message(text: string, failed = false) {
-    status.textContent = text;
-    status.hidden = !text;
-    status.dataset.failed = String(failed);
+    panel.sync({ status: text, statusHidden: !text, failed });
   }
   let visibilityRevision = 0;
   const panels = () => Array.from(document.querySelectorAll<HTMLElement>(
@@ -129,15 +120,9 @@ export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop
     try { localStorage.setItem(enabledKey, String(enabled)); }
     catch { message("壁紙の表示設定を保存できませんでした。この起動中だけ有効です。", true); }
   }
-  toggle.addEventListener("change", () => setEnabled(toggle.checked));
   function applyLayout() {
     root.style.setProperty("--wallpaper-fit", layout.fit);
     root.style.setProperty("--wallpaper-position", `${layout.x}% ${layout.y}%`);
-    fit.value = layout.fit;
-    x.value = String(layout.x);
-    y.value = String(layout.y);
-    xOutput.value = `${layout.x}%`;
-    yOutput.value = `${layout.y}%`;
     syncControls();
   }
   function saveLayout() {
@@ -145,40 +130,6 @@ export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop
     try { localStorage.setItem(layoutKey, JSON.stringify(layout)); }
     catch { message("壁紙の表示設定を保存できませんでした。この起動中だけ有効です。", true); }
   }
-  fit.addEventListener("change", () => { layout.fit = fit.value === "contain" ? "contain" : "cover"; saveLayout(); });
-  x.addEventListener("input", () => { layout.x = x.valueAsNumber; saveLayout(); });
-  y.addEventListener("input", () => { layout.y = y.valueAsNumber; saveLayout(); });
-  center.addEventListener("click", () => { layout.x = layout.y = 50; saveLayout(); });
-  let drag: { id: number; x: number; y: number; startX: number; startY: number; gapX: number; gapY: number } | null = null;
-  preview.addEventListener("pointerdown", event => {
-    if (event.button !== 0 || center.disabled) return;
-    const box = preview.getBoundingClientRect();
-    const scale = Math[layout.fit === "contain" ? "min" : "max"](
-      box.width / layer.naturalWidth, box.height / layer.naturalHeight);
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: layout.x, startY: layout.y,
-      gapX: x.disabled ? 0 : box.width - layer.naturalWidth * scale,
-      gapY: y.disabled ? 0 : box.height - layer.naturalHeight * scale };
-    preview.setPointerCapture(event.pointerId);
-    preview.dataset.dragging = "true";
-    event.preventDefault();
-  });
-  preview.addEventListener("pointermove", event => {
-    if (!drag || drag.id !== event.pointerId) return;
-    const position = (start: number, delta: number, gap: number) => Math.max(0, Math.min(100, Math.round(start + delta / gap * 100)));
-    if (drag.gapX) layout.x = position(drag.startX, event.clientX - drag.x, drag.gapX);
-    if (drag.gapY) layout.y = position(drag.startY, event.clientY - drag.y, drag.gapY);
-    applyLayout();
-  });
-  function finishDrag(event: PointerEvent) {
-    if (!drag || drag.id !== event.pointerId) return;
-    drag = null;
-    delete preview.dataset.dragging;
-    if (preview.hasPointerCapture(event.pointerId)) preview.releasePointerCapture(event.pointerId);
-    saveLayout();
-  }
-  preview.addEventListener("pointerup", finishDrag);
-  preview.addEventListener("pointercancel", finishDrag);
-  preview.addEventListener("lostpointercapture", finishDrag);
   applyLayout();
   async function apply(url: string | null) {
     if (url) {
@@ -190,8 +141,8 @@ export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop
       layer = next;
     }
     hasImage = !!url;
-    if (url) preview.src = url;
-    else { preview.removeAttribute("src"); layer.removeAttribute("src"); }
+    previewSrc = url ?? "";
+    if (!url) layer.removeAttribute("src");
     applyVisibility();
   }
   function busy(value: boolean) {
@@ -199,12 +150,10 @@ export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop
     syncControls();
     onChange();
   }
-  input.accept = wallpaperExtensions.map(extension => `.${extension}`).join(",");
-  choose.addEventListener("click", () => input.click());
-  input.addEventListener("change", async () => {
-    const file = input.files?.[0];
-    input.value = "";
-    if (!file || !desktop.wallpaper) return;
+  async function choose() {
+    if (!desktop.wallpaper || loading) return;
+    const file = await pickFile(wallpaperExtensions.map(extension => `.${extension}`).join(","));
+    if (!file) return;
     busy(true);
     message("");
     try {
@@ -216,22 +165,33 @@ export function installWallpaper(dialog: HTMLDialogElement, desktop: PoemDesktop
         : "壁紙を読み込めないか、保存できませんでした。", true);
     }
     finally { busy(false); }
-  });
-  remove.addEventListener("click", async () => {
+  }
+  async function remove() {
     busy(true);
     try { await apply(await desktop.wallpaper!("remove")); message(""); }
     catch { message("壁紙を削除できませんでした。", true); }
     finally { busy(false); }
-  });
+  }
   busy(true);
   void desktop.wallpaper?.("read").then(apply).catch(() => {
     message("保存した壁紙を読み込めませんでした。画像を選び直してください。", true);
   }).finally(() => busy(false));
-  if (!desktop.wallpaper) { choose.disabled = true; message("この環境では壁紙を選択できません。"); }
+  if (!desktop.wallpaper) { panel.sync({ chooseDisabled: true }); message("この環境では壁紙を選択できません。"); }
   return {
     get loading() { return loading; },
     get hasImage() { return hasImage; },
     get visible() { return hasImage && enabled; },
     setEnabled,
+    choose,
+    remove,
+    setFit(fit: string) { layout.fit = fit === "contain" ? "contain" : "cover"; saveLayout(); },
+    setX(x: number) { layout.x = x; saveLayout(); },
+    setY(y: number) { layout.y = y; saveLayout(); },
+    center() { layout.x = layout.y = 50; saveLayout(); },
+    /** ドラッグ中の位置。保存は commitPosition で行う。 */
+    previewPosition(x: number, y: number) { layout.x = x; layout.y = y; applyLayout(); },
+    commitPosition() { saveLayout(); },
   };
 }
+
+export type WallpaperSettings = ReturnType<typeof installWallpaper>;

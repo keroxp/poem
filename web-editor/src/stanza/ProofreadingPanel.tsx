@@ -1,34 +1,49 @@
-import { defineEach, defineStore, html, type Props, type StanzaDefinition } from "poetic";
+import { defineCommand, defineEach, defineRef, defineStore, html, type StanzaDefinition } from "poetic";
+import { confirmDialog } from "@/confirm-dialog.ts";
+import { notationRules } from "@/notation-config.ts";
+import { addRules, maxRules, parseRules, removeRule, ruleProblem } from "@/notation-rules.ts";
+import { pickFile } from "@/pick-file.ts";
+import { ruleKeyPrefix, ruleListLimit, ruleListState } from "@/proofreading-view.ts";
+import { proofreadingCommands } from "@/settings-commands.ts";
 import { icon } from "./icon.ts";
 import { proofreadingStore } from "@/store/proofreading.ts";
+import { settingsStore } from "@/store/settings.ts";
 
-/** 設定の「校正」タブ。入力欄の値・ファイル読み込み・絞り込みは proofreading-settings.ts が持つ。 */
-export const ProofreadingPanel = (props: Props<{
-  remove(args: { key: string }): void;
-  more(): void;
-  clear(): void;
-  importRules(): void;
-}>): StanzaDefinition => {
+const maxRuleFileSize = 256 * 1024;
+const ruleFileTypes = ".tsv,.csv,.txt,.json,text/tab-separated-values,text/csv,text/plain,application/json";
+
+/** 設定の「校正」タブ。表記揺れのルールの追加・読み込み・絞り込み・削除を行う。入力欄の値は欄が持つ。 */
+export const ProofreadingPanel = (): StanzaDefinition => {
   const panel = defineStore(proofreadingStore);
+  const settings = defineStore(settingsStore);
+  const remove = defineCommand(proofreadingCommands.remove);
+  const more = defineCommand(proofreadingCommands.more);
+  const clear = defineCommand(proofreadingCommands.clear);
+  const importRules = defineCommand(proofreadingCommands.importRules);
+  const form = defineRef("form");
+  const actual = defineRef("input");
+  const replacement = defineRef("input");
+  const filter = defineRef("input");
+  const clearButton = defineRef("button");
+  const removeButton = defineRef("button");
   const rows = defineEach(panel, state => state.rows, row => row.key);
   return {
     view: html(
       <fieldset class="proofreading-section"><legend>表記揺れ</legend>
         <p class="proofreading-help">本文から「検出する表記」を探し、「置換後」への修正を提案します。同じ表記のルールを追加すると置換後を更新します。</p>
-        <form class="proofreading-add" data-rule-form>
-          <label>検出する表記<input type="text" name="actual" maxlength="64" autocomplete="off" required /></label>
-          <label>置換後<input type="text" name="replacement" maxlength="64" autocomplete="off" required /></label>
+        <form ref={form} class="proofreading-add">
+          <label>検出する表記<input ref={actual} type="text" name="actual" maxlength="64" autocomplete="off" required /></label>
+          <label>置換後<input ref={replacement} type="text" name="replacement" maxlength="64" autocomplete="off" required /></label>
           <button type="submit">追加</button>
         </form>
         <div class="proofreading-import">
-          <button type="button" onClick={props.importRules}>ファイルから読み込む…</button>
+          <button type="button" onClick={importRules.send}>ファイルから読み込む…</button>
           <span class="proofreading-hint">タブ区切り・カンマ区切り（1行に「検出する表記, 置換後」）または JSON（256KBまで）</span>
-          <input type="file" accept=".tsv,.csv,.txt,.json,text/tab-separated-values,text/csv,text/plain,application/json" data-rule-file hidden />
         </div>
         <p class="proofreading-status" data-failed={panel.bind.failed} role="status" hidden={panel.bind.statusHidden}>{panel.bind.status}</p>
         <div class="proofreading-list">
           <div class="proofreading-toolbar">
-            <input type="search" placeholder="ルールを絞り込む" aria-label="ルールを絞り込む" data-rule-filter />
+            <input ref={filter} type="search" placeholder="ルールを絞り込む" aria-label="ルールを絞り込む" />
             <span class="proofreading-count">{panel.bind.count}</span>
           </div>
           <ul>
@@ -36,21 +51,121 @@ export const ProofreadingPanel = (props: Props<{
               <li>
                 <span class="proofreading-rule-text" title={row.bind.text}>{row.bind.text}</span>
                 <span class="proofreading-rule-actions">
-                  <button type="button" class="list-row-action" title={row.bind.label} aria-label={row.bind.label}
-                    data-focus-key={row.bind.key} onClick={props.remove.with({ key: row.bind.key })}>
+                  <button ref={removeButton} type="button" class="list-row-action" title={row.bind.label} aria-label={row.bind.label}
+                    onClick={remove.send.with({ key: row.bind.key })}>
                     {icon("trash")}
                   </button>
                 </span>
               </li>
             ))}
           </ul>
-          <button type="button" hidden={panel.bind.moreHidden} onClick={props.more}>もっと見る</button>
+          <button type="button" hidden={panel.bind.moreHidden} onClick={more.send}>もっと見る</button>
           <p class="proofreading-empty" hidden={panel.bind.emptyHidden}>{panel.bind.emptyText}</p>
         </div>
         <div class="proofreading-footer">
-          <button type="button" data-clear-rules disabled={panel.bind.clearDisabled} onClick={props.clear}>すべてのルールを削除</button>
+          <button ref={clearButton} type="button" disabled={panel.bind.clearDisabled} onClick={clear.send}>すべてのルールを削除</button>
         </div>
       </fieldset>,
     ),
+    connect: ({ use, signal }) => {
+      const store = use(panel).actions;
+      const list = use(rows);
+      let limit = ruleListLimit;
+
+      const showStatus = (message: string, failed = false) => store.sync({ status: message, failed, statusHidden: !message });
+
+      function render() {
+        // 一覧を作り直すとフォーカスが外れるので、操作中の行の位置を覚えて、描き直した後に戻す。
+        const keys = use(panel).get().rows.map(row => row.key);
+        const focused = keys.findIndex(key => list.ref(key, removeButton)?.contains(document.activeElement));
+        const focusKey = focused < 0 ? undefined : keys[focused];
+        const wasFooter = use(clearButton).contains(document.activeElement);
+        store.sync(ruleListState(notationRules.rules, use(filter).value, limit));
+        if (focusKey === undefined && !wasFooter) return;
+        // 描き直しは操作の後に行われるので、その後で戻す。
+        queueMicrotask(() => {
+          const now = use(panel).get().rows.map(row => row.key);
+          if (focusKey === undefined) {
+            if (!use(clearButton).contains(document.activeElement) && now.length === 0) use(filter).focus();
+            return;
+          }
+          // 削除された行の位置を引き継ぐ。末尾なら前の行、一覧が空なら絞り込み欄へ戻す。
+          const target = now.includes(focusKey) ? focusKey : now[Math.min(focused, now.length - 1)];
+          (target === undefined ? use(filter) : list.ref(target, removeButton) ?? use(filter)).focus();
+        });
+      }
+
+      // 反映して、保存できなかったときはその旨を知らせる。
+      function apply(next: typeof notationRules.rules, message: string) {
+        const saved = notationRules.set(next);
+        showStatus(saved ? message : `${message}\n保存できませんでした。この起動中だけ有効です`, !saved);
+      }
+
+      async function importFile() {
+        const file = await pickFile(ruleFileTypes);
+        if (!file) return;
+        if (file.size > maxRuleFileSize) { showStatus("読み込めません: ファイルが大きすぎます（256KBまで）", true); return; }
+        let text: string;
+        const bytes = await file.arrayBuffer();
+        try {
+          text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        } catch {
+          text = new TextDecoder("shift_jis").decode(bytes); // Excel が書き出す CSV など
+        }
+        const { rules, problems } = parseRules(text);
+        const notes = problems.length
+          ? "\n" + problems.slice(0, 6).join("\n") + (problems.length > 6 ? `\n…ほか${problems.length - 6}件` : "") : "";
+        if (!rules.length) { showStatus("読み込めるルールがありません。" + notes, true); return; }
+        const result = addRules(notationRules.rules, rules);
+        const changed = result.added + result.updated > 0;
+        const saved = changed ? notationRules.set(result.rules) : true;
+        const parts = [`${result.added}件を追加`, ...(result.updated ? [`${result.updated}件を更新`] : [])];
+        const skipped = rules.length - result.added - result.updated;
+        if (skipped) parts.push(`${skipped}件は登録済みのため変更なし`);
+        if (result.overflow) parts.push(`${result.overflow}件は上限（${maxRules.toLocaleString("ja")}件）のため追加できず`);
+        showStatus(`${file.name} から読み込みました: ${parts.join("、")}${notes}` +
+          (saved ? "" : "\n保存できませんでした。この起動中だけ有効です"), problems.length > 0 || result.overflow > 0 || !saved);
+      }
+
+      async function clearAll() {
+        const count = notationRules.rules.length;
+        if (!await confirmDialog({ title: "校正ルールをすべて削除しますか？", message: `${count.toLocaleString("ja")}件のルールをすべて削除します。`, confirmLabel: "削除", destructive: true })) return;
+        apply([], `${count.toLocaleString("ja")}件のルールを削除しました`);
+      }
+
+      use(filter).addEventListener("input", () => { limit = ruleListLimit; render(); }, { signal });
+      use(form).addEventListener("submit", event => {
+        event.preventDefault();
+        const from = use(actual).value.trim(), to = use(replacement).value.trim();
+        const problem = ruleProblem(from, to);
+        if (problem) { showStatus(`追加できません: ${problem}`, true); return; }
+        const result = addRules(notationRules.rules, [{ actual: from, replacement: to }]);
+        if (result.overflow) { showStatus(`追加できません: ルールは${maxRules.toLocaleString("ja")}件までです`, true); return; }
+        use(filter).value = "";
+        use(actual).value = "";
+        use(replacement).value = "";
+        apply(result.rules, result.updated ? `「${from}」のルールを更新しました` : `「${from}」を追加しました`);
+        use(actual).focus();
+      }, { signal });
+      use(remove).handle(({ key }) => apply(removeRule(notationRules.rules, key.slice(ruleKeyPrefix.length)),
+        `「${key.slice(ruleKeyPrefix.length)}」を削除しました`), { signal });
+      use(more).handle(() => { limit += ruleListLimit; render(); }, { signal });
+      use(clear).handle(() => { void clearAll(); }, { signal });
+      use(importRules).handle(() => { void importFile().catch(console.error); }, { signal });
+
+      signal.addEventListener("abort", notationRules.subscribe(render), { once: true });
+      // ダイアログを開くたびに、絞り込みと状態表示を戻す。
+      let session = use(settings).get().session;
+      use(settings).subscribe(() => {
+        const next = use(settings).get().session;
+        if (next === session) return;
+        session = next;
+        use(filter).value = "";
+        limit = ruleListLimit;
+        showStatus("");
+        render();
+      }, { signal });
+      render();
+    },
   };
 };

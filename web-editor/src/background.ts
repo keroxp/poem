@@ -1,12 +1,10 @@
-import { $ } from "./dom.ts";
+import type { Bridge } from "./panel-bridge.ts";
+import type { WindowViewState } from "./window-view.ts";
 
 const storageKey = "poem-background";
 
-export function installBackground(dialog: HTMLDialogElement) {
+export function installBackground(panel: Bridge<WindowViewState>) {
   const root = document.documentElement;
-  const slider = $<HTMLInputElement>("[data-background-transparency]", dialog);
-  const output = $<HTMLOutputElement>("[data-background-transparency-value]", dialog);
-  const status = $("[data-background-status]", dialog);
   let transparency = 20;
   let easing = "ease";
   let duration = 400;
@@ -27,19 +25,21 @@ export function installBackground(dialog: HTMLDialogElement) {
     root.style.setProperty("--panel-background-opacity", `${100 - transparency}%`);
     root.style.setProperty("--backdrop-easing", easing);
     root.style.setProperty("--backdrop-duration", `${duration}ms`);
-    slider.value = String(transparency);
-    output.value = `${transparency}%`;
+    panel.sync({ transparencyText: `${transparency}%`, transparency });
   }
   function commit() {
     apply();
     try {
       localStorage.setItem(storageKey, JSON.stringify({ transparency, fade: { easing, duration } }));
-      status.hidden = true;
+      panel.sync({ backgroundStatus: "", backgroundStatusHidden: true });
     } catch {
-      status.textContent = "設定を保存できませんでした。この起動中だけ有効です。";
-      status.hidden = false;
+      panel.sync({ backgroundStatus: "設定を保存できませんでした。この起動中だけ有効です。", backgroundStatusHidden: false });
     }
   }
-  slider.addEventListener("input", () => { transparency = slider.valueAsNumber; commit(); });
   apply();
+  return {
+    setTransparency(value: number) { transparency = value; commit(); },
+  };
 }
+
+export type BackgroundSettings = ReturnType<typeof installBackground>;
