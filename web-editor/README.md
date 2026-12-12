@@ -13,6 +13,8 @@ pnpm install --frozen-lockfile
 
 ## Poetic の利用
 
+本体 UI の移行範囲、作業順、完了条件は [Poetic 移行計画](POETIC-MIGRATION.md) を参照してください。
+
 Poetic 関連のファイルは役割ごとに分けます。スタンザが増えたら `stanza/library/` など機能別のサブディレクトリにまとめます。
 
 | 配置先 | 役割 | ファイル名の例 |
