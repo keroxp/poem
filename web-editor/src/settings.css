@@ -184,6 +184,8 @@
   font-size: 0.875rem;
 }
 
+/* 一覧の入れ物。中の項目は、外側のグリッドの直接の子として並べる。 */
+.settings-field-list { display: contents; }
 .settings-fields legend { padding-inline: 4px; font-weight: 650; }
 
 .settings-fields label {
@@ -241,6 +243,8 @@
 
 .settings-preview .note-inline-code { color: var(--editor-code-text); background: var(--editor-code-background); font-family: var(--editor-code-font); }
 
+/* 設定の中身（SettingsTabs スタンザ）の入れ物。タブの帯と中身を、ダイアログ直下の並びのまま保つ。 */
+[data-settings-body] { display: contents; }
 .settings-tabs {
   flex: none;
   display: flex;
