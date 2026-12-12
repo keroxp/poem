@@ -127,7 +127,8 @@ const noteField = StateField.define<NoteData>({
       if (effect.is(setTyping)) typing = effect.value;
     }
     if (!tr.docChanged) {
-      if (tr.selection) typing = undefined;
+      // 次に入力する文字の装飾は、カーソルが動いたときだけ忘れる。同じ位置への選択の通知(フォーカスやDOMの読み直し)では消さない。
+      if (tr.selection && !tr.selection.eq(tr.startState.selection)) typing = undefined;
       return typing === previous.typing ? previous : { ...previous, typing };
     }
 
