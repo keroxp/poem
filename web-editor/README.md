@@ -29,7 +29,7 @@ Vite で読み込むコードでは `@/store/catalog.ts` のように `@/` で `
 
 見本を追加するときは [部品の説明と CSS の参照先](src/catalog/entries.ts) と [見本の TSX](src/stanza/catalog/samples.tsx) に同じ ID を追加します。ID の対応は型検査で確認できます。各 iframe は独立した [Specimen](src/stanza/catalog/Specimen.tsx) をマウントして本体の CSS を読み込みます。参照欄には初回描画時の DOM を表示します。
 
-本体へ広げる際は、文書ごとに `createRoot()` を一度だけ呼び、部品ごとに既存の要素へ `mount` します。動的に外す部品は戻り値の `stop()` で購読も解除します。Node のテストからは TSX を直接読み込めないため、単体テストするロジックは Poetic に依存しない `.ts` に分けます。
+本体の通知・確認ダイアログは、初回表示時に [MessageDialog](src/stanza/MessageDialog.tsx) と Poetic を読み込みます。[ルート](src/poetic-root.ts) は本体・カタログ・見本の各文書で一つずつ作り、部品ごとに既存の要素へ `mount` します。動的に外す部品は戻り値の `stop()` で購読も解除します。Node のテストからは TSX を直接読み込めないため、単体テストするロジックは Poetic に依存しない `.ts` に分けます。
 
 ## 操作
 

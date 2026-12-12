@@ -65,53 +65,40 @@ export interface MessageDialogOptions {
 
 let nextId = 0;
 
-/** 通知・確認用の内容を共通の枠に載せる。ユーザー文字列はHTMLとして解釈しない。 */
-export function messageDialog({ title, message, confirmLabel = "OK", cancelLabel, destructive }: MessageDialogOptions): Promise<boolean> {
-  return new Promise(resolve => {
+/** 初回の遅延読み込み中も、背後の操作を防ぎ Esc で閉じられるようにする。 */
+export function messageDialog(options: MessageDialogOptions): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const id = `message-dialog-${++nextId}`;
     const element = document.createElement("dialog");
     element.className = "app-dialog";
     element.setAttribute("role", "alertdialog");
     const heading = document.createElement("h2");
     heading.className = "dialog-title";
-    heading.id = `message-dialog-${++nextId}-title`;
-    heading.textContent = title;
+    heading.id = `${id}-title`;
+    heading.textContent = options.title;
     element.setAttribute("aria-labelledby", heading.id);
-    const content = document.createElement("div");
-    content.className = "dialog-content";
-    if (message) {
-      const body = document.createElement("p");
-      body.id = `message-dialog-${nextId}-message`;
-      body.textContent = message;
-      content.append(body);
-      element.setAttribute("aria-describedby", body.id);
-    }
-    const actions = document.createElement("div");
-    actions.className = "dialog-actions";
-    let cancel: HTMLButtonElement | undefined;
-    if (cancelLabel !== undefined) {
-      cancel = document.createElement("button");
-      cancel.type = "button";
-      cancel.dataset.dialogCancel = "";
-      cancel.textContent = cancelLabel;
-      actions.append(cancel);
-    }
-    const confirm = document.createElement("button");
-    confirm.type = "button";
-    confirm.className = "dialog-primary";
-    confirm.textContent = confirmLabel;
-    if (destructive) confirm.dataset.destructive = "";
-    actions.append(confirm);
-    element.append(heading, content, actions);
-    const controller = bindDialog(element, { initialFocus: () => cancel ?? confirm });
-    confirm.addEventListener("click", () => controller.close("confirm"));
+    element.append(heading);
+    const controller = bindDialog(element);
+    let mounted: import("poetic").Mounted | undefined;
     // bindDialogのフォーカス復帰が先に実行され、呼び出し側の継続処理と競合しない。
     element.addEventListener("close", () => {
-      const accepted = element.returnValue === "confirm";
+      mounted?.stop();
       element.remove();
-      resolve(accepted);
+      resolve(element.returnValue === "confirm");
     }, { once: true });
     document.body.append(element);
     controller.show();
+    import("./stanza/MessageDialog.tsx").then(({ mountMessageDialog }) => {
+      if (!element.open) return;
+      const messageId = options.message ? `${id}-message` : null;
+      mounted = mountMessageDialog(element, options, messageId, () => controller.close("confirm"));
+      if (messageId) element.setAttribute("aria-describedby", messageId);
+      element.querySelector("button")?.focus();
+    }).catch(error => {
+      if (!element.open) return;
+      controller.close();
+      reject(error);
+    });
   });
 }
 

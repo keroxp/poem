@@ -1,5 +1,5 @@
-import { createRoot } from "poetic";
+import { root } from "@/poetic-root.ts";
 import { Catalog } from "@/stanza/catalog/Catalog.tsx";
 import "./component-catalog.css";
 
-createRoot().mount(Catalog, document.body);
+root.mount(Catalog, document.body);

@@ -1,4 +1,4 @@
-import { createRoot } from "poetic";
+import { root } from "@/poetic-root.ts";
 import { Specimen } from "@/stanza/catalog/Specimen.tsx";
 
-createRoot().mount(Specimen, document.body);
+root.mount(Specimen, document.body);
