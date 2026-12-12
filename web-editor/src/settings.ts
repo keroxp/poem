@@ -1,6 +1,6 @@
 import "./settings.css";
 import { bindDialog } from "./dialog.ts";
-import { confirmDialog } from "./confirm-dialog.ts";
+import { installProofreading } from "./proofreading-settings.ts";
 import { iconNode, type IconName } from "./icons.ts";
 import { installWallpaper } from "./wallpaper.ts";
 import { installBackground } from "./background.ts";
@@ -10,8 +10,6 @@ import type { createBindings } from "./keybindings.ts";
 import type { ColorCustomizations, ColorKey, FontKey, ListedTheme, NumberField, RemovedUserTheme, Settings, ShapeCustomizations, TextField } from "./theme.ts";
 import type { PoemDesktop } from "./types.ts";
 import { assignable, commands, formatKey, keyParts, groupNames, recordedKey, reservedKey } from "./keybindings.ts";
-import { notationRules } from "./notation-config.ts";
-import { addRules, maxRules, parseRules, removeRule, ruleProblem } from "./notation-rules.ts";
 import { builtinThemes } from "./builtin-themes.ts";
 import {
   addUserTheme, colorVariables, fontCss, groups, normalizedTypography,
@@ -30,8 +28,6 @@ const keySymbols: Record<string, { icon: IconName; name: string }> = {
 const settingsKey = "poem-editor-settings-v3";
 const userThemesKey = "poem-editor-themes-v2";
 const maxThemeSize = 256 * 1024;
-const maxRuleFileSize = 256 * 1024;
-const ruleListLimit = 200;
 
 function readJson(key: string): any {
   try {
@@ -368,7 +364,7 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
       if (selected && focus) tab.focus();
     }
     if (name === "shortcuts") renderShortcuts();
-    if (name === "proofreading") renderRules();
+    if (name === "proofreading") proofreading.show().catch(console.error);
   }
   for (const [index, tab] of tabs.entries()) {
     tab.addEventListener("click", () => selectTab(tab.dataset.settingsTab!));
@@ -558,121 +554,7 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     renderShortcuts();
   });
 
-  const ruleForm = $<HTMLFormElement>("[data-rule-form]", dialog);
-  const ruleFile = $<HTMLInputElement>("[data-rule-file]", dialog);
-  const ruleStatus = $("[data-rule-status]", dialog);
-  const ruleFilter = $<HTMLInputElement>("[data-rule-filter]", dialog);
-  const ruleCount = $("[data-rule-count]", dialog);
-  const ruleList = $("[data-rule-list]", dialog);
-  const ruleMore = $<HTMLButtonElement>("[data-rule-more]", dialog);
-  const ruleEmpty = $("[data-rule-empty]", dialog);
-  const clearRules = $<HTMLButtonElement>("[data-clear-rules]", dialog);
-  let ruleLimit = ruleListLimit;
-
-  function showRuleStatus(message: string, failed = false) {
-    ruleStatus.textContent = message;
-    ruleStatus.dataset.failed = String(failed);
-    ruleStatus.hidden = !message;
-  }
-
-  // 反映して、保存できなかったときはその旨を知らせる。
-  function applyRules(next: typeof notationRules.rules, message: string) {
-    const saved = notationRules.set(next);
-    showRuleStatus(saved ? message : `${message}\n保存できませんでした。この起動中だけ有効です`, !saved);
-  }
-
-  function renderRules() {
-    // 一覧を作り直すとフォーカスが外れるので、操作中の要素を覚えて戻す。
-    const active = document.activeElement as HTMLElement | null;
-    const focusKey = active && ruleList.contains(active) ? active.dataset.focusKey : undefined;
-    const focusIndex = focusKey ? [...ruleList.children].findIndex(item => item.contains(active)) : -1;
-    const wasFooter = active === clearRules;
-    const { rules } = notationRules;
-    const query = ruleFilter.value.trim();
-    const matched = query ? rules.filter(rule => rule.actual.includes(query) || rule.replacement.includes(query)) : rules;
-    ruleCount.textContent = `全${rules.length.toLocaleString("ja")}件`;
-    ruleList.replaceChildren(...matched.slice(0, ruleLimit).map(rule => {
-      const item = document.createElement("li");
-      const text = document.createElement("span");
-      text.className = "proofreading-rule-text";
-      text.textContent = `${rule.actual} → ${rule.replacement}`;
-      text.title = text.textContent;
-      const actions = document.createElement("span");
-      actions.className = "proofreading-rule-actions";
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "list-row-action";
-      remove.append(iconNode("trash"));
-      remove.title = `「${rule.actual}」のルールを削除`;
-      remove.dataset.focusKey = "rule:" + rule.actual;
-      remove.setAttribute("aria-label", `「${rule.actual}」のルールを削除`);
-      remove.addEventListener("click", () => {
-        applyRules(removeRule(notationRules.rules, rule.actual), `「${rule.actual}」を削除しました`);
-      });
-      actions.append(remove);
-      item.append(text, actions);
-      return item;
-    }));
-    ruleMore.hidden = matched.length <= ruleLimit;
-    ruleEmpty.textContent = rules.length ? "該当するルールはありません。" : "ルールがありません。";
-    ruleEmpty.hidden = matched.length > 0;
-    clearRules.disabled = !rules.length;
-    if (focusKey || (wasFooter && (active as HTMLButtonElement).disabled)) {
-      // 削除された行の位置を引き継ぐ。末尾なら前の行、一覧が空なら絞り込み欄へ戻す。
-      const neighbor = focusIndex < 0 ? null : ruleList.children.item(Math.min(focusIndex, ruleList.children.length - 1));
-      (ruleList.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focusKey ?? "")}"]`) ??
-        neighbor?.querySelector<HTMLElement>("[data-focus-key]") ?? ruleFilter).focus();
-    }
-  }
-
-  notationRules.subscribe(() => { if (dialog.open) renderRules(); });
-  ruleFilter.addEventListener("input", () => { ruleLimit = ruleListLimit; renderRules(); });
-  ruleMore.addEventListener("click", () => { ruleLimit += ruleListLimit; renderRules(); });
-  ruleForm.addEventListener("submit", event => {
-    event.preventDefault();
-    const data = new FormData(ruleForm);
-    const actual = String(data.get("actual")).trim(), replacement = String(data.get("replacement")).trim();
-    const problem = ruleProblem(actual, replacement);
-    if (problem) { showRuleStatus(`追加できません: ${problem}`, true); return; }
-    const result = addRules(notationRules.rules, [{ actual, replacement }]);
-    if (result.overflow) { showRuleStatus(`追加できません: ルールは${maxRules.toLocaleString("ja")}件までです`, true); return; }
-    ruleFilter.value = "";
-    ruleForm.reset();
-    applyRules(result.rules, result.updated ? `「${actual}」のルールを更新しました` : `「${actual}」を追加しました`);
-    $<HTMLInputElement>("[name=actual]", ruleForm).focus();
-  });
-  $("[data-import-rules]", dialog).addEventListener("click", () => ruleFile.click());
-  ruleFile.addEventListener("change", async () => {
-    const [file] = ruleFile.files!;
-    ruleFile.value = "";
-    if (!file) return;
-    if (file.size > maxRuleFileSize) { showRuleStatus("読み込めません: ファイルが大きすぎます（256KBまで）", true); return; }
-    let text: string;
-    const bytes = await file.arrayBuffer();
-    try {
-      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    } catch {
-      text = new TextDecoder("shift_jis").decode(bytes); // Excel が書き出す CSV など
-    }
-    const { rules, problems } = parseRules(text);
-    const notes = problems.length
-      ? "\n" + problems.slice(0, 6).join("\n") + (problems.length > 6 ? `\n…ほか${problems.length - 6}件` : "") : "";
-    if (!rules.length) { showRuleStatus("読み込めるルールがありません。" + notes, true); return; }
-    const result = addRules(notationRules.rules, rules);
-    const changed = result.added + result.updated > 0;
-    const saved = changed ? notationRules.set(result.rules) : true;
-    const parts = [`${result.added}件を追加`, ...(result.updated ? [`${result.updated}件を更新`] : [])];
-    const skipped = rules.length - result.added - result.updated;
-    if (skipped) parts.push(`${skipped}件は登録済みのため変更なし`);
-    if (result.overflow) parts.push(`${result.overflow}件は上限（${maxRules.toLocaleString("ja")}件）のため追加できず`);
-    showRuleStatus(`${file.name} から読み込みました: ${parts.join("、")}${notes}` +
-      (saved ? "" : "\n保存できませんでした。この起動中だけ有効です"), problems.length > 0 || result.overflow > 0 || !saved);
-  });
-  clearRules.addEventListener("click", async () => {
-    const count = notationRules.rules.length;
-    if (!await confirmDialog({ title: "校正ルールをすべて削除しますか？", message: `${count.toLocaleString("ja")}件のルールをすべて削除します。`, confirmLabel: "削除", destructive: true })) return;
-    applyRules([], `${count.toLocaleString("ja")}件のルールを削除しました`);
-  });
+  const proofreading = installProofreading($("[data-settings-panel=proofreading]", dialog), () => dialog.open);
 
   $("[data-close-settings]", dialog).addEventListener("click", () => dialog.close());
   // ダイアログは余白なしなので、target がダイアログ自身のクリックは backdrop へのクリックになる。
@@ -738,9 +620,7 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
   function open(tab = lastTab) {
     if (dialog.open) return;
     showStatus("");
-    showRuleStatus("");
-    ruleFilter.value = "";
-    ruleLimit = ruleListLimit;
+    proofreading.reset();
     sync();
     selectTab(tab);
     settingsSurface.show();
