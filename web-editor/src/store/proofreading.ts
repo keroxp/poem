@@ -10,7 +10,7 @@ export interface ProofreadingState {
   emptyHidden: boolean;
   clearDisabled: boolean;
   status: string;
-  failed: string;
+  failed: boolean;
   statusHidden: boolean;
 }
 
@@ -18,7 +18,7 @@ export interface ProofreadingState {
 export const proofreadingStore = createStore({
   initial: {
     rows: [], count: "", moreHidden: true, emptyText: "", emptyHidden: true,
-    clearDisabled: true, status: "", failed: "false", statusHidden: true,
+    clearDisabled: true, status: "", failed: false, statusHidden: true,
   } as ProofreadingState,
   actions: {
     sync: (state, next: Partial<ProofreadingState>) => ({ ...state, ...next }),

@@ -4,10 +4,9 @@ import { confirmDialog } from "./confirm-dialog.ts";
 import { $ } from "./dom.ts";
 import { notationRules } from "./notation-config.ts";
 import { addRules, maxRules, parseRules, removeRule, ruleProblem } from "./notation-rules.ts";
+import { ruleKeyPrefix as keyPrefix, ruleListLimit, ruleListState } from "./proofreading-view.ts";
 
 const maxRuleFileSize = 256 * 1024;
-const ruleListLimit = 200;
-const keyPrefix = "rule:";
 
 export function installProofreading(panel: HTMLElement, isOpen: () => boolean) {
   let ruleLimit = ruleListLimit;
@@ -41,7 +40,7 @@ export function installProofreading(panel: HTMLElement, isOpen: () => boolean) {
     const ruleList = $("ul", panel);
 
     function showStatus(message: string, failed = false) {
-      store.sync({ status: message, failed: String(failed), statusHidden: !message });
+      store.sync({ status: message, failed, statusHidden: !message });
     }
 
     function render() {
@@ -50,27 +49,16 @@ export function installProofreading(panel: HTMLElement, isOpen: () => boolean) {
       const focusKey = active && ruleList.contains(active) ? active.dataset.focusKey : undefined;
       const focusIndex = focusKey ? [...ruleList.children].findIndex(item => item.contains(active)) : -1;
       const wasFooter = active === clearRules;
-      const { rules } = notationRules;
-      const query = ruleFilter.value.trim();
-      const matched = query ? rules.filter(rule => rule.actual.includes(query) || rule.replacement.includes(query)) : rules;
-      store.sync({
-        count: `全${rules.length.toLocaleString("ja")}件`,
-        rows: matched.slice(0, ruleLimit).map(rule => ({
-          key: keyPrefix + rule.actual,
-          text: `${rule.actual} → ${rule.replacement}`,
-          label: `「${rule.actual}」のルールを削除`,
-        })),
-        moreHidden: matched.length <= ruleLimit,
-        emptyText: rules.length ? "該当するルールはありません。" : "ルールがありません。",
-        emptyHidden: matched.length > 0,
-        clearDisabled: !rules.length,
-      });
-      if (focusKey || (wasFooter && clearRules.disabled)) {
+      store.sync(ruleListState(notationRules.rules, ruleFilter.value, ruleLimit));
+      if (!focusKey && !wasFooter) return;
+      // 削除ボタンの click は Poetic の委譲が batch で包むので、この時点の DOM は古い。描き直した後に戻す。
+      queueMicrotask(() => {
+        if (!focusKey && !clearRules.disabled) return;
         // 削除された行の位置を引き継ぐ。末尾なら前の行、一覧が空なら絞り込み欄へ戻す。
         const neighbor = focusIndex < 0 ? null : ruleList.children.item(Math.min(focusIndex, ruleList.children.length - 1));
         (ruleList.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focusKey ?? "")}"]`) ??
           neighbor?.querySelector<HTMLElement>("[data-focus-key]") ?? ruleFilter).focus();
-      }
+      });
     }
 
     // 反映して、保存できなかったときはその旨を知らせる。
