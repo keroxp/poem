@@ -1,3 +1,6 @@
+import { createRoot } from "poetic";
+import { CatalogCount } from "./catalog-count.tsx";
+import { catalogResults } from "./catalog-results.ts";
 import "./component-catalog.css";
 import { iconMarkup, iconNames } from "./icons.ts";
 import baseCss from "./style.css?raw";
@@ -173,7 +176,8 @@ function filter() {
     const matches = (!category.value || entry.category === category.value) && (!status.value || entry.status === status.value) && (!query || `${entry.name} ${entry.id} ${entry.selector} ${entry.uses} ${entry.note}`.toLocaleLowerCase().includes(query));
     cards.get(entry.id)!.hidden = !matches; if (matches) count++;
   }
-  $("#catalog-count").textContent = `${count} / ${entries.length}部品`;$("#catalog-empty").hidden = count !== 0;
+  catalogResults.actions.update(count, entries.length);
+  $("#catalog-empty").hidden = count !== 0;
 }
 function tokens() {
   const theme = currentTheme(); const resolved = resolveColors(theme);
@@ -188,3 +192,4 @@ function tokens() {
 search.addEventListener("input",filter);category.addEventListener("change",filter);status.addEventListener("change",filter);
 themeSelect.addEventListener("change",()=>{tokens();for (const entry of entries) frames.get(entry.id)!.srcdoc=frameHtml(entry);});
 tokens();filter();
+createRoot().mount(CatalogCount, $("#catalog-count"));

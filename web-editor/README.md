@@ -4,12 +4,20 @@
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm run web --port 4173
+./scripts/run-web.sh
 ```
 
 ターミナルに表示されたローカル URL をブラウザで開きます。開発サーバーでは Electron の OS 連携（`window.poemDesktop`）を `src/dev-desktop.ts` がモックし、文書一覧・設定・右クリックメニューもブラウザ上で確認できます。メモはブラウザの localStorage に保存し、ファイルを表示などの OS 操作はコンソール出力だけです。モックを使わない Web 単体の表示には URL に `?desktop=off` を付けます。本番ビルドにモックは含まれません。モックの保存先が空のときは、動作確認用に「朝の散歩」と「10万行サンプル」を文書一覧へ書き出します（本番では空のメモ1枚だけです）。編集内容と履歴はタブを開いている間、文書ごとに保持します。
 
 本文は中央寄せで、折り返し幅は標準840px、行高は標準28pxです（設定で変更できます。`?desktop=off` の Web 単体表示は設定画面がなく、最大700px幅・行高28px固定です）。先頭行がタイトルで、本文のルート行はトピックになります。文字装飾と階層は本文と別に管理するため、ブラウザ上でも本文を直接編集できます。
+
+## Poetic の利用
+
+[Poetic](https://github.com/keroxp/poetic) は GitHub のコミットを固定して使います。更新時はルートで `pnpm add github:keroxp/poetic#<コミットのSHA>` のプレースホルダーを実際の SHA に置き換えて実行し、`package.json` と `pnpm-lock.yaml` を一緒に更新します。Vite 8 が [tsconfig.json](tsconfig.json) の `jsxImportSource` を使って TSX を変換します。
+
+最初の利用箇所は開発用の [コンポーネントカタログ](component-catalog.html) です。[絞り込み処理](src/component-catalog.ts) が [ストア](src/catalog-results.ts) に一致件数と総数を渡し、[CatalogCount](src/catalog-count.tsx) が既存の `output` 内を描画します。開発サーバーの `/component-catalog.html` で「button-base」を検索すると1件になり、検索語を消すと全件に戻ります。
+
+本体へ広げる際は、文書ごとに `createRoot()` を一度だけ呼び、部品ごとに既存の要素へ `mount` します。動的に外す部品は戻り値の `stop()` で購読も解除します。Node のテストからは TSX を直接読み込めないため、単体テストするロジックは Poetic に依存しない `.ts` に分けます。
 
 ## 操作
 
