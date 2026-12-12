@@ -66,6 +66,25 @@ class RubyText extends WidgetType {
     return rt;
   }
 
+  // 行末でカーソルが <rt> の小さな矩形に合わせて縮まないよう、親文字の末尾の文字から座標を求める。
+  coordsAt(dom: HTMLElement) {
+    const ruby = dom.parentElement;
+    if (!ruby) return null;
+    const walker = document.createTreeWalker(ruby, NodeFilter.SHOW_TEXT);
+    let last: Text | null = null;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!dom.contains(node) && node.textContent) last = node as Text;
+    }
+    if (!last) return null;
+    const range = document.createRange();
+    range.setStart(last, last.length - 1);
+    range.setEnd(last, last.length);
+    const rects = range.getClientRects();
+    const rect = rects[rects.length - 1];
+    if (!rect) return null;
+    return { left: rect.right, right: rect.right, top: rect.top, bottom: rect.bottom };
+  }
+
   ignoreEvent() {
     return true;
   }
