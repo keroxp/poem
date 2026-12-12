@@ -509,12 +509,12 @@ export const samples: Record<EntryId, () => Child> = {
       <div class="find-bar">
         <input class="find-input" aria-label="検索エラーの見本" value="[" aria-invalid="true" />
       </div>
-      <form class="dialog-content" id="link-form">
+      <div class="dialog-content">
         <label>
           リンク先
           <input value="https://example.com" />
         </label>
-      </form>
+      </div>
     </div>
   ),
   "field-select": () => (
@@ -650,14 +650,10 @@ export const samples: Record<EntryId, () => Child> = {
     </>
   ),
   "dialog-attribute": () => (
-    <>
-      <div class="specimen-row">
-        <button data-open="ruby-dialog">ルビを開く</button>
-        <button data-open="link-dialog">リンクを開く</button>
-      </div>
-      {clone("#ruby-dialog")}
-      {clone("#link-dialog")}
-    </>
+    <div class="specimen-row">
+      <button data-open="ruby-dialog">ルビを開く</button>
+      <button data-open="link-dialog">リンクを開く</button>
+    </div>
   ),
   "dialog-confirm": () => (
     <div class="specimen-row">

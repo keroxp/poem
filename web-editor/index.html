@@ -113,35 +113,6 @@
       <span id="save-status" role="status"></span>
       <span id="line-count"></span>
     </footer>
-    <dialog class="app-dialog" id="link-dialog" aria-labelledby="link-title">
-      <form class="dialog-form" id="link-form">
-        <h2 class="dialog-title" id="link-title">リンクを追加</h2>
-        <div class="dialog-content">
-          <label>表示する文字 <input id="link-label" type="text"></label>
-          <label>リンク先 <input id="link-address" type="text" inputmode="url" placeholder="https://example.com"></label>
-        </div>
-        <p class="dialog-error" id="link-error" role="alert" hidden></p>
-        <div class="dialog-actions">
-          <button class="dialog-secondary" type="button" id="link-remove">リンクを解除</button>
-          <button type="button" data-dialog-cancel id="link-cancel">キャンセル</button>
-          <button class="dialog-primary" type="submit" id="link-save">追加</button>
-        </div>
-      </form>
-    </dialog>
-    <dialog class="app-dialog" id="ruby-dialog" aria-labelledby="ruby-title" aria-describedby="ruby-base">
-      <form class="dialog-form" id="ruby-form">
-        <h2 class="dialog-title" id="ruby-title">ルビを追加</h2>
-        <div class="dialog-content">
-          <p class="dialog-description" id="ruby-base"></p>
-          <label>ルビ <input id="ruby-reading" type="text" placeholder="よみがな"></label>
-        </div>
-        <div class="dialog-actions">
-          <button class="dialog-secondary" type="button" id="ruby-remove">ルビを解除</button>
-          <button type="button" data-dialog-cancel id="ruby-cancel">キャンセル</button>
-          <button class="dialog-primary" type="submit" id="ruby-save">追加</button>
-        </div>
-      </form>
-    </dialog>
     <dialog class="app-dialog" id="editor-settings" aria-labelledby="editor-settings-title">
       <header>
         <h2 id="editor-settings-title">設定</h2>

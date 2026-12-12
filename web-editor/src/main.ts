@@ -8,7 +8,7 @@ import { copiedRows, forgetCopy, pasteRich, rememberCopy, toHtml } from "./clipb
 import { searchExtension, searchKeymap } from "./search.ts";
 import { handleLinkClick, noteDecorations } from "./decorations.ts";
 import { blankNote } from "./note-file.ts";
-import { format, linkAddress, linkContext, markActive, rubyContext, saveLink, saveRuby, serializeRange } from "./inline.ts";
+import { format, linkContext, markActive, rubyContext, saveLink, saveRuby, serializeRange } from "./inline.ts";
 import { modeOf, note, readRows } from "./note.ts";
 import {
   arrange, backspace, cycleKind, enter, indent, insertCode, insertLineBelow,
@@ -19,7 +19,7 @@ import "./style.css";
 import "./desktop.css";
 import "./list.css";
 import "./dialog.css";
-import { bindDialog } from "./dialog.ts";
+import { attributeDialog } from "./attribute-dialog.ts";
 import { installEditorSettings } from "./settings.ts";
 import { installLibrary } from "./library.ts";
 import { wordMouseSelection } from "./words.ts";
@@ -243,14 +243,7 @@ function installSidebarLayout() {
 
 const position = $("#position");
 const lineCount = $("#line-count");
-const dialog = $<HTMLDialogElement>("#link-dialog");
-const linkLabel = $<HTMLInputElement>("#link-label");
-const addressInput = $<HTMLInputElement>("#link-address");
-const linkRemove = $("#link-remove");
 const formatNumber = new Intl.NumberFormat("ja");
-interface Context { from: number; to: number; doc: EditorState["doc"]; view: EditorView }
-let activeLink: (ReturnType<typeof linkContext> & Context) | undefined;
-const linkSurface = bindDialog(dialog, { initialFocus: () => addressInput, restoreFocus: () => (activeLink?.view ?? view()).focus() });
 let outlineView: ReturnType<typeof installOutlineView> | null | undefined;
 let library: ReturnType<typeof installLibrary> | undefined;
 
@@ -385,22 +378,16 @@ function scheduleToolbar(view: EditorView) {
   });
 }
 
-const rubyDialog = $<HTMLDialogElement>("#ruby-dialog");
-const rubyReading = $<HTMLInputElement>("#ruby-reading");
-const rubyRemove = $("#ruby-remove");
-let activeRuby: (NonNullable<ReturnType<typeof rubyContext>> & { doc: EditorState["doc"]; view: EditorView }) | undefined;
-const rubySurface = bindDialog(rubyDialog, { initialFocus: () => rubyReading, restoreFocus: () => (activeRuby?.view ?? view()).focus() });
-
 function editRuby(view: EditorView) {
   const context = rubyContext(view);
-  if (!context || rubyDialog.open || dialog.open) return true;
-  activeRuby = { ...context, doc: view.state.doc, view };
-  $("#ruby-base").textContent = `対象: ${context.base}`;
-  rubyReading.value = context.reading;
-  rubyRemove.hidden = !context.reading;
-  $("#ruby-title").textContent = context.reading ? "ルビを編集" : "ルビを追加";
-  $("#ruby-save").textContent = context.reading ? "保存" : "追加";
-  rubySurface.show();
+  if (!context) return true;
+  const { doc } = view.state;
+  void attributeDialog({
+    kind: "ruby", ...context,
+    save(reading) {
+      if (doc === view.state.doc) saveRuby(view, context, reading);
+    },
+  }, () => view.focus());
   return true;
 }
 
@@ -423,14 +410,14 @@ function copySelection(event: ClipboardEvent, view: EditorView, cut: boolean) {
 
 function editLink(view: EditorView) {
   const context = linkContext(view);
-  if (!context || dialog.open) return true;
-  activeLink = { ...context, doc: view.state.doc, view };
-  linkLabel.value = context.label;
-  addressInput.value = context.address;
-  linkRemove.hidden = !context.address;
-  $("#link-title").textContent = context.address ? "リンクを編集" : "リンクを追加";
-  $("#link-save").textContent = context.address ? "保存" : "追加";
-  linkSurface.show();
+  if (!context) return true;
+  const { doc } = view.state;
+  void attributeDialog({
+    kind: "link", ...context,
+    save(label, url) {
+      if (doc === view.state.doc) saveLink(view, context, label, url);
+    },
+  }, () => view.focus());
   return true;
 }
 
@@ -713,7 +700,7 @@ desktop?.onEditCommand((command, id, arg) => {
     return;
   }
   if (command === "settings") {
-    if (!dialog.open) settings!.open(arg);
+    if (!document.querySelector("dialog[open]")) settings!.open(arg);
     return;
   }
   if (command.startsWith("outline:")) {
@@ -786,34 +773,4 @@ editorActions.addEventListener("keydown", event => {
   if (!menu) return;
   menu.open = false;
   $("summary", menu).focus();
-});
-
-$("#link-form").addEventListener("submit", event => {
-  event.preventDefault();
-  const url = linkAddress(addressInput.value);
-  if (!url) {
-    linkSurface.showError("有効なリンク先を入力してください。", addressInput);
-    return;
-  }
-  if (activeLink && activeLink.doc === activeLink.view.state.doc) saveLink(activeLink.view, activeLink, linkLabel.value || url.href, url);
-  dialog.close();
-});
-linkRemove.addEventListener("click", () => {
-  if (activeLink && activeLink.doc === activeLink.view.state.doc) saveLink(activeLink.view, activeLink, activeLink.label, null);
-  dialog.close();
-});
-$("#ruby-form").addEventListener("submit", event => {
-  event.preventDefault();
-  if (activeRuby && activeRuby.doc === activeRuby.view.state.doc) saveRuby(activeRuby.view, activeRuby, rubyReading.value.trim());
-  rubyDialog.close();
-});
-rubyRemove.addEventListener("click", () => {
-  if (activeRuby && activeRuby.doc === activeRuby.view.state.doc) saveRuby(activeRuby.view, activeRuby, "");
-  rubyDialog.close();
-});
-rubyDialog.addEventListener("close", () => {
-  activeRuby = undefined;
-});
-dialog.addEventListener("close", () => {
-  activeLink = undefined;
 });

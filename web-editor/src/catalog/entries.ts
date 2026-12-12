@@ -471,10 +471,10 @@ export const entries = [
     status: "共通定義あり",
     description: "共通サーフェスに、ルビ・リンク固有の入力を載せる。",
     selector: ".app-dialog / .dialog-form / .dialog-content / .dialog-actions",
-    uses: "dialog.ts / main.ts / index.html",
+    uses: "stanza/AttributeForm.tsx / attribute-dialog.ts / dialog.ts / main.ts",
     size: "最大440px / padding22px / panelRadius既定14px / 内容gap12px。",
     states: "追加・編集・解除・入力エラー・初期focus・Esc・復帰",
-    note: "bindDialogが開閉・キャンセル・エラーとfocus復帰を管理。内容と保存処理は呼び出し側。見本は同じ実装を使用。",
+    note: "本体と同じフォームでリンク追加時のエラーとルビ編集時の解除を確認できる。見本の変更は保存しない。",
     sources: [
       src("dialog.css", ".app-dialog {"),
       src("dialog.css", ".dialog-content input {"),
