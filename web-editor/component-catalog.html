@@ -6,23 +6,6 @@
   <title>Poem — コンポーネントカタログ</title>
 </head>
 <body>
-  <header class="catalog-header">
-    <div><span class="catalog-eyebrow">POEM / CURRENT IMPLEMENTATION</span><h1>コンポーネントカタログ</h1><p>既存のCSS・DOMを用いた部品の棚卸し。画面構成の変更案や、新しいスタイルの提案は含みません。</p></div>
-    <a href="/">エディタを開く</a>
-  </header>
-  <div class="catalog-controls">
-    <label>部品を検索<input id="catalog-search" type="search" placeholder="名前・クラス名・使用箇所"></label>
-    <label>分類<select id="catalog-category"><option value="">すべて</option></select></label>
-    <label>見本のテーマ<select id="catalog-theme"></select></label>
-    <label>定義の状態<select id="catalog-status"><option value="">すべて</option><option>共通定義あり</option><option>箇所別定義</option><option>環境依存</option></select></label>
-    <output id="catalog-count" aria-live="polite"></output>
-  </div>
-  <main>
-    <details class="catalog-scope"><summary>このカタログの範囲・見方</summary><p>見本は本体の style.css / desktop.css / list.css / settings.css / dialog.css / ui.css と、組み込みテーマを直接読み込みます。枠の大きさや配置だけを見本用に調整しています。クリック・開閉・選択はカタログ専用の動作です。本体の文書・設定・保存先には触れません。</p><p>寸法はCSSの既定値と、現在のテーマ・見本幅での計測を区別しています。疑似状態のホバー・フォーカスはマウス／Tabで確認してください。未定義の状態を独自に補っていません。ソース欄に定義と使用箇所を記載しています。</p><p>OSのメニュー・ツールチップ・ウィンドウ装飾は環境依存として別記。ブラウザの代替メニューはネイティブ表示の基準にはしません。エディタ本文の装飾は操作部品と分けて、末尾に収録しています。</p></details>
-    <section id="catalog-tokens" aria-labelledby="tokens-title"><h2 id="tokens-title">基礎トークン</h2><div id="catalog-colors"></div><div id="catalog-shapes"></div></section>
-    <div id="catalog-entries"></div>
-    <p id="catalog-empty" hidden>該当する部品はありません。</p>
-  </main>
   <script type="module" src="/src/component-catalog.ts"></script>
 </body>
 </html>

@@ -25,7 +25,9 @@ Vite で読み込むコードでは `@/store/catalog.ts` のように `@/` で `
 
 [Poetic](https://github.com/keroxp/poetic) は GitHub のコミットを固定して使います。更新時はルートで `pnpm add github:keroxp/poetic#<コミットのSHA>` のプレースホルダーを実際の SHA に置き換えて実行し、`package.json` と `pnpm-lock.yaml` を一緒に更新します。Vite 8 が [tsconfig.json](tsconfig.json) の `jsxImportSource` を使って TSX を変換します。
 
-最初の利用箇所は開発用の [コンポーネントカタログ](component-catalog.html) です。[絞り込み処理](src/component-catalog.ts) が [ストア](src/store/catalog.ts) に一致件数と総数を渡し、[CatalogCount](src/stanza/CatalogCount.tsx) が既存の `output` 内を描画します。開発サーバーの `/component-catalog.html` で「button-base」を検索すると1件になり、検索語を消すと全件に戻ります。
+[コンポーネントカタログ](component-catalog.html) は [Catalog](src/stanza/catalog/Catalog.tsx) をルートに、[ストア](src/store/catalog.ts) で絞り込み結果とテーマを共有します。開発サーバーの `/component-catalog.html` で「button-base」を検索すると1件になり、検索語を消すと全件に戻ります。検索中も各見本の入力値や開閉状態は維持され、テーマ変更時に見本を読み直します。
+
+見本を追加するときは [部品の説明と CSS の参照先](src/catalog/entries.ts) と [見本の TSX](src/stanza/catalog/samples.tsx) に同じ ID を追加します。ID の対応は型検査で確認できます。各 iframe は独立した [Specimen](src/stanza/catalog/Specimen.tsx) をマウントして本体の CSS を読み込みます。参照欄には初回描画時の DOM を表示します。
 
 本体へ広げる際は、文書ごとに `createRoot()` を一度だけ呼び、部品ごとに既存の要素へ `mount` します。動的に外す部品は戻り値の `stop()` で購読も解除します。Node のテストからは TSX を直接読み込めないため、単体テストするロジックは Poetic に依存しない `.ts` に分けます。
 

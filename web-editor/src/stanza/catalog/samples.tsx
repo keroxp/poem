@@ -1,0 +1,704 @@
+import { defineDerived, defineState } from "poetic";
+import { jsx, type Child } from "poetic/jsx-runtime";
+import { iconMarkup, iconNames, type IconName } from "@/icons.ts";
+import appHtml from "../../../index.html?raw";
+import type { EntryId } from "@/catalog/entries.ts";
+
+const parser = new DOMParser();
+let app: Document | undefined;
+
+// 本体の HTML と SVG だけは定義を複製せず、Poetic の JSX ランタイムに渡す。
+function fromApp(item: Node, attributes: (el: Element) => object = () => ({})): Child {
+  if (!(item instanceof Element)) return item.nodeType === Node.TEXT_NODE ? item.textContent : null;
+  return jsx(item.localName, {
+    ...Object.fromEntries([...item.attributes].map((a) => [a.name, a.value])),
+    children: [...item.childNodes].map((child) => fromApp(child, attributes)),
+    ...attributes(item),
+  });
+}
+
+function source(selector: string) {
+  app ??= parser.parseFromString(appHtml, "text/html");
+  const element = app.querySelector(selector);
+  if (!element) throw new Error(`Catalog source not found: ${selector}`);
+  return element;
+}
+
+function clone(selector: string) {
+  const root = source(selector);
+  return fromApp(root, (el) => (el === root ? { hidden: false } : {}));
+}
+
+function icon(name: IconName, size = 16) {
+  const svg = parser.parseFromString(iconMarkup(name), "text/html").querySelector("svg")!;
+  return fromApp(svg, (el) => (el === svg ? { width: size, height: size } : {}));
+}
+
+function pressed(initial: string) {
+  const [button, actions] = defineState(
+    { value: initial },
+    {
+      toggle: (s) => ({ value: String(s.value !== "true") }),
+    },
+  );
+  return { "aria-pressed": button.bind.value, onClick: actions.toggle };
+}
+
+function toolbar(active = false) {
+  const root = source(".desktop-format");
+  return fromApp(root, (el) => {
+    if (el === root) return { hidden: false };
+    if (el.matches("button")) return pressed(String(active && el === root.querySelector("button")));
+    return {};
+  });
+}
+
+function settingsTabs() {
+  const root = source(".settings-tabs");
+  const buttons = [...root.querySelectorAll("button")];
+  const [state, actions] = defineState(
+    { index: buttons.findIndex((b) => b.ariaSelected === "true") },
+    {
+      select: (_, { index }: { index: number }) => ({ index }),
+    },
+  );
+  return fromApp(root, (el) => {
+    if (el === root) return { hidden: false };
+    if (!(el instanceof HTMLButtonElement)) return {};
+    const index = buttons.indexOf(el);
+    return { "aria-selected": state.bind.index.is(index), onClick: actions.select.with({ index }) };
+  });
+}
+
+function statusBar() {
+  const labels: Record<string, string> = {
+    "save-status": "保存済み",
+    position: "4行・12列",
+    "line-count": "全24行",
+  };
+  const footer = source("footer.status");
+  return fromApp(footer, (el) => {
+    if (el === footer) return { hidden: false };
+    if (el.matches("button[aria-pressed]")) return pressed(el.getAttribute("aria-pressed")!);
+    return Object.hasOwn(labels, el.id) ? { children: labels[el.id] } : {};
+  });
+}
+
+function rowGroup() {
+  const [state, actions] = defineState(
+    { selected: "" },
+    {
+      select: (_, { text }: { text: string }) => ({ selected: text }),
+    },
+  );
+  return (text: string, meta?: string, initial: string | null = null) => {
+    const row = defineDerived(state, (s) => ({
+      current: !s.selected ? initial : s.selected === text ? "page" : null,
+    }));
+    return (
+      <button class="list-row" aria-current={row.bind.current} onClick={actions.select.with({ text })}>
+        <span class="list-row-label">{text}</span>
+        {meta && <span class="list-row-meta">{meta}</span>}
+      </button>
+    );
+  };
+}
+
+function menu() {
+  const [state, actions] = defineState(
+    { index: 0 },
+    {
+      pick: (_, { index }: { index: number }) => ({ index }),
+    },
+  );
+  return (
+    <div class="tool-menu list-view specimen-menu" role="menu">
+      {["左サイドバー", "右サイドバー", "下部パネル"].map((name, index) => (
+        <button
+          class="list-row"
+          role="menuitemradio"
+          aria-checked={state.bind.index.is(index)}
+          onClick={actions.pick.with({ index })}
+        >
+          <span class="menu-check list-row-icon">{icon("check")}</span>
+          <span class="list-row-label">{name}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const label = (text: string) => <span class="specimen-label">{text}</span>;
+function newButton() {
+  const root = source("[data-new-note-list]");
+  return fromApp(root, (el) => (el === root ? { children: icon("plus") } : {}));
+}
+
+function panelHeader(collapse?: ReturnType<typeof panelToggle>["toggle"]) {
+  return (
+    <header class="panel-header">
+      <h2>
+        文書 <span class="panel-count">3</span>
+      </h2>
+      {newButton()}
+      <button
+        class={
+          collapse ? "tool-collapse panel-header-button bar-button" : "tool-move panel-header-button bar-button"
+        }
+        aria-label="配置メニュー"
+        aria-haspopup="menu"
+        aria-expanded="false"
+        {...(collapse ? { onClick: collapse } : {})}
+      >
+        {icon("more")}
+      </button>
+    </header>
+  );
+}
+
+function panelToggle() {
+  const [panel, actions] = defineState({ collapsed: false }, { toggle: (s) => ({ collapsed: !s.collapsed }) });
+  const name = defineDerived(panel, (s) => ({ value: "desktop-tool shared" + (s.collapsed ? " collapsed" : "") }));
+  return { name: name.bind.value, toggle: actions.toggle };
+}
+
+const tab = (title: string, attrs: Record<string, string>) => (
+  <div class="desktop-tab" role="tab" {...attrs}>
+    <button class="desktop-tab-title">{title}</button>
+    <button class="desktop-tab-close bar-button" aria-label="タブを閉じる">
+      <svg
+        viewBox="0 0 24 24"
+        width="16"
+        height="16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M12 5v14" />
+        <path d="M5 12h14" />
+      </svg>
+    </button>
+  </div>
+);
+
+export const samples: Record<EntryId, () => Child> = {
+  "button-base": () => (
+    <div class="specimen-row">
+      <button>通常</button>
+      <button disabled>無効</button>
+      <button class="dialog-primary">確定</button>
+      <div class="app-dialog specimen-inline">
+        <button data-destructive>削除</button>
+      </div>
+    </div>
+  ),
+  "button-bar": () => (
+    <div class="specimen-row">
+      <button class="bar-button">通常</button>
+      <button class="bar-button" {...pressed("true")}>
+        押下
+      </button>
+      <button class="bar-button" {...pressed("mixed")}>
+        混在
+      </button>
+      <button class="bar-button" disabled>
+        無効
+      </button>
+      <button class="bar-button" aria-haspopup="menu" aria-expanded="true">
+        メニュー展開中
+      </button>
+    </div>
+  ),
+  "button-icon": () => (
+    <div class="specimen-row">
+      <div>
+        {label("上端26px")}
+        <button class="topbar-button bar-button" aria-label="上端">
+          {clone(".sidebar-toggle svg")}
+        </button>
+      </div>
+      <div>
+        {label("見出し26px")}
+        {newButton()}
+      </div>
+      <div>
+        {label("設定26px")}
+        <footer class="desktop-sidebar-footer specimen-inline">{clone("[data-open-settings]")}</footer>
+      </div>
+      <div>
+        {label("ステータス24px")}
+        <footer class="status">
+          <button class="sidebar-toggle bar-button" {...pressed("true")} aria-label="パネル">
+            {clone(".sidebar-toggle svg")}
+          </button>
+        </footer>
+      </div>
+    </div>
+  ),
+  "button-format": () => <div class="pane-toolbar">{toolbar(true)}</div>,
+  "icon-catalog": () => (
+    <div data-specimen="icon-grid">
+      {iconNames.map((name) => (
+        <div data-specimen="icon-cell">
+          <div data-specimen="icon-pair">
+            <span data-specimen="icon-small">{icon(name)}</span>
+            <span data-specimen="icon-large">
+              <span data-specimen="icon-guide"></span>
+              {icon(name, 48)}
+            </span>
+          </div>
+          <code data-specimen="icon-name">{name}</code>
+        </div>
+      ))}
+    </div>
+  ),
+  "button-inline": () => (
+    <div class="specimen-row">
+      <button class="list-row-action">修正</button>
+      <div class="notation-tooltip">
+        <button class="notation-fix">修正</button>
+      </div>
+      <div data-specimen="copy">
+        <button class="block-copy" aria-label="ブロックをコピー">
+          {icon("copy")}
+        </button>
+      </div>
+    </div>
+  ),
+  "bar-pane": () => <div class="pane-toolbar">{toolbar()}</div>,
+  "bar-tabs": () => (
+    <div class="specimen-stack">
+      <div class="editor-group edge-top active">
+        <header class="editor-group-header">
+          <div class="desktop-tabs" role="tablist">
+            {tab("選択中", { "aria-selected": "true" })}
+            {tab("プレビュー", { "aria-selected": "false", "data-preview": "true" })}
+          </div>
+        </header>
+      </div>
+      <div id="editor" data-split="true">
+        <div class="editor-group">
+          <header class="editor-group-header">
+            <div class="desktop-tabs" role="tablist">
+              {tab("非アクティブペイン", { "aria-selected": "true" })}
+            </div>
+          </header>
+        </div>
+      </div>
+    </div>
+  ),
+  "bar-settings-tabs": settingsTabs,
+  "bar-status": statusBar,
+  "bar-find": () => (
+    <div class="find-bar">
+      <div class="find-row">
+        <button class="find-toggle bar-button" aria-label="置換を隠す" aria-expanded="true">
+          {icon("chevronDown")}
+        </button>
+        <input class="find-input" aria-label="検索" value="川" />
+        <button class="find-option bar-button" aria-label="大文字と小文字を区別" {...pressed("true")}>
+          {icon("caseSensitive")}
+        </button>
+        <button class="find-option bar-button" aria-label="正規表現" {...pressed("false")}>
+          {icon("regexp")}
+        </button>
+        <span class="find-count" role="status">
+          1 / 3
+        </span>
+        <button class="find-action bar-button" aria-label="前の一致">
+          {icon("arrowUp")}
+        </button>
+        <button class="find-action bar-button" aria-label="次の一致">
+          {icon("arrowDown")}
+        </button>
+        <button class="find-action bar-button" aria-label="検索を閉じる">
+          {icon("close")}
+        </button>
+      </div>
+      <div class="find-row find-replace-row">
+        <input class="find-input" aria-label="置換後" placeholder="置換後" />
+        <button class="find-action bar-button">置換</button>
+        <button class="find-action bar-button">すべて置換</button>
+      </div>
+    </div>
+  ),
+  "panel-header": () => {
+    const row = rowGroup();
+    return (
+      <section data-specimen="panel">
+        {panelHeader()}
+        <div class="list-view">{row("朝の散歩")}</div>
+      </section>
+    );
+  },
+  "panel-tool": () => {
+    const panel = panelToggle();
+    const row = rowGroup();
+    return (
+      <div class="specimen-stack">
+        <section class={panel.name}>
+          {panelHeader(panel.toggle)}
+          <div class="list-view">
+            {row("川沿いで見たもの")}
+            {row("次の散歩")}
+          </div>
+        </section>
+        <section class="desktop-tool shared collapsed">
+          {panelHeader()}
+          <div>折りたたまれる本文</div>
+        </section>
+      </div>
+    );
+  },
+  "panel-host": () => (
+    <div class="specimen-row">
+      <aside class="desktop-sidebar" data-specimen="sidebar">
+        <nav class="desktop-notes desktop-tool">
+          {panelHeader()}
+          <div class="desktop-library list-view">{rowGroup()("朝の散歩")}</div>
+        </nav>
+      </aside>
+      <section class="desktop-bottom-panel" data-specimen="bottom">
+        <section class="notation-panel desktop-tool">
+          <header class="panel-header">
+            <h2>校正</h2>
+          </header>
+          {rowGroup()("子供 → 子ども")}
+        </section>
+      </section>
+    </div>
+  ),
+  divider: () => (
+    <div class="specimen-row">
+      <div class="editor-split" data-direction="row" data-specimen="split">
+        <div data-specimen="spacer">ペイン</div>
+        <div
+          class="editor-divider"
+          role="separator"
+          aria-label="ペイン境界"
+          aria-orientation="vertical"
+          tabindex="0"
+        ></div>
+        <div data-specimen="spacer">ペイン</div>
+      </div>
+      <div data-specimen="splitter">
+        <div>道具</div>
+        <div
+          class="tool-splitter"
+          role="separator"
+          aria-label="道具境界"
+          aria-orientation="horizontal"
+          tabindex="0"
+        ></div>
+        <div>道具</div>
+      </div>
+      <div data-specimen="resizer">
+        外側境界<div class="desktop-sidebar-resizer" role="separator" aria-label="外側境界" tabindex="0"></div>
+      </div>
+    </div>
+  ),
+  "list-row": () => {
+    const row = rowGroup();
+    return (
+      <div class="list-view" data-specimen="list">
+        {row("朝の散歩", "24行", "page")}
+        {row("非選択（aria-current=false）", "10万行", "false")}
+        {row("空のaria-currentは非選択。長い文書名の省略表示も確認", "補足", "")}
+      </div>
+    );
+  },
+  "list-tree": () => {
+    const [group, actions] = defineState({ open: true }, { toggle: (s) => ({ open: !s.open }) });
+    const row = rowGroup();
+    return (
+      <div class="desktop-group" data-specimen="list">
+        <div class="desktop-group-head">
+          <button class="list-row desktop-group-row" aria-expanded={group.bind.open} onClick={actions.toggle}>
+            <span class="desktop-group-icon list-row-icon">{icon("folderOpen")}</span>
+            <span class="list-row-label">日々の記録</span>
+          </button>
+          <button
+            class="panel-header-button bar-button desktop-group-add"
+            aria-label="「日々の記録」に新規メモ"
+            title="「日々の記録」に新規メモ"
+          >
+            {icon("plus")}
+          </button>
+        </div>
+        <div class="desktop-group-items list-view" hidden={group.bind.open.not()}>
+          {row("朝の散歩")}
+          {row("川沿いの観察")}
+        </div>
+      </div>
+    );
+  },
+  "list-action": () => (
+    <>
+      <ul class="list-view">
+        <li class="list-row">
+          <button class="list-row-main">
+            <span class="list-row-label">子供 → 子ども</span>
+            <span class="list-row-meta">12行</span>
+          </button>
+          <button class="list-row-action">修正</button>
+        </li>
+      </ul>
+      <button class="list-row list-row-more">もっと見る</button>
+    </>
+  ),
+  "list-rename": () => (
+    <div class="list-row" data-specimen="list">
+      <input class="list-row-input" aria-label="名前" value="朝の散歩" />
+    </div>
+  ),
+  "list-drop": () => (
+    <div class="specimen-stack">
+      <div class="desktop-group" data-drop-target>
+        {rowGroup()("グループへのドロップ先")}
+      </div>
+      <div class="desktop-library" data-drop-target>
+        {rowGroup()("ルートへのドロップ先")}
+      </div>
+      <div class="editor-group-header">
+        <div class="desktop-tabs">
+          {tab("ドラッグ元", { "data-dragging": "true" })}
+          {tab("この前に挿入", { "data-drop": "before" })}
+        </div>
+      </div>
+    </div>
+  ),
+  "field-input": () => (
+    <div class="specimen-stack">
+      <div class="settings-fields">
+        <label>
+          設定
+          <input value="システムフォント" />
+        </label>
+        <label>
+          無効
+          <input value="変更不可" disabled />
+        </label>
+      </div>
+      <div class="find-bar">
+        <input class="find-input" aria-label="検索エラーの見本" value="[" aria-invalid="true" />
+      </div>
+      <form class="dialog-content" id="link-form">
+        <label>
+          リンク先
+          <input value="https://example.com" />
+        </label>
+      </form>
+    </div>
+  ),
+  "field-select": () => (
+    <div class="settings-fields" data-specimen="fields">
+      <fieldset>
+        <legend>設定の入力</legend>
+        <label>
+          テーマ
+          <select>
+            <option>ペーパー</option>
+            <option>ダーク</option>
+          </select>
+        </label>
+        <label>
+          文字サイズ
+          <input type="number" value="15" min="11" max="28" />
+        </label>
+        <label>
+          アクセント
+          <input type="color" value="#245cc5" />
+        </label>
+        <label class="wallpaper-toggle">
+          <input type="checkbox" checked />
+          壁紙を表示
+        </label>
+        <label>
+          透明度
+          <input type="range" value="20" />
+        </label>
+      </fieldset>
+    </div>
+  ),
+  "field-group": () => (
+    <div class="settings-layout">
+      <div class="settings-fields">
+        <fieldset>
+          <legend>本文</legend>
+          <label>
+            フォント
+            <input value="システムフォント" />
+          </label>
+          <label>
+            行の高さ
+            <input type="number" value="28" />
+          </label>
+        </fieldset>
+      </div>
+      <div class="settings-preview">
+        <h3>川沿いの散歩</h3>
+        <p>橋の向こうで白い鳥が羽を休めていた。</p>
+      </div>
+    </div>
+  ),
+  "field-shortcut": () => (
+    <fieldset class="shortcut-group">
+      <legend>編集</legend>
+      <div class="shortcut-row">
+        <span>太字</span>
+        <button class="shortcut-keys">⌘B</button>
+      </div>
+      <div class="shortcut-row">
+        <span>未設定</span>
+        <button class="shortcut-keys" data-empty="true">
+          キーを追加
+        </button>
+      </div>
+      <div class="shortcut-row" data-customized="true">
+        <span>記録中</span>
+        <button class="shortcut-keys" data-recording="true">
+          キーを入力…
+        </button>
+      </div>
+    </fieldset>
+  ),
+  "field-rule-list": () => (
+    <div class="settings-proofreading">
+      <div class="proofreading-list">
+        <ul>
+          <li>
+            <span class="proofreading-rule-text" title="子供 → 子ども">
+              子供 → 子ども
+            </span>
+            <span class="proofreading-rule-actions">
+              <button class="list-row-action" aria-label="「子供」のルールを削除" title="「子供」のルールを削除">
+                {icon("trash")}
+              </button>
+            </span>
+          </li>
+          <li>
+            <span class="proofreading-rule-text" title="ウェブサイト → Webサイト">
+              ウェブサイト → Webサイト
+            </span>
+            <span class="proofreading-rule-actions">
+              <button
+                class="list-row-action"
+                aria-label="「ウェブサイト」のルールを削除"
+                title="「ウェブサイト」のルールを削除"
+              >
+                {icon("trash")}
+              </button>
+            </span>
+          </li>
+        </ul>
+      </div>
+    </div>
+  ),
+  "menu-tool": menu,
+  "menu-action": () => (
+    <div class="editor-actions">
+      <details open>
+        <summary>文字装飾</summary>
+        <div class="action-menu">
+          <button>太字</button>
+          <button>ルビ…</button>
+          <button>リンクを編集…</button>
+        </div>
+      </details>
+    </div>
+  ),
+  "tooltip-fix": () => (
+    <>
+      <div id="editor">
+        <div class="cm-tooltip">
+          <div class="notation-tooltip">
+            <span>子供 → 子ども</span>
+            <button class="notation-fix">修正</button>
+          </div>
+        </div>
+      </div>
+      <p>
+        <span class="notation-warning">校正の警告下線</span>
+      </p>
+    </>
+  ),
+  "dialog-attribute": () => (
+    <>
+      <div class="specimen-row">
+        <button data-open="ruby-dialog">ルビを開く</button>
+        <button data-open="link-dialog">リンクを開く</button>
+      </div>
+      {clone("#ruby-dialog")}
+      {clone("#link-dialog")}
+    </>
+  ),
+  "dialog-confirm": () => (
+    <div class="specimen-row">
+      <button data-catalog-alert>通知を開く</button>
+      <button data-catalog-confirm>確認を開く</button>
+      <button data-catalog-destructive>削除確認を開く</button>
+    </div>
+  ),
+  "dialog-settings": () => (
+    <dialog id="editor-settings" open class="app-dialog specimen-dialog">
+      <header>
+        <h2>設定</h2>
+        {clone("[data-close-settings]")}
+      </header>
+      {settingsTabs()}
+      <div class="settings-layout" data-settings-panel>
+        <div class="settings-fields">
+          <fieldset>
+            <legend>本文</legend>
+            <label>
+              文字サイズ
+              <input type="number" value="15" />
+            </label>
+          </fieldset>
+        </div>
+      </div>
+    </dialog>
+  ),
+  feedback: () => (
+    <div class="specimen-stack">
+      <p class="theme-status" role="status">
+        テーマを読み込みました。<button>元に戻す</button>
+      </p>
+      <p class="theme-status" data-failed="true" role="status">
+        テーマを読み込めませんでした。
+      </p>
+      <p class="proofreading-empty">該当するルールはありません。</p>
+      <p class="dialog-error" id="link-error" role="alert">
+        リンク先を入力してください。
+      </p>
+    </div>
+  ),
+  "content-marks": () => (
+    <div id="editor">
+      <div class="cm-editor">
+        <div class="cm-scroller">
+          <p>
+            <span class="note-strong">太字</span>　<span class="note-emphasis">斜体</span>　
+            <span class="note-underline">下線</span>　<span class="note-strike">取り消し線</span>
+          </p>
+          <p>
+            <span class="note-inline-code">code</span>　<span class="note-dots">傍点</span>　
+            <ruby class="note-ruby">
+              川面<rt>かわも</rt>
+            </ruby>
+            　<span class="note-link">本文リンク</span>
+          </p>
+        </div>
+      </div>
+    </div>
+  ),
+  native: () => (
+    <>
+      <p class="specimen-label">Electron Menu：OS側で描画</p>
+      <button title="これはブラウザ標準のtitle tooltipです">title tooltipの見本</button>
+    </>
+  ),
+};

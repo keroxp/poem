@@ -6,5 +6,11 @@ export const CatalogCount = (): StanzaDefinition => {
   const count = defineDerived(results, ({ matched, total }) => ({
     label: `${matched} / ${total}部品`,
   }));
-  return { view: html(<span>{count.bind.label}</span>) };
+  return {
+    view: html(
+      <output id="catalog-count" aria-live="polite">
+        {count.bind.label}
+      </output>,
+    ),
+  };
 };

@@ -1,8 +1,10 @@
 import { createStore } from "poetic";
+import { filterEntries, type Filters } from "@/catalog/filter.ts";
 
 export const catalogStore = createStore({
-  initial: { matched: 0, total: 0 },
+  initial: { ...filterEntries({ search: "", category: "", status: "" }), theme: "paper" },
   actions: {
-    update: (_, matched: number, total: number) => ({ matched, total }),
+    filter: (state, filters: Filters) => ({ ...state, ...filterEntries(filters) }),
+    selectTheme: (state, theme: string) => ({ ...state, theme }),
   },
 });
