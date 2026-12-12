@@ -1,5 +1,6 @@
 import { defineRef, html, type StanzaDefinition } from "poetic";
-import { bindDialog, alertDialog } from "@/dialog.ts";
+import { attributeDialog } from "@/attribute-dialog.ts";
+import { alertDialog } from "@/dialog.ts";
 import { confirmDialog } from "@/confirm-dialog.ts";
 import type { EntryId } from "@/catalog/entries.ts";
 import { samples } from "./samples.tsx";
@@ -13,14 +14,7 @@ export const Specimen = (): StanzaDefinition => {
         {sample()}
       </div>,
     ),
-    connect: ({ use, unsafeElement, signal }) => {
-      const root = unsafeElement(use(host));
-      const surfaces = new Map(
-        [...root.querySelectorAll<HTMLDialogElement>("dialog.app-dialog")].map((dialog) => [
-          dialog.id,
-          bindDialog(dialog),
-        ]),
-      );
+    connect: ({ use, signal }) => {
       use(host).addEventListener(
         "click",
         (event) => {
@@ -41,16 +35,11 @@ export const Specimen = (): StanzaDefinition => {
               confirmLabel: "削除",
               destructive: true,
             });
-          } else if (button.dataset.open) surfaces.get(button.dataset.open)?.show();
-          else if (button.matches("#ruby-save,#link-save")) button.closest("dialog")?.close();
-        },
-        { signal },
-      );
-      use(host).addEventListener(
-        "submit",
-        (event) => {
-          event.preventDefault();
-          if (event.target instanceof Element) event.target.closest("dialog")?.close();
+          } else if (button.dataset.open === "link-dialog") {
+            void attributeDialog({ kind: "link", label: "例", address: "", save() {} });
+          } else if (button.dataset.open === "ruby-dialog") {
+            void attributeDialog({ kind: "ruby", base: "言葉", reading: "ことば", save() {} });
+          }
         },
         { signal },
       );

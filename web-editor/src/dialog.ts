@@ -1,4 +1,4 @@
-/** 共通ダイアログの開閉・キャンセル・エラー・フォーカス復帰。内容と確定処理は呼び出し側が持つ。 */
+/** 共通ダイアログの開閉・キャンセル・フォーカス復帰。内容と確定処理は呼び出し側が持つ。 */
 export interface DialogOptions {
   initialFocus?: () => HTMLElement | null | undefined;
   restoreFocus?: () => void;
@@ -6,24 +6,10 @@ export interface DialogOptions {
 
 export function bindDialog(element: HTMLDialogElement, options: DialogOptions = {}) {
   let previous: HTMLElement | null = null;
-  const error = element.querySelector<HTMLElement>(".dialog-error");
-  let invalidField: HTMLInputElement | null = null;
-  let previousDescription: string | null = null;
-  const clearError = () => {
-    if (error) { error.hidden = true; error.textContent = ""; }
-    if (invalidField) {
-      invalidField.removeAttribute("aria-invalid");
-      if (previousDescription === null) invalidField.removeAttribute("aria-describedby");
-      else invalidField.setAttribute("aria-describedby", previousDescription);
-    }
-    invalidField = null;
-    previousDescription = null;
-  };
   element.addEventListener("click", event => {
     if ((event.target as Element).closest("[data-dialog-cancel]")) element.close();
   });
   element.addEventListener("close", () => {
-    clearError();
     if (options.restoreFocus) options.restoreFocus();
     else if (previous?.isConnected) previous.focus();
     previous = null;
@@ -33,25 +19,12 @@ export function bindDialog(element: HTMLDialogElement, options: DialogOptions = 
     show() {
       if (element.open) return;
       previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      clearError();
       element.returnValue = "";
       element.showModal();
       const initial = options.initialFocus?.() ?? element.querySelector<HTMLElement>("[data-dialog-cancel], input, select, textarea, button");
       initial?.focus();
     },
     close(value = "") { element.close(value); },
-    clearError,
-    showError(message: string, field?: HTMLInputElement) {
-      clearError();
-      if (error) { error.textContent = message; error.hidden = false; }
-      if (field) {
-        invalidField = field;
-        previousDescription = field.getAttribute("aria-describedby");
-        field.setAttribute("aria-invalid", "true");
-        if (error?.id) field.setAttribute("aria-describedby", [previousDescription, error.id].filter(Boolean).join(" "));
-        field.focus();
-      }
-    },
   };
 }
 
@@ -66,19 +39,13 @@ export interface MessageDialogOptions {
 let nextId = 0;
 
 /** 初回の遅延読み込み中も、背後の操作を防ぎ Esc で閉じられるようにする。 */
-export function messageDialog(options: MessageDialogOptions): Promise<boolean> {
+export function showLazyDialog(
+  element: HTMLDialogElement,
+  load: () => Promise<() => import("poetic").Mounted>,
+  options: DialogOptions = {},
+): Promise<boolean> {
+  const controller = bindDialog(element, options);
   return new Promise((resolve, reject) => {
-    const id = `message-dialog-${++nextId}`;
-    const element = document.createElement("dialog");
-    element.className = "app-dialog";
-    element.setAttribute("role", "alertdialog");
-    const heading = document.createElement("h2");
-    heading.className = "dialog-title";
-    heading.id = `${id}-title`;
-    heading.textContent = options.title;
-    element.setAttribute("aria-labelledby", heading.id);
-    element.append(heading);
-    const controller = bindDialog(element);
     let mounted: import("poetic").Mounted | undefined;
     // bindDialogのフォーカス復帰が先に実行され、呼び出し側の継続処理と競合しない。
     element.addEventListener("close", () => {
@@ -88,17 +55,36 @@ export function messageDialog(options: MessageDialogOptions): Promise<boolean> {
     }, { once: true });
     document.body.append(element);
     controller.show();
-    import("./stanza/MessageDialog.tsx").then(({ mountMessageDialog }) => {
-      if (!element.open) return;
-      const messageId = options.message ? `${id}-message` : null;
-      mounted = mountMessageDialog(element, options, messageId, () => controller.close("confirm"));
-      if (messageId) element.setAttribute("aria-describedby", messageId);
-      element.querySelector("button")?.focus();
+    load().then(mount => {
+      if (element.open) mounted = mount();
     }).catch(error => {
       if (!element.open) return;
       controller.close();
       reject(error);
     });
+  });
+}
+
+export function messageDialog(options: MessageDialogOptions): Promise<boolean> {
+  const id = `message-dialog-${++nextId}`;
+  const element = document.createElement("dialog");
+  element.className = "app-dialog";
+  element.setAttribute("role", "alertdialog");
+  const heading = document.createElement("h2");
+  heading.className = "dialog-title";
+  heading.id = `${id}-title`;
+  heading.textContent = options.title;
+  element.setAttribute("aria-labelledby", heading.id);
+  element.append(heading);
+  return showLazyDialog(element, async () => {
+    const { mountMessageDialog } = await import("./stanza/MessageDialog.tsx");
+    return () => {
+      const messageId = options.message ? `${id}-message` : null;
+      const mounted = mountMessageDialog(element, options, messageId, () => element.close("confirm"));
+      if (messageId) element.setAttribute("aria-describedby", messageId);
+      element.querySelector("button")?.focus();
+      return mounted;
+    };
   });
 }
 

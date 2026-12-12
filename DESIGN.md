@@ -68,7 +68,7 @@ macOS通常版は背景を上の `#514071` から下の `#392C55` への穏や�
 
 入力・通知・確認は [dialog.css](web-editor/src/dialog.css) の `.app-dialog` を共通の枠にします。見出しは `.dialog-title`、内容は `.dialog-content`、操作列は `.dialog-actions` を使い、確定は `.dialog-primary`、左側の補助操作は `.dialog-secondary`、破壊的操作は `data-destructive` で区別します。エラーは `.dialog-error` と入力欄の `aria-invalid` で示し、色はテーマの `--error` を使います。
 
-開閉・キャンセル・初期フォーカス・復帰先・入力エラーは [dialog.ts](web-editor/src/dialog.ts) の `bindDialog` で管理します。通知は `alertDialog`、確認は [confirmDialog](web-editor/src/confirm-dialog.ts) を使います。確定後の保存や、固有の内容は呼び出し側が管理します。設定画面も共通の枠と開閉処理を使い、幅・高さ・内部のタブだけを専用の構成にします。
+開閉・キャンセル・フォーカス復帰は [dialog.ts](web-editor/src/dialog.ts) の `bindDialog` で管理します。リンク・ルビの入力には [attributeDialog](web-editor/src/attribute-dialog.ts) を使い、初期フォーカスと入力エラーはフォームのスタンザで管理します。通知は `alertDialog`、確認は [confirmDialog](web-editor/src/confirm-dialog.ts) を使います。確定後の保存や、固有の内容は呼び出し側が管理します。設定画面も共通の枠と開閉処理を使い、幅・高さ・内部のタブだけを専用の構成にします。
 
 ## 変更の確認
 
