@@ -1,17 +1,21 @@
-import { css, defineCommand, defineRef, defineState, defineStore, html, type Props, type StanzaDefinition } from "poetic";
+import { defineCommand, defineRef, defineState, defineStore, html, type Props, type StanzaDefinition } from "poetic";
+import { onFile } from "./file-input.ts";
 import { windowCommands } from "@/settings-commands.ts";
 import type { BackgroundSettings } from "@/background.ts";
-import type { WallpaperSettings } from "@/wallpaper.ts";
+import { wallpaperExtensions, type WallpaperSettings } from "@/wallpaper.ts";
 import { draggedPosition, positionGap } from "@/window-view.ts";
 import { windowStore } from "@/store/window.ts";
 
+const wallpaperTypes = wallpaperExtensions.map(extension => `.${extension}`).join(",");
+
 /** 設定の「ウィンドウ」タブ。壁紙と背景の設定の保存は、props で受け取る wallpaper.ts と background.ts が持つ。 */
 export const WindowPanel = (props: Props<{
+  hidden: boolean;
   wallpaper: WallpaperSettings;
   background: BackgroundSettings;
 }>): StanzaDefinition => {
   const panel = defineStore(windowStore);
-  const choose = defineCommand(windowCommands.choose);
+  const fileInput = defineRef("input");
   const remove = defineCommand(windowCommands.remove);
   const center = defineCommand(windowCommands.center);
   const [drag, dragActions] = defineState({ dragging: false }, { set: (_, dragging: boolean) => ({ dragging }) });
@@ -23,13 +27,16 @@ export const WindowPanel = (props: Props<{
   const preview = defineRef("img");
   return {
     view: html(
-      <div class="settings-window-body">
+      <div class="settings-layout settings-window" role="tabpanel" id="settings-panel-window" aria-labelledby="settings-tab-window"
+        data-settings-panel="window" hidden={props.bind.hidden}>
         <div class="settings-fields">
           <fieldset class="wallpaper-settings"><legend>壁紙</legend>
             <label class="wallpaper-toggle">
               <input ref={toggle} type="checkbox" disabled={panel.bind.toggleDisabled} />壁紙を表示する
             </label>
-            <button type="button" disabled={panel.bind.chooseDisabled} onClick={choose.send}>画像を選択…</button>
+            <label class="file-button">画像を選択…
+              <input ref={fileInput} type="file" accept={wallpaperTypes} disabled={panel.bind.chooseDisabled} />
+            </label>
             <div class="wallpaper-options">
               <button type="button" disabled={panel.bind.removeDisabled} onClick={remove.send}>壁紙を削除</button>
               <label>透明度 <output>{panel.bind.transparencyText}</output>
@@ -60,8 +67,6 @@ export const WindowPanel = (props: Props<{
         </div>
       </div>,
     ),
-    // 親の .settings-layout（グリッド）の直接の子として並べる。
-    style: css`:scope { display: contents; }`,
     connect: ({ use, signal }) => {
       // 入力欄の値は欄が持つので、状態が変わるたびに書き戻す。
       function write() {
@@ -75,7 +80,7 @@ export const WindowPanel = (props: Props<{
       use(panel).subscribe(write, { signal });
       write();
 
-      use(choose).handle(() => { void use(props).wallpaper.choose().catch(console.error); }, { signal });
+      onFile(use(fileInput), signal, file => use(props).wallpaper.choose(file));
       use(remove).handle(() => { void use(props).wallpaper.remove().catch(console.error); }, { signal });
       use(center).handle(() => use(props).wallpaper.center(), { signal });
       use(toggle).addEventListener("change", () => use(props).wallpaper.setEnabled(use(toggle).checked), { signal });

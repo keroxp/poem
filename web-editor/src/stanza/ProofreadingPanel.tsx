@@ -1,8 +1,8 @@
 import { defineCommand, defineEach, defineRef, defineStore, html, type StanzaDefinition } from "poetic";
+import { onFile } from "./file-input.ts";
 import { confirmDialog } from "@/confirm-dialog.ts";
 import { notationRules } from "@/notation-config.ts";
 import { addRules, maxRules, parseRules, removeRule, ruleProblem } from "@/notation-rules.ts";
-import { pickFile } from "@/pick-file.ts";
 import { ruleKeyPrefix, ruleListLimit, ruleListState } from "@/proofreading-view.ts";
 import { proofreadingCommands } from "@/settings-commands.ts";
 import { icon } from "./icon.ts";
@@ -19,7 +19,7 @@ export const ProofreadingPanel = (): StanzaDefinition => {
   const remove = defineCommand(proofreadingCommands.remove);
   const more = defineCommand(proofreadingCommands.more);
   const clear = defineCommand(proofreadingCommands.clear);
-  const importRules = defineCommand(proofreadingCommands.importRules);
+  const fileInput = defineRef("input");
   const form = defineRef("form");
   const actual = defineRef("input");
   const replacement = defineRef("input");
@@ -37,7 +37,9 @@ export const ProofreadingPanel = (): StanzaDefinition => {
           <button type="submit">追加</button>
         </form>
         <div class="proofreading-import">
-          <button type="button" onClick={importRules.send}>ファイルから読み込む…</button>
+          <label class="file-button">ファイルから読み込む…
+            <input ref={fileInput} type="file" accept={ruleFileTypes} />
+          </label>
           <span class="proofreading-hint">タブ区切り・カンマ区切り（1行に「検出する表記, 置換後」）または JSON（256KBまで）</span>
         </div>
         <p class="proofreading-status" data-failed={panel.bind.failed} role="status" hidden={panel.bind.statusHidden}>{panel.bind.status}</p>
@@ -98,9 +100,7 @@ export const ProofreadingPanel = (): StanzaDefinition => {
         showStatus(saved ? message : `${message}\n保存できませんでした。この起動中だけ有効です`, !saved);
       }
 
-      async function importFile() {
-        const file = await pickFile(ruleFileTypes);
-        if (!file) return;
+      async function importFile(file: File) {
         if (file.size > maxRuleFileSize) { showStatus("読み込めません: ファイルが大きすぎます（256KBまで）", true); return; }
         let text: string;
         const bytes = await file.arrayBuffer();
@@ -148,7 +148,7 @@ export const ProofreadingPanel = (): StanzaDefinition => {
         `「${key.slice(ruleKeyPrefix.length)}」を削除しました`), { signal });
       use(more).handle(() => { limit += ruleListLimit; render(); }, { signal });
       use(clear).handle(() => { void clearAll(); }, { signal });
-      use(importRules).handle(() => { void importFile().catch(console.error); }, { signal });
+      onFile(use(fileInput), signal, importFile);
 
       signal.addEventListener("abort", notationRules.subscribe(render), { once: true });
       // ダイアログを開くたびに、絞り込みと状態表示を戻す。

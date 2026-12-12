@@ -14,7 +14,7 @@ export const keySymbols = {
 export type KeySymbolIcon = (typeof keySymbols)[keyof typeof keySymbols]["icon"];
 
 /** キー欄に並べる1つの要素。cap はキーの絵、or は「または」、text は文言。 */
-export interface Chip { key: string; kind: "cap" | "or" | "text"; text: string; icon: KeySymbolIcon | ""; name: string }
+export interface Chip { key: string; kind: "cap" | "or" | "text"; text: string; href: string | null; name: string | null }
 
 export interface ShortcutRowState {
   id: string;
@@ -52,13 +52,13 @@ export interface ShortcutsViewInput {
 
 export const idleInput: ShortcutsViewInput = { recording: null, held: [], errors: {} };
 
-const textChip = (key: string, text: string): Chip => ({ key, kind: "text", text, icon: "", name: "" });
+const textChip = (key: string, text: string): Chip => ({ key, kind: "text", text, href: null, name: null });
 
 function capChip(key: string, part: string): Chip {
   const symbol = (keySymbols as Record<string, { icon: KeySymbolIcon; name: string }>)[part];
   return symbol
-    ? { key, kind: "cap", text: "", icon: symbol.icon, name: symbol.name }
-    : { key, kind: "cap", text: part, icon: "", name: "" };
+    ? { key, kind: "cap", text: "", href: "#shortcut-" + symbol.icon, name: symbol.name }
+    : { key, kind: "cap", text: part, href: null, name: null };
 }
 
 /** 録画中に押されている修飾キー。何も押されていなければ促す文言だけ。 */
@@ -69,7 +69,7 @@ function heldChips(held: readonly string[]): Chip[] {
 
 function chipsFor(keys: string[]): Chip[] {
   return keys.flatMap((key, index) => [
-    ...(index ? [{ key: `or:${index}`, kind: "or", text: "または", icon: "", name: "" } as Chip] : []),
+    ...(index ? [{ key: `or:${index}`, kind: "or", text: "または", href: null, name: null } as Chip] : []),
     ...keyParts(key).map((part, position) => capChip(`${index}:${position}`, part)),
   ]);
 }

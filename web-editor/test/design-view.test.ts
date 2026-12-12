@@ -14,7 +14,12 @@ test("配色・形・文字組みの入力欄を、設定項目の定義から�
   assert.deepEqual(groups.map(group => group.name), ["本文", "見出し", "引用", "コードブロック"]);
   const body = groups[0]!.fields.find(field => field.key === "fontSize")!;
   assert.deepEqual([body.kind, body.min, body.max, body.step], ["number", "11", "28", "1"]);
-  assert.equal(groups[0]!.fields.find(field => field.key === "bodyFont")!.kind, "text");
+  const font = groups[0]!.fields.find(field => field.key === "bodyFont")!;
+  assert.equal(font.list, "editor-font-suggestions");
+  assert.equal(font.min, undefined);
+  assert.equal(body.list, undefined);
+  assert.ok(colors.every(field => field.max === undefined && field.placeholder === undefined));
+  assert.ok(shapes.every(field => field.step === undefined));
 });
 
 test("組み込みだけのときは、読み込んだテーマの欄を出さない", () => {

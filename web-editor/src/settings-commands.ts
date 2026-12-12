@@ -6,7 +6,6 @@ export const proofreadingCommands = {
   remove: createCommand<{ key: string }>("proofreading-remove"),
   more: createCommand("proofreading-more"),
   clear: createCommand("proofreading-clear"),
-  importRules: createCommand("proofreading-import"),
 };
 
 export const shortcutCommands = {
@@ -16,7 +15,6 @@ export const shortcutCommands = {
 };
 
 export const designCommands = {
-  importTheme: createCommand("design-import-theme"),
   undoDelete: createCommand("design-undo-delete"),
   deleteTheme: createCommand<{ id: string }>("design-delete-theme"),
   resetColors: createCommand("design-reset-colors"),
@@ -29,7 +27,6 @@ export const designCommands = {
 };
 
 export const windowCommands = {
-  choose: createCommand("window-choose"),
   remove: createCommand("window-remove"),
   center: createCommand("window-center"),
 };

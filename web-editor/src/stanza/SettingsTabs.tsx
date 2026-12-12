@@ -1,8 +1,5 @@
 import { css, defineEach, defineRef, defineStore, html, type Props, type StanzaDefinition } from "poetic";
-import type { createBindings } from "@/keybindings.ts";
-import type { BackgroundSettings } from "@/background.ts";
-import type { ThemeSettings } from "@/theme-settings.ts";
-import type { WallpaperSettings } from "@/wallpaper.ts";
+import type { SettingsTabsOptions } from "@/settings-tabs.ts";
 import { settingsTabList } from "@/settings-view.ts";
 import { settingsStore } from "@/store/settings.ts";
 import { DesignPanel } from "./DesignPanel.tsx";
@@ -11,13 +8,7 @@ import { ShortcutsPanel } from "./ShortcutsPanel.tsx";
 import { WindowPanel } from "./WindowPanel.tsx";
 
 /** 設定ダイアログの本体。タブの選択と、4つのタブの中身を置く。 */
-export const SettingsTabs = (props: Props<{
-  theme: ThemeSettings;
-  wallpaper: WallpaperSettings;
-  background: BackgroundSettings;
-  bindings: ReturnType<typeof createBindings>;
-  selected(tab: string): void;
-}>): StanzaDefinition => {
+export const SettingsTabs = (props: Props<SettingsTabsOptions>): StanzaDefinition => {
   const panel = defineStore(settingsStore);
   const tab = defineRef("button");
   const tablist = defineRef("div");
@@ -33,18 +24,9 @@ export const SettingsTabs = (props: Props<{
             </button>
           ))}
         </div>
-        <div class="settings-layout" role="tabpanel" id="settings-panel-design" aria-labelledby="settings-tab-design"
-          data-settings-panel="design" hidden={panel.bind.designHidden}>
-          <DesignPanel theme={props.bind.theme} />
-        </div>
-        <div class="settings-layout settings-window" role="tabpanel" id="settings-panel-window" aria-labelledby="settings-tab-window"
-          data-settings-panel="window" hidden={panel.bind.windowHidden}>
-          <WindowPanel wallpaper={props.bind.wallpaper} background={props.bind.background} />
-        </div>
-        <div class="settings-shortcuts" role="tabpanel" id="settings-panel-shortcuts" aria-labelledby="settings-tab-shortcuts"
-          data-settings-panel="shortcuts" hidden={panel.bind.shortcutsHidden}>
-          <ShortcutsPanel bindings={props.bind.bindings} />
-        </div>
+        <DesignPanel theme={props.bind.theme} hidden={panel.bind.designHidden} />
+        <WindowPanel wallpaper={props.bind.wallpaper} background={props.bind.background} hidden={panel.bind.windowHidden} />
+        <ShortcutsPanel bindings={props.bind.bindings} hidden={panel.bind.shortcutsHidden} />
         <div class="settings-proofreading" role="tabpanel" id="settings-panel-proofreading" aria-labelledby="settings-tab-proofreading"
           data-settings-panel="proofreading" hidden={panel.bind.proofreadingHidden}>
           <ProofreadingPanel />

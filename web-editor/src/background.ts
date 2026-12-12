@@ -1,9 +1,8 @@
-import type { Bridge } from "./panel-bridge.ts";
-import type { WindowViewState } from "./window-view.ts";
+import type { windowStore } from "./store/window.ts";
 
 const storageKey = "poem-background";
 
-export function installBackground(panel: Bridge<WindowViewState>) {
+export function installBackground(panel: typeof windowStore.actions) {
   const root = document.documentElement;
   let transparency = 20;
   let easing = "ease";

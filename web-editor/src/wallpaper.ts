@@ -1,9 +1,6 @@
 import type { PoemDesktop } from "./types.ts";
-import type { Bridge } from "./panel-bridge.ts";
-import { pickFile } from "./pick-file.ts";
-import { type WindowViewState, wallpaperControls } from "./window-view.ts";
-
-type WindowPanel = Bridge<WindowViewState>;
+import type { windowStore } from "./store/window.ts";
+import { wallpaperControls } from "./window-view.ts";
 
 const layoutKey = "poem-wallpaper-layout";
 const enabledKey = "poem-wallpaper-enabled";
@@ -34,7 +31,7 @@ export async function saveWallpaperFile(file: File, save: (bytes: Uint8Array, ty
   }
 }
 
-export function installWallpaper(panel: WindowPanel, desktop: PoemDesktop, onChange: () => void = () => {}) {
+export function installWallpaper(panel: typeof windowStore.actions, desktop: PoemDesktop, onChange: () => void = () => {}) {
   const root = document.documentElement;
   let enabled = true;
   let hasImage = false;
@@ -56,7 +53,7 @@ export function installWallpaper(panel: WindowPanel, desktop: PoemDesktop, onCha
   layer.hidden = true;
   document.body.prepend(layer);
   let loading = false;
-  let previewSrc = "";
+  let previewSrc: string | null = null;
 
   function syncControls() {
     const width = layer.clientWidth, height = layer.clientHeight;
@@ -71,7 +68,7 @@ export function installWallpaper(panel: WindowPanel, desktop: PoemDesktop, onCha
         movableX: Math.abs(width - layer.naturalWidth * scale) >= 0.5,
         movableY: Math.abs(height - layer.naturalHeight * scale) >= 0.5,
       }),
-      previewSrc: hasImage ? previewSrc : "",
+      previewSrc,
       xText: `${layout.x}%`, yText: `${layout.y}%`,
       enabled, fit: layout.fit, x: layout.x, y: layout.y,
       naturalWidth: layer.naturalWidth, naturalHeight: layer.naturalHeight,
@@ -141,7 +138,7 @@ export function installWallpaper(panel: WindowPanel, desktop: PoemDesktop, onCha
       layer = next;
     }
     hasImage = !!url;
-    previewSrc = url ?? "";
+    previewSrc = url;
     if (!url) layer.removeAttribute("src");
     applyVisibility();
   }
@@ -150,10 +147,8 @@ export function installWallpaper(panel: WindowPanel, desktop: PoemDesktop, onCha
     syncControls();
     onChange();
   }
-  async function choose() {
+  async function choose(file: File) {
     if (!desktop.wallpaper || loading) return;
-    const file = await pickFile(wallpaperExtensions.map(extension => `.${extension}`).join(","));
-    if (!file) return;
     busy(true);
     message("");
     try {

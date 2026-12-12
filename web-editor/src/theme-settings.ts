@@ -1,10 +1,9 @@
 // エディターの見た目の設定（テーマ・配色・形・文字組み）。保存と適用、テーマの読み込み・削除を受け持つ。
 // 画面は DesignPanel スタンザが描くので、ここは DOM の入力欄を持たず、表示用の状態を panel へ流すだけにする。
 import type { EditorView } from "@codemirror/view";
+import type { designStore } from "./store/design.ts";
 import { builtinThemes } from "./builtin-themes.ts";
 import { designFields, themeListState } from "./design-view.ts";
-import type { DesignState } from "./design-view.ts";
-import type { Bridge } from "./panel-bridge.ts";
 import type { ColorCustomizations, ColorKey, FontKey, ListedTheme, NumberField, RemovedUserTheme, Settings, ShapeCustomizations, TextField } from "./theme.ts";
 import type { PoemDesktop } from "./types.ts";
 import {
@@ -49,9 +48,7 @@ function newThemeId() {
   return "user-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
 }
 
-export type DesignPanelBridge = Bridge<DesignState>;
-
-export function createThemeSettings(view: Pick<EditorView, "requestMeasure">, desktop: PoemDesktop, panel: DesignPanelBridge) {
+export function createThemeSettings(view: Pick<EditorView, "requestMeasure">, desktop: PoemDesktop, panel: typeof designStore) {
   let userThemes = readUserThemes(readJson(userThemesKey));
   let themes = themeList(builtinThemes, userThemes);
   let settings = readSettings(readJson(settingsKey), themes.map(theme => theme.id));
@@ -93,11 +90,11 @@ export function createThemeSettings(view: Pick<EditorView, "requestMeasure">, de
   }
 
   function showStatus(message: string, { failed = false, undo = false } = {}) {
-    panel.sync({ status: message, failed, statusHidden: !message, undoHidden: !undo });
+    panel.actions.sync({ status: message, failed, statusHidden: !message, undoHidden: !undo });
   }
 
   function syncResetButtons() {
-    panel.sync({
+    panel.actions.sync({
       resetColorsDisabled: !Object.keys(customizations()).length,
       resetShapeDisabled: !Object.keys(shapeCustomizations()).length,
     });
@@ -129,9 +126,9 @@ export function createThemeSettings(view: Pick<EditorView, "requestMeasure">, de
       shapeValues[key] = String(themeRadius ?? shape[key]);
     }
     syncResetButtons();
-    panel.sync({
+    panel.actions.sync({
       ...designFields(placeholders), ...themeListState(themes),
-      selected: settings.colorTheme, values, shapeValues, revision: panel.state.revision + 1,
+      selected: settings.colorTheme, values, shapeValues, revision: panel.get().revision + 1,
     });
   }
 

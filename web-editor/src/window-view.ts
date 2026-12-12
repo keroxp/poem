@@ -9,7 +9,7 @@ export interface WindowViewState {
   yDisabled: boolean;
   centerDisabled: boolean;
   previewHidden: boolean;
-  previewSrc: string;
+  previewSrc: string | null;
   movable: boolean;
   xText: string;
   yText: string;
@@ -32,7 +32,7 @@ export interface WindowViewState {
 
 export const initialWindowState: WindowViewState = {
   toggleDisabled: true, chooseDisabled: false, removeDisabled: true, fitDisabled: true, transparencyDisabled: true,
-  xDisabled: true, yDisabled: true, centerDisabled: true, previewHidden: true, previewSrc: "", movable: false,
+  xDisabled: true, yDisabled: true, centerDisabled: true, previewHidden: true, previewSrc: null, movable: false,
   xText: "50%", yText: "50%", transparencyText: "20%",
   status: "", statusHidden: true, failed: false, backgroundStatus: "", backgroundStatusHidden: true,
   enabled: true, fit: "cover", x: 50, y: 50, transparency: 20, naturalWidth: 0, naturalHeight: 0,

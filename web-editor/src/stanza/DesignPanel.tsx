@@ -1,7 +1,7 @@
-import { css, defineCommand, defineEach, defineRef, defineStore, html, type Props, type StanzaDefinition } from "poetic";
+import { defineCommand, defineEach, defineRef, defineStore, html, type Props, type StanzaDefinition } from "poetic";
+import { onFile } from "./file-input.ts";
 import type { FieldGroup, FieldRow } from "@/design-view.ts";
 import { designCommands } from "@/settings-commands.ts";
-import { pickFile } from "@/pick-file.ts";
 import { designStore } from "@/store/design.ts";
 import type { ThemeSettings } from "@/theme-settings.ts";
 
@@ -39,7 +39,7 @@ const SettingField = (props: Props<{ field: FieldRow }>): StanzaDefinition => {
 
       use(input).addEventListener("input", () => {
         const { kind, key, color } = current();
-        if (kind === "color") use(colorInput).send({ color, value: use(input).value });
+        if (kind === "color" && color) use(colorInput).send({ color, value: use(input).value });
         else if (kind === "shape" && use(input).value !== "" && Number.isFinite(Number(use(input).value))) {
           use(shapeInput).send({ key, value: Number(use(input).value) });
         }
@@ -66,9 +66,9 @@ const SettingGroup = (props: Props<{ group: FieldGroup }>): StanzaDefinition => 
 };
 
 /** 設定の「エディター」タブ。操作は ThemeSettings（theme-settings.ts）に渡し、表示は ストアの状態から描く。 */
-export const DesignPanel = (props: Props<{ theme: ThemeSettings }>): StanzaDefinition => {
+export const DesignPanel = (props: Props<{ hidden: boolean; theme: ThemeSettings }>): StanzaDefinition => {
   const panel = defineStore(designStore);
-  const importTheme = defineCommand(designCommands.importTheme);
+  const fileInput = defineRef("input");
   const undoDelete = defineCommand(designCommands.undoDelete);
   const deleteTheme = defineCommand(designCommands.deleteTheme);
   const resetColors = defineCommand(designCommands.resetColors);
@@ -87,7 +87,8 @@ export const DesignPanel = (props: Props<{ theme: ThemeSettings }>): StanzaDefin
   const groups = defineEach(panel, state => state.groups, group => group.name);
   return {
     view: html(
-      <div class="settings-design-body">
+      <div class="settings-layout" role="tabpanel" id="settings-panel-design" aria-labelledby="settings-tab-design"
+        data-settings-panel="design" hidden={props.bind.hidden}>
         <div class="settings-fields">
           <fieldset class="theme-library"><legend>テーマ</legend>
             <label><span>テーマ</span>
@@ -110,7 +111,9 @@ export const DesignPanel = (props: Props<{ theme: ThemeSettings }>): StanzaDefin
                 ))}
               </ul>
               <p class="theme-empty" hidden={panel.bind.emptyHidden}>テーマの JSON を読み込むと、ここに追加されます。</p>
-              <button type="button" onClick={importTheme.send}>JSONから読み込む…</button>
+              <label class="file-button">JSONから読み込む…
+                <input ref={fileInput} type="file" accept="application/json,.json" />
+              </label>
             </div>
             <div class="theme-status" data-failed={panel.bind.failed} role="status" hidden={panel.bind.statusHidden}>
               <span>{panel.bind.status}</span>
@@ -142,8 +145,6 @@ export const DesignPanel = (props: Props<{ theme: ThemeSettings }>): StanzaDefin
         </div>
       </div>,
     ),
-    // 親の .settings-layout（グリッド）の直接の子として並べる。
-    style: css`:scope { display: contents; }`,
     connect: ({ use, signal }) => {
       const theme = () => use(props).theme;
       // 選択肢は描き直された後に届くので、選び直しは購読の中で行う。
@@ -152,9 +153,7 @@ export const DesignPanel = (props: Props<{ theme: ThemeSettings }>): StanzaDefin
       writeSelected();
 
       use(select).addEventListener("change", () => theme().selectTheme(use(select).value), { signal });
-      use(importTheme).handle(() => {
-        void pickFile("application/json,.json").then(file => file && theme().importTheme(file)).catch(console.error);
-      }, { signal });
+      onFile(use(fileInput), signal, file => theme().importTheme(file));
       use(undoDelete).handle(() => theme().undoDelete(), { signal });
       use(deleteTheme).handle(({ id }) => theme().deleteTheme(id), { signal });
       use(resetColors).handle(() => theme().resetColors(), { signal });

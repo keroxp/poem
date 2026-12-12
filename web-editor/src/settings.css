@@ -188,7 +188,7 @@
 .settings-field-list { display: contents; }
 .settings-fields legend { padding-inline: 4px; font-weight: 650; }
 
-.settings-fields label {
+.settings-fields label:where(:not(.file-button)) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(84px, 44%);
   align-items: center;
@@ -196,7 +196,7 @@
   min-height: 28px;
 }
 
-.settings-fields input, .settings-fields select {
+.settings-fields input:where(:not([type="file"])), .settings-fields select {
   width: 100%;
   min-height: var(--control-height-field);
   border: var(--theme-border-width) solid var(--border);
@@ -209,7 +209,16 @@
 
 .settings-fields input[type="color"] { justify-self: end; max-width: 57px; padding: 2px; cursor: pointer; }
 .settings-fields select { appearance: auto; }
-.settings-fields button { justify-self: start; font-size: 0.8125rem; }
+/* ネイティブのファイル欄をフォーカス可能なままラベルで操作する。 */
+.file-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.file-button input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+.file-button, .settings-fields button { justify-self: start; font-size: 0.8125rem; }
 
 .settings-preview {
   position: sticky;
@@ -243,8 +252,6 @@
 
 .settings-preview .note-inline-code { color: var(--editor-code-text); background: var(--editor-code-background); font-family: var(--editor-code-font); }
 
-/* 設定の中身（SettingsTabs スタンザ）の入れ物。タブの帯と中身を、ダイアログ直下の並びのまま保つ。 */
-[data-settings-body] { display: contents; }
 .settings-tabs {
   flex: none;
   display: flex;
@@ -303,6 +310,7 @@
   font-size: 0.875rem;
 }
 .shortcut-combo { display: inline-flex; align-items: center; gap: 3px; }
+.shortcut-symbols { position: absolute; }
 .shortcut-chip { font: inherit; }
 .shortcut-chip[data-kind="cap"] {
   display: inline-grid;

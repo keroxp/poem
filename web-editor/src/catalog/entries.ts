@@ -34,7 +34,7 @@ export const entries = [
     states: "通常・hover・focus-visible・disabled（共通opacity .52、hover無効）。",
     note: "ダイアログ内の確定・補助・破壊的操作はdialog.cssの共通クラス。その他の配置箇所は別定義。",
     sources: [
-      src("style.css", "button, .editor-actions summary"),
+      src("style.css", "button, .file-button, .editor-actions summary"),
       src("dialog.css", ".app-dialog [data-destructive]"),
     ],
   },
@@ -347,7 +347,7 @@ export const entries = [
     states: "通常・disabled・focus-visible・aria-invalid（ui.cssの共通状態）",
     note: "入力のfocus・disabled・aria-invalidはui.cssの共通状態。",
     sources: [
-      src("settings.css", ".settings-fields input, .settings-fields select {"),
+      src("settings.css", ".settings-fields input:where(:not([type=\"file\"])), .settings-fields select {"),
       src("dialog.css", ".dialog-content input {"),
       src("style.css", ".find-input {"),
     ],
@@ -366,7 +366,7 @@ export const entries = [
     note: "checkboxとrangeの見た目にはブラウザ差がある。独自switch部品はない。",
     sources: [
       src("style.css", "select {"),
-      src("settings.css", ".settings-fields label {"),
+      src("settings.css", ".settings-fields label:where(:not(.file-button)) {"),
       src("settings.css", '.settings-fields input[type="color"]'),
     ],
     height: 280,

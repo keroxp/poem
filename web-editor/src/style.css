@@ -307,7 +307,7 @@ select {
   font-size: 1em;
 }
 
-button, .editor-actions summary {
+button, .file-button, .editor-actions summary {
   border: var(--theme-border-width) solid var(--border);
   border-radius: var(--theme-control-radius);
   padding: 0.36rem 0.55rem;

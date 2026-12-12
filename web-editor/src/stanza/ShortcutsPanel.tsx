@@ -1,54 +1,44 @@
-import { css, defineCommand, defineEach, defineRef, defineStore, html, type Props, type StanzaDefinition } from "poetic";
+import { defineCommand, defineEach, defineRef, defineStore, html, type Props, type StanzaDefinition } from "poetic";
 import type { createBindings } from "@/keybindings.ts";
 import { assignable, formatKey, recordedKey, reservedKey } from "@/keybindings.ts";
 import { shortcutCommands } from "@/settings-commands.ts";
-import { icon } from "./icon.ts";
-import { keySymbols, shortcutsViewState, type Chip, type ShortcutRowState, type ShortcutsViewInput } from "@/shortcut-view.ts";
+import { iconAttributes } from "@/icons.ts";
+import { icon, iconShapes } from "./icon.ts";
+import { keySymbols, shortcutsViewState, type ShortcutGroupState, type ShortcutRowState, type ShortcutsViewInput } from "@/shortcut-view.ts";
 import { settingsStore } from "@/store/settings.ts";
 import { shortcutsStore } from "@/store/shortcuts.ts";
 
 const symbolIcons = [...new Set(Object.values(keySymbols).map(symbol => symbol.icon))];
 
 /** コマンド1行。キー欄を押すと録画を始め、右のボタンは編集か初期値への復帰になる。 */
-const ShortcutRow = (props: Props<{
-  id: string;
-  label: string;
-  customized: boolean;
-  recording: boolean;
-  empty: boolean;
-  error: boolean;
-  chips: Chip[];
-  keysLabel: string;
-  keysTitle: string;
-  resets: boolean;
-  actionLabel: string;
-}>): StanzaDefinition => {
+const ShortcutRow = (props: Props<{ row: ShortcutRowState }>): StanzaDefinition => {
+  const row = props.bind.row.bind;
   const panel = defineStore(shortcutsStore);
   const start = defineCommand(shortcutCommands.start);
   const act = defineCommand(shortcutCommands.act);
   const keys = defineRef("button");
-  const chips = defineEach(props, p => p.chips, chip => chip.key);
+  const chips = defineEach(props, p => p.row.chips, chip => chip.key);
   return {
     view: html(
-      <div class="shortcut-row" data-command={props.bind.id} data-customized={props.bind.customized}>
-        <span>{props.bind.label}</span>
-        <button ref={keys} type="button" class="shortcut-keys" title={props.bind.keysTitle} aria-label={props.bind.keysLabel}
-          data-recording={props.bind.recording} data-empty={props.bind.empty} data-error={props.bind.error}
-          onClick={start.send.with({ id: props.bind.id })}>
+      <div class="shortcut-row" data-command={row.id} data-customized={row.customized}>
+        <span>{row.label}</span>
+        <button ref={keys} type="button" class="shortcut-keys" title={row.keysTitle} aria-label={row.keysLabel}
+          data-recording={row.recording} data-empty={row.empty} data-error={row.error}
+          onClick={start.send.with({ id: row.id })}>
           <span class="shortcut-combo">
             {chips.map(chip => (
               <kbd class="shortcut-chip" data-kind={chip.bind.kind} aria-label={chip.bind.name}>
-                {symbolIcons.map(name => icon(name, { present: chip.bind.icon.is(name) }))}
+                <svg {...iconAttributes} present={chip.bind.href.is(null).not()}><use href={chip.bind.href} /></svg>
                 <span>{chip.bind.text}</span>
               </kbd>
             ))}
           </span>
         </button>
-        <button type="button" class="list-row-action" data-recording={props.bind.recording}
-          title={props.bind.actionLabel} aria-label={props.bind.actionLabel}
-          onClick={act.send.with({ id: props.bind.id })}>
-          {icon("reset", { present: props.bind.resets })}
-          {icon("edit", { present: props.bind.resets.not() })}
+        <button type="button" class="list-row-action" data-recording={row.recording}
+          title={row.actionLabel} aria-label={row.actionLabel}
+          onClick={act.send.with({ id: row.id })}>
+          {icon("reset", { present: row.resets })}
+          {icon("edit", { present: row.resets.not() })}
         </button>
       </div>,
     ),
@@ -60,25 +50,20 @@ const ShortcutRow = (props: Props<{
         const { id, n } = use(panel).get().focus;
         if (n === seen) return;
         seen = n;
-        if (id === use(props).id) use(keys).focus();
+        if (id === use(props).row.id) use(keys).focus();
       }, { signal });
     },
   };
 };
 
-const ShortcutGroup = (props: Props<{
-  name: string;
-  rows: ShortcutRowState[];
-}>): StanzaDefinition => {
-  const rows = defineEach(props, p => p.rows, row => row.id);
+const ShortcutGroup = (props: Props<{ group: ShortcutGroupState }>): StanzaDefinition => {
+  const rows = defineEach(props, p => p.group.rows, row => row.id);
   return {
     view: html(
       <fieldset class="shortcut-group">
-        <legend>{props.bind.name}</legend>
+        <legend>{props.bind.group.bind.name}</legend>
         <div class="shortcut-rows">
-        {rows.map(row => <ShortcutRow id={row.bind.id} label={row.bind.label} customized={row.bind.customized} recording={row.bind.recording}
-          empty={row.bind.empty} error={row.bind.error} chips={row.bind.chips} keysLabel={row.bind.keysLabel}
-          keysTitle={row.bind.keysTitle} resets={row.bind.resets} actionLabel={row.bind.actionLabel} />)}
+          {rows.map(row => <ShortcutRow row={row.value} />)}
         </div>
       </fieldset>,
     ),
@@ -88,7 +73,7 @@ const ShortcutGroup = (props: Props<{
 type Bindings = ReturnType<typeof createBindings>;
 
 /** 設定の「キーボードショートカット」タブ。キーの録画・衝突の判定・保存もここで行う。 */
-export const ShortcutsPanel = (props: Props<{ bindings: Bindings }>): StanzaDefinition => {
+export const ShortcutsPanel = (props: Props<{ hidden: boolean; bindings: Bindings }>): StanzaDefinition => {
   const panel = defineStore(shortcutsStore);
   const settings = defineStore(settingsStore);
   const resetAll = defineCommand(shortcutCommands.resetAll);
@@ -97,16 +82,18 @@ export const ShortcutsPanel = (props: Props<{ bindings: Bindings }>): StanzaDefi
   const groups = defineEach(panel, state => state.groups, group => group.name);
   return {
     view: html(
-      <div class="shortcut-panel">
+      <div class="settings-shortcuts" role="tabpanel" id="settings-panel-shortcuts" aria-labelledby="settings-tab-shortcuts"
+        data-settings-panel="shortcuts" hidden={props.bind.hidden}>
+        <svg width="0" height="0" aria-hidden="true" class="shortcut-symbols">
+          <defs>{symbolIcons.map(name => <g id={"shortcut-" + name}>{iconShapes(name)}</g>)}</defs>
+        </svg>
         <p class="shortcut-help">キーをクリックして、割り当てたいキーの組み合わせを押します。Esc で取り消します。</p>
         <div class="shortcut-groups">
-          {groups.map(group => <ShortcutGroup name={group.bind.name} rows={group.bind.rows} />)}
+          {groups.map(group => <ShortcutGroup group={group.value} />)}
         </div>
         <button type="button" class="shortcut-reset" disabled={panel.bind.resetDisabled} onClick={resetAll.send}>すべて初期値に戻す</button>
       </div>,
     ),
-    // 親の .settings-shortcuts（グリッド）の直接の子として並べる。
-    style: css`:scope { display: contents; }`,
     connect: ({ use, signal }) => {
       const bindings = use(props).bindings;
       const store = use(panel).actions;

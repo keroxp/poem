@@ -1,7 +1,9 @@
 // バーのボタンから開く、1つを選ぶメニュー(道具の場所の変更・見出しの段階など)。
 // メニューは .tool-menu.list-view の1つの要素を使い回し、選択中の項目にチェックを付ける。
-// 項目の描画は RadioMenu スタンザ（初回に Poetic ごと遅延読み込み）、位置・開閉・キー操作はここで持つ。
+// 項目の描画は RadioMenu スタンザ（初回に遅延読み込み）、位置・開閉・キー操作はここで持つ。
 // 外側のクリックと Escape で閉じ、↑↓ で項目を移る。
+
+import { root } from "./poetic-root.ts";
 
 export interface RadioMenuItem<T> { value: T; label: string }
 export interface RadioMenuOptions<T> {
@@ -22,8 +24,8 @@ export function createRadioMenu() {
   let pick: (key: string) => void = () => {};
   let ready: Promise<typeof import("./store/radio-menu.ts")> | undefined;
   const load = () => ready ??= (async () => {
-    const [{ root }, { RadioMenu }, store] = await Promise.all([
-      import("./poetic-root.ts"), import("./stanza/RadioMenu.tsx"), import("./store/radio-menu.ts"),
+    const [{ RadioMenu }, store] = await Promise.all([
+      import("./stanza/RadioMenu.tsx"), import("./store/radio-menu.ts"),
     ]);
     root.mount(RadioMenu, menu, { props: { pick: key => pick(key) } });
     return store;

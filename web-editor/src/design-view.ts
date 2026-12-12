@@ -1,33 +1,31 @@
 import { groups, shapeFields, type ListedTheme } from "./theme.ts";
 
-/** エディタータブの入力欄1つ分。種類ごとに使う属性だけ入っていて、使わないものは空文字。 */
+/** エディタータブの入力欄1つ分。種類ごとに使う属性だけを指定する。 */
 export interface FieldRow {
   key: string;
   label: string;
   kind: "color" | "number" | "text" | "shape";
   /** input の type。 */
   inputType: "color" | "number" | "text";
-  /** フォント欄の候補（datalist の id）。ほかは空。 */
-  list: string;
+  /** フォント欄の候補（datalist の id）。 */
+  list?: string;
   /** 色の項目が指すテーマの色名。 */
-  color: string;
-  min: string;
-  max: string;
-  step: string;
+  color?: string;
+  min?: string;
+  max?: string;
+  step?: string;
   /** フォント欄の薄い字（テーマが使うフォント）。 */
-  placeholder: string;
+  placeholder?: string;
 }
 
 export interface FieldGroup { name: string; fields: FieldRow[] }
-
-const blank = { color: "", min: "", max: "", step: "", placeholder: "", list: "" };
 
 /** 設定項目の定義から、グループごとの入力欄を作る。 */
 export function fieldGroups(placeholders: Readonly<Record<string, string>> = {}): FieldGroup[] {
   return Object.entries(groups).map(([name, fields]) => ({
     name,
     fields: Object.entries(fields).map(([key, field]): FieldRow => {
-      const row = { ...blank, key, label: field.label };
+      const row = { key, label: field.label };
       if (field.type === "color") return { ...row, kind: "color", inputType: "color", color: field.key };
       if (field.type === "number") return { ...row, kind: "number", inputType: "number", min: String(field.min), max: String(field.max), step: String(field.step) };
       return { ...row, kind: "text", inputType: "text", list: "editor-font-suggestions", placeholder: placeholders[key] ?? field.placeholder };
@@ -38,7 +36,7 @@ export function fieldGroups(placeholders: Readonly<Record<string, string>> = {})
 /** 角丸・余白・枠線の入力欄。旧テーマの互換キー（分割境界の余白）は表示しない。 */
 export function shapeRows(): FieldRow[] {
   return Object.entries(shapeFields).filter(([key]) => key !== "explorerSplitGap").map(([key, field]): FieldRow => ({
-    ...blank, key, label: field.label, kind: "shape", inputType: "number", min: String(field.min), max: String(field.max),
+    key, label: field.label, kind: "shape", inputType: "number", min: String(field.min), max: String(field.max),
   }));
 }
 

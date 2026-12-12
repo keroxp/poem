@@ -26,14 +26,14 @@
   vertical-align: middle;
 }
 
-button { min-height: var(--control-height-normal); }
-button:enabled:hover, .editor-actions summary:hover { border-color: var(--markup); }
+button, .file-button { min-height: var(--control-height-normal); }
+button:enabled:hover, .file-button:has(:enabled):hover, .editor-actions summary:hover { border-color: var(--markup); }
 .bar-button:enabled:hover, .bar-button[aria-haspopup][aria-expanded="true"] {
   border-color: var(--border);
   background: var(--surface);
   color: var(--text);
 }
-:is(button, summary, input, select, textarea):focus-visible {
+:is(button, summary, input, select, textarea):focus-visible, .file-button:has(:focus-visible) {
   outline: var(--control-focus-width) solid var(--accent);
   outline-offset: var(--control-focus-offset);
 }
@@ -57,7 +57,7 @@ button:enabled:hover, .editor-actions summary:hover { border-color: var(--markup
   color: var(--accent);
   background: var(--control-active-background);
 }
-button:disabled { opacity: var(--control-disabled-opacity); cursor: default; }
+button:disabled, .file-button:has(:disabled) { opacity: var(--control-disabled-opacity); cursor: default; }
 :is(input, select, textarea):disabled { opacity: var(--control-disabled-opacity); cursor: default; }
 :is(input, select, textarea)[aria-invalid]:not([aria-invalid="false"]) { border-color: var(--error); }
 :is(input, select, textarea)[aria-invalid]:not([aria-invalid="false"]):focus-visible { outline-color: var(--error); }

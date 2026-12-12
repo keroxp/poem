@@ -4,16 +4,14 @@ import { installWallpaper } from "./wallpaper.ts";
 import { installBackground } from "./background.ts";
 import type { EditorView } from "@codemirror/view";
 import { $ } from "./dom.ts";
-import { initialDesignState, themeListState } from "./design-view.ts";
 import type { createBindings } from "./keybindings.ts";
 import type { PoemDesktop } from "./types.ts";
 import { formatKey } from "./keybindings.ts";
-import { builtinThemes } from "./builtin-themes.ts";
-import { createBridge } from "./panel-bridge.ts";
+import { designStore } from "./store/design.ts";
+import { windowStore } from "./store/window.ts";
+import { settingsStore } from "./store/settings.ts";
 import { mountSettingsTabs } from "./settings-tabs.ts";
 import { createThemeSettings } from "./theme-settings.ts";
-import { themeList } from "./theme.ts";
-import { initialWindowState } from "./window-view.ts";
 
 const tabKey = "poem-settings-tab";
 const tabNames = ["design", "window", "shortcuts", "proofreading"];
@@ -21,15 +19,12 @@ const tabNames = ["design", "window", "shortcuts", "proofreading"];
 export function installEditorSettings(view: Pick<EditorView, "focus" | "requestMeasure">, desktop: PoemDesktop, bindings: ReturnType<typeof createBindings>,
   { onBackdropChange = () => {} }: { onBackdropChange?: (active: boolean) => void } = {}) {
   const dialog = $<HTMLDialogElement>("#editor-settings");
-  // 壁紙・背景・テーマの状態は起動直後から動かす。画面（Poetic）は、設定を初めて開くときに読み込んで載せる。
-  const windowBridge = createBridge(initialWindowState);
-  const designBridge = createBridge({ ...initialDesignState(), ...themeListState(themeList(builtinThemes, [])) });
+  // 壁紙・背景・テーマの状態は起動直後から動かす。設定画面は、設定を初めて開くときに読み込んで載せる。
   let lastTab = "design";
   try {
     const saved = localStorage.getItem(tabKey);
     if (tabNames.includes(saved!)) lastTab = saved!;
   } catch { /* この起動中の選択を保持する。 */ }
-  const tabBridge = createBridge({ tab: lastTab, session: 0 });
 
   // 下部バーのボタンで壁紙を切り替える。壁紙がなければ設定のウィンドウタブを開く。
   const backdropButton = document.querySelector<HTMLButtonElement>("[data-toggle-backdrop]");
@@ -43,15 +38,15 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     backdropButton.hidden = false;
     backdropButton.setAttribute("aria-pressed", String(active));
   };
-  const background = installBackground(windowBridge);
-  const wallpaper = installWallpaper(windowBridge, desktop, syncBackdropButton);
+  const background = installBackground(windowStore.actions);
+  const wallpaper = installWallpaper(windowStore.actions, desktop, syncBackdropButton);
   ready = true;
   syncBackdropButton();
-  const theme = createThemeSettings(view, desktop, designBridge);
+  const theme = createThemeSettings(view, desktop, designStore);
 
   let mounted: Promise<void> | undefined;
-  const mountTabs = () => mounted ??= mountSettingsTabs($("[data-settings-body]", dialog), {
-    theme, wallpaper, background, bindings, design: designBridge, window: windowBridge, tab: tabBridge,
+  const mountTabs = () => mounted ??= mountSettingsTabs(dialog, {
+    theme, wallpaper, background, bindings,
     selected(tab) {
       lastTab = tab;
       try { localStorage.setItem(tabKey, tab); } catch { /* この起動中は保持する。 */ }
@@ -117,8 +112,8 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
   function open(tab = lastTab) {
     if (dialog.open) return;
     theme.reset();
-    tabBridge.sync({ tab, session: tabBridge.state.session + 1 });
-    // 初回は Poetic の読み込みを待ってから開く。中身のない枠を見せない。
+    settingsStore.actions.open(tab);
+    // 初回は設定画面の読み込みを待ってから開く。中身のない枠を見せない。
     mountTabs().then(() => settingsSurface.show()).catch(console.error);
   }
 
