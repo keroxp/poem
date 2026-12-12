@@ -52,7 +52,8 @@ const ShortcutRow = (props: Props<{
         </button>
       </div>,
     ),
-    // クリックのあとの描き直しが済んでから、操作した行のキー欄へフォーカスを戻す。
+    // 子スタンザの要素は親から触れないので、ストア経由の指示で操作した行のキー欄へフォーカスを戻す。
+    // store.sync の直後に DOM は最新になるので、描画待ちはしない。
     connect: ({ use, signal }) => {
       let seen = use(panel).get().focus.n;
       use(panel).subscribe(() => {

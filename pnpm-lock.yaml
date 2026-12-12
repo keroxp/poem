@@ -201,8 +201,8 @@ importers:
         specifier: ^11.12.0
         version: 11.12.0
       poetic:
-        specifier: github:keroxp/poetic#60b4c4c1f8b61a48577be6947a8145b725677786
-        version: https://codeload.github.com/keroxp/poetic/tar.gz/60b4c4c1f8b61a48577be6947a8145b725677786(@types/node@26.6.11)
+        specifier: github:keroxp/poetic#d94fcc5c769618a04716571f46df8eef4620bdbe
+        version: https://codeload.github.com/keroxp/poetic/tar.gz/d94fcc5c769618a04716571f46df8eef4620bdbe(vite@8.4.1(@types/node@26.6.11))
     devDependencies:
       '@electron/packager':
         specifier: 20.3.1
@@ -754,9 +754,14 @@ packages:
     resolution: {integrity: sha512-ZIfcLJC+7E7FBFnDxm9MPmt7D+DidyQ26lewieO75AdhA2ayMtsJSES0iWzqJQbcVRSrTufQoy0DR94xHue0oA==}
     engines: {node: '>=10.4.0'}
 
-  poetic@https://codeload.github.com/keroxp/poetic/tar.gz/60b4c4c1f8b61a48577be6947a8145b725677786:
-    resolution: {gitHosted: true, integrity: sha512-3IAy0hegumGa4GwPOFocJAwHKdicrTFtQLt1ubA+J/bcaljdmKfTHXyyQqWCpbLi+1mr3wbMcJM2aXCLKFtJdQ==, tarball: https://codeload.github.com/keroxp/poetic/tar.gz/60b4c4c1f8b61a48577be6947a8145b725677786}
+  poetic@https://codeload.github.com/keroxp/poetic/tar.gz/d94fcc5c769618a04716571f46df8eef4620bdbe:
+    resolution: {gitHosted: true, integrity: sha512-LZ7Sk7a7Q34wRzFl62zpTI2Iulb63TRIRMoalUmoyhPVe0j8t2/P3mUtDMDPRRkfBaK5EYtBbUdnUYanpq+l1w==, tarball: https://codeload.github.com/keroxp/poetic/tar.gz/d94fcc5c769618a04716571f46df8eef4620bdbe}
     version: 0.1.0
+    peerDependencies:
+      vite: '>=8'
+    peerDependenciesMeta:
+      vite:
+        optional: true
 
   postcss@8.5.34:
     resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
@@ -1306,22 +1311,9 @@ snapshots:
       base64-js: 1.5.1
       xmlbuilder: 15.1.1
 
-  poetic@https://codeload.github.com/keroxp/poetic/tar.gz/60b4c4c1f8b61a48577be6947a8145b725677786(@types/node@26.6.11):
+  poetic@https://codeload.github.com/keroxp/poetic/tar.gz/d94fcc5c769618a04716571f46df8eef4620bdbe(vite@8.4.1(@types/node@26.6.11)):
     optionalDependencies:
       vite: 8.4.1(@types/node@26.6.11)
-    transitivePeerDependencies:
-      - '@types/node'
-      - '@vitejs/devtools'
-      - esbuild
-      - jiti
-      - less
-      - sass
-      - sass-embedded
-      - stylus
-      - sugarss
-      - terser
-      - tsx
-      - yaml
 
   postcss@8.5.34:
     dependencies:

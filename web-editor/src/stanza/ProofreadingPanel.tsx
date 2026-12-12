@@ -82,17 +82,14 @@ export const ProofreadingPanel = (): StanzaDefinition => {
         const wasFooter = use(clearButton).contains(document.activeElement);
         store.sync(ruleListState(notationRules.rules, use(filter).value, limit));
         if (focusKey === undefined && !wasFooter) return;
-        // 描き直しは操作の後に行われるので、その後で戻す。
-        queueMicrotask(() => {
-          const now = use(panel).get().rows.map(row => row.key);
-          if (focusKey === undefined) {
-            if (!use(clearButton).contains(document.activeElement) && now.length === 0) use(filter).focus();
-            return;
-          }
-          // 削除された行の位置を引き継ぐ。末尾なら前の行、一覧が空なら絞り込み欄へ戻す。
-          const target = now.includes(focusKey) ? focusKey : now[Math.min(focused, now.length - 1)];
-          (target === undefined ? use(filter) : list.ref(target, removeButton) ?? use(filter)).focus();
-        });
+        const now = use(panel).get().rows.map(row => row.key);
+        if (focusKey === undefined) {
+          if (!use(clearButton).contains(document.activeElement) && now.length === 0) use(filter).focus();
+          return;
+        }
+        // 削除された行の位置を引き継ぐ。末尾なら前の行、一覧が空なら絞り込み欄へ戻す。
+        const target = now.includes(focusKey) ? focusKey : now[Math.min(focused, now.length - 1)];
+        (target === undefined ? use(filter) : list.ref(target, removeButton) ?? use(filter)).focus();
       }
 
       // 反映して、保存できなかったときはその旨を知らせる。
