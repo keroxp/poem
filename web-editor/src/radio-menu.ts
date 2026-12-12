@@ -1,7 +1,6 @@
-import { iconMarkup } from "./icons.ts";
-
 // バーのボタンから開く、1つを選ぶメニュー(道具の場所の変更・見出しの段階など)。
 // メニューは .tool-menu.list-view の1つの要素を使い回し、選択中の項目にチェックを付ける。
+// 項目の描画は RadioMenu スタンザ（初回に Poetic ごと遅延読み込み）、位置・開閉・キー操作はここで持つ。
 // 外側のクリックと Escape で閉じ、↑↓ で項目を移る。
 
 export interface RadioMenuItem<T> { value: T; label: string }
@@ -20,6 +19,18 @@ export function createRadioMenu() {
   menu.hidden = true;
   document.body.append(menu);
   let owner: HTMLElement | null = null;
+  let pick: (key: string) => void = () => {};
+  let ready: Promise<typeof import("./store/radio-menu.ts")> | undefined;
+  const load = () => ready ??= (async () => {
+    const [{ root }, { RadioMenu }, store] = await Promise.all([
+      import("./poetic-root.ts"), import("./stanza/RadioMenu.tsx"), import("./store/radio-menu.ts"),
+    ]);
+    root.mount(RadioMenu, menu, { props: { pick: key => pick(key) } });
+    return store;
+  })().catch(error => {
+    ready = undefined;
+    throw error;
+  });
 
   function close() {
     menu.hidden = true;
@@ -27,27 +38,21 @@ export function createRadioMenu() {
     owner = null;
   }
 
-  function open<T>(button: HTMLElement, { items, current, select, align = "end" }: RadioMenuOptions<T>) {
+  async function open<T>(button: HTMLElement, { items, current, select, align = "end" }: RadioMenuOptions<T>) {
     close();
     owner = button;
     button.setAttribute("aria-expanded", "true");
-    menu.replaceChildren(...items.map(({ value, label }) => {
-      const item = document.createElement("button");
-      item.type = "button";
-      item.className = "list-row";
-      item.setAttribute("role", "menuitemradio");
-      item.setAttribute("aria-checked", String(current === value));
-      item.textContent = label;
-      const mark = document.createElement("span");
-      mark.className = "menu-check list-row-icon";
-      mark.innerHTML = iconMarkup("check");
-      item.prepend(mark);
-      item.addEventListener("click", () => {
-        close();
-        select(value);
-      });
-      return item;
-    }));
+    const { radioMenuStore } = await load().catch(error => {
+      if (owner === button) close();
+      throw error;
+    });
+    // 読み込み中に閉じられた、または別のボタンから開き直された。
+    if (owner !== button) return;
+    pick = key => {
+      close();
+      select(items[Number(key)]!.value);
+    };
+    radioMenuStore.actions.show(items.map(({ label }, index) => ({ key: String(index), label, checked: current === items[index]!.value })));
     menu.hidden = false;
     const box = button.getBoundingClientRect();
     const width = menu.offsetWidth;
@@ -77,7 +82,7 @@ export function createRadioMenu() {
       close();
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      const items = [...menu.children] as HTMLElement[];
+      const items = [...menu.querySelectorAll<HTMLElement>(".list-row")];
       const at = items.indexOf(document.activeElement as HTMLElement);
       items[(at + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]!.focus();
     }

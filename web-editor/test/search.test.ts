@@ -6,7 +6,7 @@ import type { TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { Row, Span } from "../src/note.ts";
 import { createNote, plain, readRow } from "../src/note.ts";
-import { countMatches } from "../src/search.ts";
+import { countMatches } from "../src/search-count.ts";
 
 const row = (text: string, spans?: Span[]): Row => ({ text, style: plain, spans });
 
