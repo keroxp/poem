@@ -153,16 +153,20 @@ function sameBlock(style: RowStyle, other: RowStyle) {
 }
 
 // トピックが1つもないときだけ、タイトルより後で最初に現れる階層も種類もない空の行を返す。トピックが書かれる場所として案内する。
+// リストの直後の空行は、リストを抜けたときに入る区切りなので、ほかに空行があればそちらを優先する(キャレットは区切りの下に置かれる)。
 export function firstEmptyTopic(state: EditorState, rows: Parameters<typeof lineStyle>[0]) {
-  let empty = 0;
+  let empty = 0, separator = 0;
   for (let n = 2; n <= state.doc.lines; n++) {
     const line = state.doc.line(n);
     const style = lineStyle(rows, line.from);
     if (style.kind !== "text" || style.depth) continue;
     if (line.text.trim()) return 0;
-    if (!empty && !line.length) empty = n;
+    if (line.length) continue;
+    const above = n > 2 ? lineStyle(rows, state.doc.line(n - 1).from) : undefined;
+    if (above?.kind === "text" && above.depth) separator ||= n;
+    else empty ||= n;
   }
-  return empty;
+  return empty || separator;
 }
 
 function decorateRow(decorations: Range<Decoration>[], state: EditorState, line: { number: number; from: number; length: number }, rows: Parameters<typeof lineStyle>[0], style: RowStyle, emptyTopic: number) {
