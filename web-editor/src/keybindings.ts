@@ -25,7 +25,7 @@ export const commands: Command[] = [
   { id: "emphasis", group: "文字装飾", label: "傍点", keys: ["Mod-Shift-e"] },
   { id: "ruby", group: "文字装飾", label: "ルビを編集", keys: ["Mod-Shift-r"] },
   { id: "strike", group: "文字装飾", label: "取り消し線", keys: [] },
-  { id: "inline-code", group: "文字装飾", label: "インラインコード", keys: [] },
+  { id: "inline-code", group: "文字装飾", label: "インラインコード", keys: ["Mod-e"] },
   { id: "link", group: "文字装飾", label: "リンクを編集", keys: ["Mod-k"] },
   { id: "grow", group: "選択", label: "単語を選択・広げる", keys: ["Mod-d"] },
   { id: "grow-back", group: "選択", label: "単語の選択を縮める", keys: ["Mod-Shift-d"] },

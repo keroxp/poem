@@ -483,3 +483,24 @@ test("code lines carry no inline decoration", () => {
   toggleBlock(quoted, "quote");
   assert.deepEqual(quoted.row(2).spans, bold);
 });
+
+test("formatting again at the end of a run leaves it, even if the same caret is reported again", () => {
+  const view = editor([text("Title"), text("run code", 0, [{ mark: "code", from: 4, to: 8, value: true }])]);
+  view.at(2, 8);
+  assert.equal(markActive(view.state, "code"), true);
+  format(view, "code");
+  assert.equal(markActive(view.state, "code"), false);
+  view.at(2, 8);
+  assert.equal(markActive(view.state, "code"), false);
+  view.type("!");
+  assert.deepEqual(view.row(2).spans, [{ mark: "code", from: 4, to: 8, value: true }]);
+});
+
+test("moving the caret forgets the formatting chosen for the next character", () => {
+  const view = editor([text("Title"), text("run code", 0, [{ mark: "code", from: 4, to: 8, value: true }])]);
+  view.at(2, 8);
+  format(view, "code");
+  view.at(2, 7);
+  view.at(2, 8);
+  assert.equal(markActive(view.state, "code"), true);
+});
