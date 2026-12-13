@@ -10,6 +10,8 @@ export interface RadioMenuOptions<T> {
   items: RadioMenuItem<T>[];
   current: T | undefined;
   select(value: T): void;
+  /** 呼び出し側が aria-expanded を描画する場合の開閉通知。 */
+  expanded?(open: boolean): void;
   /** メニューのどちらの端をボタンにそろえるか。既定は end(右端)。 */
   align?: "start" | "end";
 }
@@ -21,6 +23,7 @@ export function createRadioMenu() {
   menu.hidden = true;
   document.body.append(menu);
   let owner: HTMLElement | null = null;
+  let setExpanded: ((open: boolean) => void) | undefined;
   let pick: (key: string) => void = () => {};
   let ready: Promise<typeof import("./store/radio-menu.ts")> | undefined;
   const load = () => ready ??= (async () => {
@@ -36,14 +39,17 @@ export function createRadioMenu() {
 
   function close() {
     menu.hidden = true;
-    owner?.setAttribute("aria-expanded", "false");
+    setExpanded?.(false);
+    setExpanded = undefined;
     owner = null;
+    pick = () => {};
   }
 
-  async function open<T>(button: HTMLElement, { items, current, select, align = "end" }: RadioMenuOptions<T>) {
+  async function open<T>(button: HTMLElement, { items, current, select, expanded, align = "end" }: RadioMenuOptions<T>) {
     close();
     owner = button;
-    button.setAttribute("aria-expanded", "true");
+    setExpanded = expanded ?? (value => button.setAttribute("aria-expanded", String(value)));
+    setExpanded(true);
     const { radioMenuStore } = await load().catch(error => {
       if (owner === button) close();
       throw error;

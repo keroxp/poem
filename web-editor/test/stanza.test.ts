@@ -32,6 +32,21 @@ test("設定画面を開く前の状態を保ち、設定・検索・メニュ�
       const module = await server.ssrLoadModule(`/src/stanza/${name}.tsx`);
       checkView(module[name]);
     }
+    const { PaneToolbar, FormatButtons, BrowserActions } = await server.ssrLoadModule("/src/stanza/Toolbar.tsx");
+    for (const component of [PaneToolbar, FormatButtons, BrowserActions]) checkView(component);
+    const { createToolbarStore } = await server.ssrLoadModule("/src/store/toolbar.ts");
+    const left = createToolbarStore(), right = createToolbarStore();
+    left.actions.sync({ bold: true, heading: "見出し2" });
+    left.actions.sync({ expanded: true });
+    const current = left.get();
+    assert.equal(current.bold, true);
+    assert.equal(current.heading, "見出し2");
+    assert.equal(current.expanded, true);
+    left.actions.sync({ bold: true });
+    assert.equal(left.get(), current);
+    assert.equal(right.get().bold, false);
+    assert.equal(right.get().heading, "本文");
+    assert.equal(right.get().expanded, false);
     const { FindingsCount } = await server.ssrLoadModule("/src/stanza/FindingsList.tsx");
     checkView(FindingsCount);
     const { outlineStore } = await server.ssrLoadModule("/src/store/outline.ts");

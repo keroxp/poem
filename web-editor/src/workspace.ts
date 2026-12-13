@@ -49,7 +49,7 @@ interface Options {
   /** そのときの文書の種類。既定は outline。 */
   mode?: NoteMode;
   /** ペインごとの文字装飾バー。見出し(タブ)と本文のあいだに置く。 */
-  toolbar?(group: Group): HTMLElement;
+  toolbar?(group: Group, signal: AbortSignal): HTMLElement;
   splitTitle(direction: SplitDirection): string;
 }
 
@@ -188,7 +188,7 @@ export function createWorkspace({ root, extensions, rows, mode: initialMode = "o
       window.addEventListener(type, event => { if (splitButton.matches(":hover")) updateSplitButton(event); }, { signal: abort.signal });
     }
     element.dataset.empty = "true";
-    if (toolbar) element.insertBefore(toolbar(group), body);
+    if (toolbar) element.insertBefore(toolbar(group, abort.signal), body);
     element.addEventListener("focusin", () => setActive(group));
     element.addEventListener("pointerdown", () => setActive(group), true);
     return group;

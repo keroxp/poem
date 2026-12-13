@@ -3,7 +3,7 @@ import { EditorState, Prec } from "@codemirror/state";
 import type { Extension } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, scrollPastEnd } from "@codemirror/view";
 import { $, $$ } from "./dom.ts";
-import type { Mark, NoteMode, Row } from "./note.ts";
+import type { NoteMode, Row } from "./note.ts";
 import { copiedRows, forgetCopy, pasteRich, rememberCopy, toHtml } from "./clipboard.ts";
 import { searchExtension, searchKeymap } from "./search.ts";
 import { handleLinkClick, noteDecorations } from "./decorations.ts";
@@ -40,6 +40,8 @@ import { clampSize, editorMinHeight, editorMinWidth, fitSize, parseLayout } from
 import { shapeDefaultsCss } from "./theme.ts";
 import { radioMenu } from "./radio-menu.ts";
 import { root as poeticRoot } from "./poetic-root.ts";
+import { BrowserActions, PaneToolbar } from "./stanza/Toolbar.tsx";
+import { createToolbarStore, headingChoices } from "./store/toolbar.ts";
 import { StatusBar } from "./stanza/StatusBar.tsx";
 import { cursorStatus, initialStatus, statusStore } from "./store/status.ts";
 import "./ui.css";
@@ -96,7 +98,6 @@ if (desktop) {
   poeticRoot.mount(FindingsCount, $("#notation-title"));
   poeticRoot.mount(FindingsList, $(".notation-panel"), { props: findingCommands });
   installTools(layoutApi);
-  $(".desktop-format").hidden = false;
 }
 
 // 左右のサイドバーの開閉と幅は、再起動後も保つ。
@@ -275,100 +276,64 @@ function updateStatus(view: EditorView) {
   statusStore.actions.sync(cursorStatus(line.number, head - line.from + 1, doc.lines, modeOf(view.state) === "outline"));
 }
 
-const toolbarMarks: Record<string, Mark> = {
-  bold: "bold", italic: "italic", underline: "underline", strike: "strike", "inline-code": "code",
-  emphasis: "emphasis", ruby: "ruby", link: "link",
-};
-const toolbarButtons = $$<HTMLButtonElement>(".editor-actions button[data-action]")
-  .filter(button => button.dataset.action! in toolbarMarks || ["quote", "code"].includes(button.dataset.action!));
+const toolbars = new WeakMap<EditorView, ReturnType<typeof createToolbarStore>>();
 
-// デスクトップ版では、文字装飾バーをペインごとに置く(ペインの文書にくっつける)。
-const paneToolbars = new WeakMap<EditorView, HTMLButtonElement[]>();
-const formatTemplate = $(".desktop-format");
-const blockTemplate = $(".block-tools");
-const headingTemplate = $(".heading-tools");
-const paneHeadingMenus = new WeakMap<EditorView, HTMLButtonElement>();
-// 段落の種類。見出しの段階(0 は本文)と、その表示名。
-const headingChoices = [{ value: 0, label: "本文" }, { value: 1, label: "見出し1" }, { value: 2, label: "見出し2" }, { value: 3, label: "見出し3" }];
-function createPaneToolbar(group: Group) {
+function runAction(view: EditorView, name: string) {
+  view.focus();
+  actions[name]!(view);
+}
+
+function createPaneToolbar({ view }: Group, signal: AbortSignal) {
   const bar = document.createElement("div");
   bar.className = "pane-toolbar";
-  const format = formatTemplate.cloneNode(true) as HTMLElement;
-  format.hidden = false;
-  // 行全体に効く道具(リスト・引用・コード)と、段落の種類(見出し)。
-  const blocks = blockTemplate.cloneNode(true) as HTMLElement;
-  blocks.hidden = false;
-  const headings = headingTemplate.cloneNode(true) as HTMLElement;
-  headings.hidden = false;
-  // 段落の種類・文字装飾・行の道具の順に、中央へ置く。
-  const main = document.createElement("div");
-  main.className = "pane-toolbar-main";
-  main.append(headings, format, blocks);
-  bar.append(main);
-  // 段落の種類は、道具の場所の変更と同じ、バーのボタンから開くメニューで選ぶ。
-  const headingMenu = $<HTMLButtonElement>(".heading-menu", headings);
-  headingMenu.addEventListener("click", () => {
-    radioMenu().toggle(headingMenu, {
-      items: headingChoices,
-      current: activeHeading(group.view.state),
-      align: "start",
-      select(level) {
-        setHeading(group.view, level);
-        group.view.focus();
-      },
-    });
+  const state = createToolbarStore();
+  toolbars.set(view, state);
+  let menu: ReturnType<typeof radioMenu> | undefined;
+  const mount = poeticRoot.mount(PaneToolbar, bar, { props: {
+    state,
+    run: ({ name }) => runAction(view, name),
+    heading() {
+      menu ??= radioMenu();
+      menu.toggle($(".heading-menu", bar), {
+        expanded: expanded => state.actions.sync({ expanded }),
+        items: headingChoices, current: activeHeading(view.state), align: "start",
+        select(level) {
+          setHeading(view, level);
+          view.focus();
+        },
+      });
+    },
+  } });
+  signal.addEventListener("abort", () => {
+    if (menu?.isOpenFor($(".heading-menu", bar))) menu.close();
+    mount.stop();
+    toolbars.delete(view);
+    toolbarViews.delete(view);
+    if (!toolbarViews.size && toolbarFrame) {
+      cancelAnimationFrame(toolbarFrame);
+      toolbarFrame = 0;
+    }
   });
-  bar.addEventListener("mousedown", event => {
-    if ((event.target as Element).closest("button[data-action]")) event.preventDefault();
-  });
-  bar.addEventListener("click", event => {
-    const button = (event.target as Element).closest<HTMLElement>("button[data-action]");
-    if (!button) return;
-    group.view.focus();
-    actions[button.dataset.action!]!(group.view);
-  });
-  paneToolbars.set(group.view, $$<HTMLButtonElement>("button[data-action]", bar));
-  paneHeadingMenus.set(group.view, headingMenu);
   return bar;
 }
 
-// 段落の種類のボタンに、選んでいる行の種類を反映する。
-function updateHeadingMenu(view: EditorView) {
-  const headingMenu = paneHeadingMenus.get(view);
-  if (headingMenu) {
-    // タイトルの行だけを選んでいるときは、段落の種類を選べない。種類が混ざっているときは「—」を出す。
-    const onTitle = view.state.doc.lineAt(view.state.selection.main.to).number === 1;
-    const level = onTitle ? 0 : activeHeading(view.state);
-    const label = headingChoices.find(choice => choice.value === level)?.label ?? "—";
-    const text = headingMenu.firstElementChild!;
-    if (text.textContent !== label) {
-      text.textContent = label;
-      headingMenu.setAttribute("aria-label", `段落の種類：${label}`);
-    }
-    if (headingMenu.disabled !== onTitle) headingMenu.disabled = onTitle;
-  }
-}
-
-// 文字装飾とブロックの適用状態をツールバーのボタンに反映する。
 function updateToolbar(view: EditorView) {
-  updateHeadingMenu(view);
+  const store = toolbars.get(view);
+  if (!store) return;
   const { state } = view;
-  const buttons = paneToolbars.get(view) ?? (view === activeEditor() ? toolbarButtons : []);
-  if (!buttons.length) return;
+  const onTitle = state.doc.lineAt(state.selection.main.to).number === 1;
+  const level = onTitle || !desktop ? 0 : activeHeading(state);
   const block = activeBlock(state);
-  const listState = activeList(state);
-  const active: Record<string, boolean> = {};
-  for (const button of buttons) {
-    const action = button.dataset.action!;
-    if (!(action in active)) {
-      active[action] = action in toolbarMarks
-        ? action === "link" ? Boolean(linkContext(view)?.address) : markActive(state, toolbarMarks[action]!)
-        : action === "bullet-list" || action === "numbered-list" ? listState === action.replace("-list", "")
-        : block === action;
-    }
-    const pressed = String(active[action]);
-    if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
-  }
+  const list = desktop && activeList(state);
+  store.actions.sync({
+    onTitle, heading: headingChoices.find(choice => choice.value === level)?.label ?? "—",
+    bold: markActive(state, "bold"), italic: markActive(state, "italic"),
+    underline: markActive(state, "underline"), strike: markActive(state, "strike"),
+    "inline-code": markActive(state, "code"), emphasis: markActive(state, "emphasis"),
+    ruby: markActive(state, "ruby"), link: Boolean(linkContext(view)?.address),
+    "bullet-list": list === "bullet", "numbered-list": list === "numbered",
+    quote: block === "quote", code: block === "code",
+  });
 }
 
 // カーソル移動や入力が続くあいだは、ツールバーの更新を描画フレームごとに1回にまとめる。
@@ -752,50 +717,23 @@ function openInternal(title: string | null) {
   if (title !== null) library?.openTitle(title);
 }
 
-const editorActions = $(".editor-actions");
-editorActions.addEventListener("mousedown", event => {
-  if ((event.target as Element).closest("button[data-action]")) event.preventDefault();
-});
+if (!desktop) {
+  const state = createToolbarStore();
+  toolbars.set(view(), state);
+  poeticRoot.mount(BrowserActions, $(".toolbar"), { props: {
+    state, run: ({ name }) => runAction(view(), name), copy: copyBody,
+  } });
+  updateToolbar(view());
+}
+
 // 本文全体を、Markdown か Scrapbox の記法でクリップボードへ写す。
-async function copyBody(kind: string, summary?: HTMLElement) {
+async function copyBody(kind: string) {
   const { state } = view();
   const rows = readRows(state, 1, state.doc.lines + 1);
-  if (summary) summary.dataset.label ??= summary.textContent ?? "";
-  let message = "コピーしました";
   try {
     await navigator.clipboard.writeText(kind === "scrapbox" ? toScrapbox(rows) : toMarkdown(rows));
+    return "コピーしました";
   } catch {
-    message = "コピーできませんでした";
+    return "コピーできませんでした";
   }
-  if (!summary) return;
-  summary.textContent = message;
-  setTimeout(() => { summary.textContent = summary.dataset.label ?? ""; }, 1300);
 }
-editorActions.addEventListener("click", event => {
-  const copy = (event.target as Element).closest<HTMLElement>("button[data-copy]");
-  if (copy) {
-    const menu = copy.closest("details")!;
-    menu.open = false;
-    void copyBody(copy.dataset.copy!, $("summary", menu));
-    return;
-  }
-  const button = (event.target as Element).closest<HTMLElement>("button[data-action]");
-  if (!button) return;
-  const menu = button.closest("details");
-  if (menu) menu.open = false;
-  const action = actions[button.dataset.action!]!;
-  view().focus();
-  action(view());
-});
-document.addEventListener("click", event => {
-  for (const menu of $$<HTMLDetailsElement>("details[open]", editorActions)) {
-    if (!menu.contains(event.target as Node)) menu.open = false;
-  }
-});
-editorActions.addEventListener("keydown", event => {
-  if (event.key !== "Escape") return;
-  const menu = (event.target as Element).closest<HTMLDetailsElement>("details[open]");
-  if (!menu) return;
-  menu.open = false;
-  $("summary", menu).focus();
-});

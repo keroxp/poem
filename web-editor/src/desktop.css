@@ -75,7 +75,7 @@
   background: var(--sidebar);
 }
 
-.desktop-sidebar[hidden], .desktop-format[hidden] { display: none; }
+.desktop-sidebar[hidden] { display: none; }
 
 
 /* 最上段は3ペイン共通の高さ(タブ行と同じ)で空け、ウィンドウをドラッグできるようにする。 */
@@ -129,27 +129,6 @@
 
 /* デスクトップ版の文字装飾バーはペインごとに置く(.pane-toolbar)。共通のバーは使わない。 */
 .desktop .toolbar { display: none !important; }
-.desktop .toolbar {
-  grid-area: 2 / 2;
-  min-height: 0;
-  height: var(--bar-height-normal);
-  padding-block: 0;
-  justify-content: center;
-  padding-inline: var(--bar-padding-inline);
-  -webkit-app-region: drag;
-}
-
-.desktop .toolbar > .wordmark, .desktop .browser-format, .desktop .browser-outline, .desktop .copy-body { display: none; }
-/* 引用とコードブロックは、デスクトップでは文字装飾と同じアイコンのグループに置く。 */
-.desktop .editor-actions > button[data-action="quote"], .desktop .editor-actions > button[data-action="code"] { display: none; }
-
-.desktop .editor-actions {
-  align-items: center;
-  flex: none;
-  flex-wrap: nowrap;
-  gap: 8px;
-  -webkit-app-region: no-drag;
-}
 
 .desktop-format {
   display: flex;
@@ -159,18 +138,10 @@
   border-inline-end: var(--divider-width) solid var(--border);
 }
 
-.desktop .editor-actions > button, .desktop .editor-actions summary, .desktop-format button {
+.desktop-format button {
   min-height: var(--control-size-icon);
   border-color: transparent;
   background: transparent;
-}
-
-.desktop .editor-actions > button:enabled:hover, .desktop .editor-actions summary:hover, .desktop .editor-actions details[open] summary {
-  border-color: var(--border);
-  background: var(--surface);
-}
-
-.desktop-format button {
   display: grid;
   place-items: center;
   width: var(--control-size-icon);
@@ -211,8 +182,6 @@
 .desktop #editor .block-copy:enabled:hover { background: var(--surface); }
 
 @media (max-width: 820px) {
-  .desktop .editor-actions { gap: 2px; }
-  .desktop .editor-actions > button, .desktop .editor-actions summary { padding-inline: 5px; }
   .desktop-format { padding-inline-end: 4px; }
 }
 
@@ -583,7 +552,6 @@
 .desktop .pane-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(0, 1fr); overflow-x: hidden; }
 .pane-toolbar-main { grid-column: 2; display: flex; align-items: center; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 /* 行全体に効く道具(リスト・引用・コード)。文字装飾と同じ大きさのバーの部品にし、どちらのモードでも出す。 */
-.block-tools[hidden] { display: none; }
 /* 段落の種類(見出し)のボタンは、文字装飾の左に独立したグループとして置く。 */
 .pane-toolbar .heading-tools {
   flex: none;
@@ -593,7 +561,6 @@
   padding-inline-end: 7px;
   border-inline-end: var(--divider-width) solid var(--border);
 }
-.heading-tools[hidden] { display: none; }
 .pane-toolbar .block-tools {
   flex: none;
   display: flex;

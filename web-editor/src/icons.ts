@@ -1,6 +1,11 @@
 // 操作用アイコン。フォントに依存しない24座標系・16px・線幅2。
 const path = (d: string) => ({ tag: "path", attrs: { d } });
 export const paths = {
+  link: [path("M10 13a5 5 0 0 0 7 .5l3-3a5 5 0 0 0-7-7l-2 2"), path("M14 11a5 5 0 0 0-7-.5l-3 3a5 5 0 0 0 7 7l2-2")],
+  bulletList: [path("M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01")],
+  numberedList: [path("M10 6h11M10 12h11M10 18h11M4 6h1v4M4 10h2M6 18H4c0-1 2-2 2-3s-1-1.5-2-1")],
+  quote: [path("M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"), path("M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z")],
+  codeBlock: [path("m10 9-3 3 3 3"), path("m14 15 3-3-3-3"), { tag: "rect", attrs: { x: 3, y: 3, width: 18, height: 18, rx: 2 } }],
   bottomPanel: [{ tag: "rect", attrs: { x: 3, y: 3, width: 18, height: 18, rx: 2 } }, path("M3 15h18")],
   backdrop: [{ tag: "rect", attrs: { x: 3, y: 4, width: 18, height: 16, rx: 2 } },
     { tag: "circle", attrs: { cx: 8.5, cy: 9.5, r: 1.5 } }, path("M3.5 18.5l6-5.5 4 3.5 3-2.5 4 3.5")],
