@@ -3,7 +3,8 @@ import type { ChangeSet, EditorState, Range, Text } from "@codemirror/state";
 import { StateEffect, Transaction } from "@codemirror/state";
 import type { DecorationSet, EditorView, ViewUpdate } from "@codemirror/view";
 import { Decoration, ViewPlugin, hoverTooltip } from "@codemirror/view";
-import { isActiveEditor, onActiveEditor } from "./active-editor.ts";
+import { activeEditor, isActiveEditor, onActiveEditor } from "./active-editor.ts";
+import { findingsStore, type FindingRow } from "./store/findings.ts";
 import { note } from "./note.ts";
 import type { Finding, Rule } from "./notation-findings.ts";
 import { checkable, checkableLine, followFindings, isShown, listedFinding, recheckFindings, urlsIn } from "./notation-findings.ts";
@@ -25,6 +26,8 @@ function buildMatcher(rules: Rule[]): Matcher | null {
 
 const showFindings = StateEffect.define<DecorationSet>();
 const batchSize = 100;
+// 再検査やペイン切り替えで、押下中の修正ボタンが別の指摘に使い回されないようにする。
+let nextFindingKey = 0;
 
 function inspectLine(matcher: Matcher, state: EditorState, line: Line, findings: Range<Decoration>[]) {
   const variants = matcher.pattern;
@@ -72,12 +75,8 @@ function fixButton(finding: Finding, fix: () => void) {
 const notation = ViewPlugin.fromClass(class {
   decorations: DecorationSet = Decoration.none;
   timer: ReturnType<typeof setTimeout> | undefined;
-  shown = 0;
   view: EditorView;
-  status = document.querySelector<HTMLElement>("#notation-status")!;
-  list = document.querySelector<HTMLElement>("#notation-findings")!;
-  more = document.querySelector<HTMLButtonElement>("#notation-more")!;
-  count = document.querySelector<HTMLElement>("#notation-count")!;
+  findings: Finding[] = [];
   baseline: Baseline | undefined;
   changes: ChangeSet | undefined;
   // 一覧を作った時点の指摘と、それ以降の編集。一覧の項目はその時点の位置を持つ。
@@ -92,7 +91,7 @@ const notation = ViewPlugin.fromClass(class {
 
   constructor(view: EditorView) {
     this.view = view;
-    this.stopListening = onActiveEditor(active => { if (active === this.view) this.show(); });
+    this.stopListening = onActiveEditor(active => { if (active === this.view) this.render(this.message); });
     // 設定でルールが変わったら、文書全体を新しいルールで検査し直す。
     this.unsubscribe = notationRules.subscribe(() => {
       this.matcher = buildMatcher(notationRules.rules);
@@ -107,24 +106,11 @@ const notation = ViewPlugin.fromClass(class {
       this.view.dispatch({});
       this.schedule();
     });
-    if (isActiveEditor(view)) this.show();
-    this.schedule();
+    if (isActiveEditor(view)) this.render(this.message);
     this.schedule();
   }
 
   get active() { return isActiveEditor(this.view); }
-
-  // パネルをこのエディタの内容で描き直す。
-  show() {
-    this.more.onclick = () => this.appendFindings(true);
-    this.updateCount();
-    this.render(this.message);
-  }
-
-  updateCount() {
-    const count = this.decorations.size;
-    this.count.textContent = count ? count.toLocaleString("ja") : "";
-  }
 
   schedule() {
     clearTimeout(this.timer);
@@ -177,7 +163,8 @@ const notation = ViewPlugin.fromClass(class {
         this.baseline = undefined;
         this.changes = undefined;
       }
-      this.setStatus("確認中…");
+      this.message = "確認中…";
+      if (this.active) findingsStore.actions.checking();
       this.schedule();
     }
     for (const transaction of update.transactions) {
@@ -187,62 +174,47 @@ const notation = ViewPlugin.fromClass(class {
         this.baseline = { doc: update.state.doc, decorations: this.decorations };
         this.changes = undefined;
         const count = this.decorations.size;
-        if (this.active) this.updateCount();
         this.render(count ? `${count.toLocaleString("ja")}件の指摘` : "指摘はありません");
       }
     }
   }
 
-  setStatus(message: string) {
-    this.message = message;
-    if (this.active && this.status.textContent !== message) this.status.textContent = message;
-  }
-
   render(message: string) {
-    this.setStatus(message);
+    this.message = message;
     if (!this.active) return;
-    // 再検査のたびに一覧が先頭へ戻らないよう、表示済みの件数まで作り直す。
-    // 広げた件数が多いと入力が止まるたびに重くなるので、作り直すのは一定の件数までにする。
-    const keep = Math.min(this.shown, batchSize * 5);
-    this.list.replaceChildren();
-    this.shown = 0;
+    // 再検査時に広げた一覧を維持するのは500件まで。
+    const keep = Math.min(this.findings.length, batchSize * 5);
+    this.findings = [];
     this.listed = this.decorations;
     this.shownChanges = undefined;
     this.cursor = this.listed.iter();
-    this.appendFindings(false, Math.max(batchSize, keep));
+    this.appendFindings(Math.max(batchSize, keep));
   }
 
-  appendFindings(focus = false, count = batchSize) {
+  appendFindings(count = batchSize) {
     if (!this.active) return;
-    const end = Math.min(this.shown + count, this.listed.size);
-    const fragment = document.createDocumentFragment();
-    while (this.shown < end) {
+    const end = Math.min(this.findings.length + count, this.listed.size);
+    const rows: FindingRow[] = this.findings.length ? findingsStore.get().rows.slice() : [];
+    while (this.findings.length < end) {
       const { value, from, to } = this.cursor;
       const finding: Finding = { ...value!.spec.rule, from, to };
       this.cursor.next();
-      this.shown++;
-      const item = document.createElement("li");
-      item.className = "list-row";
-      const jump = document.createElement("button");
       const line = this.view.state.doc.lineAt(listedFinding(finding, this.shownChanges).from).number;
-      jump.type = "button";
-      jump.className = "notation-jump list-row-main";
-      const label = document.createElement("span");
-      label.className = "list-row-label";
-      label.textContent = `${finding.actual} → ${finding.replacement}`;
-      jump.title = label.textContent;
-      const location = document.createElement("span");
-      location.className = "list-row-meta";
-      location.textContent = `${line}行`;
-      jump.append(label, location);
-      jump.addEventListener("click", () => this.activate(listedFinding(finding, this.shownChanges), false));
-      item.append(jump, fixButton(finding, () => this.activate(listedFinding(finding, this.shownChanges), true)));
-      fragment.append(item);
+      rows.push({
+        key: String(nextFindingKey++),
+        index: this.findings.length,
+        text: `${finding.actual} → ${finding.replacement}`,
+        location: `${line}行`,
+        fixLabel: `「${finding.actual}」を「${finding.replacement}」に修正`,
+      });
+      this.findings.push(finding);
     }
-    const first = fragment.firstElementChild;
-    this.list.append(fragment);
-    this.more.hidden = this.shown >= this.listed.size;
-    if (focus) (first?.firstElementChild as HTMLElement | undefined)?.focus();
+    findingsStore.actions.show(rows, this.listed.size, this.message);
+  }
+
+  activateRow(index: number, replace: boolean) {
+    const finding = this.findings[index];
+    if (finding) this.activate(listedFinding(finding, this.shownChanges), replace);
   }
 
   /** finding は現在の文書の位置で渡す。 */
@@ -276,6 +248,13 @@ const notation = ViewPlugin.fromClass(class {
     },
   },
 });
+
+// 操作のたびに現在の文書のプラグインを引き直す。タブ切り替えで同じビューのプラグインも入れ替わる。
+export const findingCommands = {
+  jump(index: number) { activeEditor()?.plugin(notation)?.activateRow(index, false); },
+  fix(index: number) { activeEditor()?.plugin(notation)?.activateRow(index, true); },
+  more() { activeEditor()?.plugin(notation)?.appendFindings(); },
+};
 
 export const notationCheck = [
   notation,

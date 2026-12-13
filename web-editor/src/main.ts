@@ -14,7 +14,8 @@ import {
   arrange, backspace, cycleKind, enter, indent, insertCode, insertLineBelow,
   activeBlock, activeHeading, activeList, selectAllMatches, setHeading, stepLine, stepWord, toggleBlock, toggleHeading, toggleList,
 } from "./outline.ts";
-import { notationCheck } from "./notation.ts";
+import { FindingsCount, FindingsList } from "./stanza/FindingsList.tsx";
+import { findingCommands, notationCheck } from "./notation.ts";
 import "./style.css";
 import "./desktop.css";
 import "./list.css";
@@ -23,6 +24,8 @@ import { attributeDialog } from "./attribute-dialog.ts";
 import { installEditorSettings } from "./settings.ts";
 import { installLibrary } from "./library.ts";
 import { wordMouseSelection } from "./words.ts";
+import { OutlineList } from "./stanza/OutlineList.tsx";
+import { outlineStore } from "./store/outline.ts";
 import { installOutlineView } from "./outline-view.ts";
 import { acceleratorFor, createBindings, formatKey, isMac } from "./keybindings.ts";
 import { installTools } from "./tools.ts";
@@ -90,6 +93,8 @@ if (desktop) {
   document.documentElement.dataset.platform = desktop.platform;
   sidebar.hidden = false;
   layoutApi = installSidebarLayout();
+  poeticRoot.mount(FindingsCount, $("#notation-title"));
+  poeticRoot.mount(FindingsList, $(".notation-panel"), { props: findingCommands });
   installTools(layoutApi);
   $(".desktop-format").hidden = false;
 }
@@ -603,7 +608,8 @@ const workspace = createWorkspace({
 });
 const view = () => workspace.activeView();
 workspace.show(workspace.activeGroup(), "draft");
-outlineView = desktop ? installOutlineView(view) : null;
+outlineView = desktop ? installOutlineView(view, outlineStore.actions) : null;
+if (outlineView) poeticRoot.mount(OutlineList, $(".outline-panel"), { props: { jump: outlineView.jump } });
 updateStatus(view());
 updateStatusTitles();
 bindings.subscribe(updateStatusTitles);

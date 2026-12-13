@@ -3,7 +3,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
-test("設定画面を開く前の状態を保ち、設定・検索・メニュー・ステータスバーを DOM なしで描ける", async () => {
+test("設定画面を開く前の状態を保ち、設定・検索・メニュー・ステータスバー・アウトライン・校正結果を DOM なしで描ける", async () => {
   const server = await createServer({
     root: fileURLToPath(new URL("../", import.meta.url)),
     configFile: false,
@@ -28,10 +28,30 @@ test("設定画面を開く前の状態を保ち、設定・検索・メニュ�
     assert.equal(status.bottom, true);
     statusStore.actions.sync({ message: "保存待ち" });
     assert.equal(statusStore.get(), status);
-    for (const name of ["SettingsTabs", "DesignPanel", "WindowPanel", "ProofreadingPanel", "ShortcutsPanel", "FindBar", "RadioMenu", "StatusBar"]) {
+    for (const name of ["SettingsTabs", "DesignPanel", "WindowPanel", "ProofreadingPanel", "ShortcutsPanel", "FindBar", "RadioMenu", "StatusBar", "OutlineList", "FindingsList"]) {
       const module = await server.ssrLoadModule(`/src/stanza/${name}.tsx`);
       checkView(module[name]);
     }
+    const { FindingsCount } = await server.ssrLoadModule("/src/stanza/FindingsList.tsx");
+    checkView(FindingsCount);
+    const { outlineStore } = await server.ssrLoadModule("/src/store/outline.ts");
+    outlineStore.actions.sync([1, 2, 3].map(level => ({ text: "同名", level })), 0);
+    const original = outlineStore.get().rows;
+    outlineStore.actions.select(1);
+    const selected = outlineStore.get().rows;
+    assert.equal(selected[0].current, null);
+    assert.equal(selected[1].current, "true");
+    assert.equal(selected[1].level, 2);
+    assert.equal(selected[2], original[2]);
+    outlineStore.actions.select(1);
+    assert.equal(outlineStore.get().rows, selected);
+    const { findingsStore } = await server.ssrLoadModule("/src/store/findings.ts");
+    const rows = [{ key: "0", index: 0, text: "子供 → 子ども", location: "2行", fixLabel: "修正" }];
+    findingsStore.actions.show(rows, 1001, "1,001件の指摘");
+    findingsStore.actions.checking();
+    assert.deepEqual(findingsStore.get(), { rows, count: "1,001", message: "確認中…", moreHidden: false });
+    findingsStore.actions.show([], 0, "指摘はありません");
+    assert.deepEqual(findingsStore.get(), { rows: [], count: "", message: "指摘はありません", moreHidden: true });
     const { enabled, previewSrc, transparency } = windowStore.get();
     assert.deepEqual([enabled, previewSrc, transparency], [true, "wallpaper.png", 42]);
   } finally {

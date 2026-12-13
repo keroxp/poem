@@ -1,6 +1,7 @@
-import type { ChangeSet, EditorState } from "@codemirror/state";
+import { MapMode, type ChangeDesc, type ChangeSet, type EditorState } from "@codemirror/state";
 import type { ViewUpdate } from "@codemirror/view";
 import { EditorView } from "@codemirror/view";
+import type { outlineStore } from "./store/outline.ts";
 import type { RowStyle } from "./note.ts";
 import { lineStyle, note, setMode, setNote } from "./note.ts";
 
@@ -58,14 +59,15 @@ export function patchHeadings(headings: Heading[], changes: ChangeSet, state: Ed
 }
 
 // current は操作中のエディタ。分割したペインを切り替えたら refresh を呼ぶ。
-export function installOutlineView(editor: () => EditorView) {
+export function installOutlineView(editor: () => EditorView, actions: typeof outlineStore.actions) {
   const root = document.documentElement;
-  const list = document.querySelector<HTMLElement>(".outline-list")!;
   // null は「数え直しが必要」。通常の編集では patchHeadings で更新する。
   let headings: Heading[] | null = null;
   let frame = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let shownKey = "";
+  let shown: Heading[] | null = null;
+  // 再描画を待つ間、押された行は表示時点の見出しを指す。
+  let shownChanges: ChangeDesc | undefined;
 
   const panel = document.querySelector<HTMLElement>(".outline-panel")!;
   const openKeys: Record<string, string> = { "desktop-sidebar": "sidebarOpen", "desktop-right-sidebar": "rightOpen", "desktop-bottom-panel": "bottomOpen" };
@@ -76,7 +78,7 @@ export function installOutlineView(editor: () => EditorView) {
     return key ? root.dataset[key] === "true" : false;
   };
 
-  function mark() {
+  function currentIndex() {
     const head = editor().state.selection.main.head;
     const items = headings!;
     let low = 0, high = items.length - 1, current = -1;
@@ -84,42 +86,20 @@ export function installOutlineView(editor: () => EditorView) {
       const middle = (low + high) >> 1;
       if (items[middle]!.from <= head) { current = middle; low = middle + 1; } else high = middle - 1;
     }
-    list.querySelector("[aria-current]")?.removeAttribute("aria-current");
-    list.children[current]?.querySelector("button")?.setAttribute("aria-current", "true");
+    return current < itemLimit ? current : -1;
   }
 
   function render() {
     frame = 0;
     if (!open()) return;
     headings ??= collectHeadings(editor().state);
-    const shown = headings.slice(0, itemLimit);
-    // トピックの文字が変わらない編集では、ボタンを作り直さない。
-    const key = shown.map(heading => `${heading.level}:${heading.text}`).join("\n");
-    if (key !== shownKey) {
-      list.replaceChildren(...shown.map((heading, index) => {
-        const item = document.createElement("li");
-        // 文章モードの見出しは、段階に合わせて字下げする。
-        if (heading.level > 1) item.dataset.level = String(heading.level);
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "list-row";
-        const label = document.createElement("span");
-        label.className = "list-row-label";
-        label.textContent = heading.text;
-        button.append(label);
-        button.title = heading.text;
-        button.addEventListener("click", () => {
-          const view = editor();
-          const at = Math.min(headings?.[index]?.from ?? heading.from, view.state.doc.length);
-          view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "start", yMargin: 24 }) });
-          view.focus();
-        });
-        item.append(button);
-        return item;
-      }));
-      shownKey = key;
+    const current = currentIndex();
+    if (shown === headings) actions.select(current);
+    else {
+      shown = headings;
+      shownChanges = undefined;
+      actions.sync(headings.slice(0, itemLimit), current);
     }
-    mark();
   }
 
   const schedule = () => { if (!frame) frame = requestAnimationFrame(render); };
@@ -132,16 +112,36 @@ export function installOutlineView(editor: () => EditorView) {
   new MutationObserver(schedule).observe(panel, { attributes: true, attributeFilter: ["data-panel"] });
 
   return {
-    // 文書が変わったとき。
-    // 文書が変わったら、トピックがなくても一覧を作り直す(空の文書へ切り替えたとき、前のトピックを残さない)。
-    refresh() { headings = null; shownKey = "\0"; schedule(); },
+    refresh() {
+      clearTimeout(timer);
+      headings = shown = null;
+      shownChanges = undefined;
+      actions.sync([], -1);
+      schedule();
+    },
+    jump(index: number) {
+      const view = editor();
+      const heading = shown?.[index];
+      if (!heading) return;
+      const pos = shownChanges ? shownChanges.mapPos(heading.from, 1, MapMode.TrackAfter) : heading.from;
+      if (pos === null) return;
+      const { from: at, text } = view.state.doc.lineAt(pos);
+      if (!isHeading(lineStyle(view.state.field(note).rows, at), at, text)) return;
+      view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "start", yMargin: 24 }) });
+      view.focus();
+    },
     update(update: ViewUpdate) {
+      const visible = open();
+      if (update.docChanged && shown?.length) {
+        if (visible) shownChanges = shownChanges?.composeDesc(update.changes) ?? update.changes.desc;
+        else shown = null;
+      }
       // 文書の種類が変わったときも数え直す。
       const restored = update.transactions.some(tr => tr.effects.some(effect => effect.is(setNote) || effect.is(setMode)));
       if (restored) headings = null;
-      else if (update.docChanged && headings && open()) headings = patchHeadings(headings, update.changes, update.state);
+      else if (update.docChanged && headings && visible) headings = patchHeadings(headings, update.changes, update.state);
       else if (update.docChanged) headings = null;
-      if (!open()) return;
+      if (!visible) return;
       if (update.docChanged || restored) later();
       else if (update.selectionSet) schedule();
     },
