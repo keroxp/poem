@@ -548,11 +548,18 @@ poeticRoot.mount(Workspace, document.body, { props: {
       const current = workspaceStore.get().panes[pane];
       if (current) workspaceStore.actions.patch({ [pane]: { toolbar: { ...current.toolbar, expanded } } });
     };
-    // ペインが閉じたら、持ち主のいなくなったメニューも閉じる。
-    const watch = new AbortController();
-    workspaceStore.subscribe(state => { if (!state.panes[pane]) headingMenu.close(); }, { signal: watch.signal });
+    // このメニューが開いている間だけ、ペインが閉じたら持ち主のいなくなったメニューも閉じる。
+    // 閉じ方によらず expanded(false) が必ず呼ばれるので、そこで購読を外す。
+    let watch: AbortController | undefined;
     headingMenu.toggle(button, {
-      expanded: expanded => { set(expanded); if (!expanded) watch.abort(); },
+      expanded: expanded => {
+        set(expanded);
+        watch?.abort();
+        watch = undefined;
+        if (!expanded) return;
+        watch = new AbortController();
+        workspaceStore.subscribe(state => { if (!state.panes[pane]) headingMenu.close(); }, { signal: watch.signal });
+      },
       items: headingChoices, current: activeHeading(view.state), align: "start",
       select(level) {
         setHeading(view, level);
