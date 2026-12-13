@@ -37,6 +37,7 @@ export const DevMenu = (): StanzaDefinition => {
       :scope[hidden] { display: none; }
       :scope[data-placed="false"] { visibility: hidden; }
       .item { display: contents; }
+      [hidden] { display: none; }
       hr { margin: 4px 0; }
       button { display: flex; align-items: center; justify-content: flex-start; gap: 4px; width: 100%; padding: 6px 10px; text-align: left;
         border: 0; background: transparent; color: inherit; font: inherit; cursor: default; }

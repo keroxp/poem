@@ -1,5 +1,6 @@
 import { createStore } from "poetic";
 import type { SplitTree } from "@/split-tree.ts";
+import { patchPanes } from "@/workspace-panes.ts";
 import { initialToolbar, type ToolbarState } from "./toolbar.ts";
 
 export interface TabRow {
@@ -52,20 +53,8 @@ export const workspaceStore = createStore({
     tree: (state, tree: SplitTree<string>) => ({ ...state, tree }),
     /** 追加・更新(PaneState の一部)と、取り除く(null)をまとめて行う。 */
     patch: (state, changes: Record<string, Partial<PaneState> | null>) => {
-      const panes = { ...state.panes };
-      let changed = false;
-      for (const [id, change] of Object.entries(changes)) {
-        if (change === null) {
-          if (id in panes) { delete panes[id]; changed = true; }
-          continue;
-        }
-        const current = panes[id] ?? initialPane(id);
-        // 値が変わらない更新は、状態を作り直さない(描き直しを起こさない)。
-        if (id in panes && (Object.keys(change) as (keyof PaneState)[]).every(key => change[key] === current[key])) continue;
-        panes[id] = { ...current, ...change };
-        changed = true;
-      }
-      return changed ? { ...state, panes } : state;
+      const panes = patchPanes(state.panes, changes, initialPane);
+      return panes === state.panes ? state : { ...state, panes };
     },
     toolbar: (state, toolbar: boolean) => state.toolbar === toolbar ? state : { ...state, toolbar },
     tabDragging: (state, tabDragging: boolean) => state.tabDragging === tabDragging ? state : { ...state, tabDragging },

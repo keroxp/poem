@@ -601,3 +601,4 @@
 
 /* 2つ並んだ道具のうち、境目が隠れている(片方を折りたたんでいる)ときは、後ろの道具の前に間隔を空ける。 */
 :is(.desktop-sidebar, .desktop-right-sidebar):has(> .tool-splitter[hidden]) > .desktop-tool[data-shared]:not([data-first]) { margin-block-start: var(--ex-gap); }
+.tool-collapse[hidden] { display: none; }

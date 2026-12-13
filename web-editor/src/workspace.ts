@@ -11,6 +11,7 @@ import type { RevivedLeaf, SplitTree } from "./split-tree.ts";
 import { clampRatio, leavesOf, mapTree, removeLeaf, reviveTree, serializeTree, splitLeaf } from "./split-tree.ts";
 import { addTab, neighbourTab, receiveTab, removeTab, reorderTab, tabAt } from "./tabs.ts";
 import { initialPane, workspaceHooks, workspaceStore, type PaneState, type TabRow } from "./store/workspace.ts";
+import { reuseRows } from "./workspace-panes.ts";
 import { layoutOf, splitAt, withRatio } from "./workspace-layout.ts";
 
 export type SplitDirection = "right" | "down";
@@ -205,8 +206,9 @@ export function createWorkspace({ extensions, rows, mode: initialMode = "outline
   /** ペインのタブ・空かどうか・ドロップ先の印を、表示の状態へ写す。 */
   function renderTabs(group: Group) {
     if (!groups.has(group.id)) return;
+    const tabs = reuseRows(workspaceStore.get().panes[group.id]?.tabs ?? [], tabRows(group)) as TabRow[];
     workspaceStore.actions.patch({
-      [group.id]: { tabs: tabRows(group), empty: group.doc === emptyDoc, dropTarget: dropTarget === group },
+      [group.id]: { tabs, empty: group.doc === emptyDoc, dropTarget: dropTarget === group },
     });
   }
   const renderAllTabs = () => { for (const group of leaves()) renderTabs(group); };
