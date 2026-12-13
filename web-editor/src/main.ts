@@ -232,6 +232,8 @@ function installSidebarLayout() {
       backdropChecked = checked;
       sendViewMenu();
     },
+    /** 画面の部品が描かれたあと、実測が要る幅を当て直す(保存はしない)。 */
+    refresh: () => apply(false),
     isOpen: (name: Side) => layout[sides[name].open] ?? sides[name].openDefault,
     setOpen(name: Side, open: boolean) {
       layout[sides[name].open] = open;
@@ -541,7 +543,11 @@ poeticRoot.mount(Workspace, document.body, { props: {
     const group = paneOf(pane);
     if (!group) return;
     const { view } = group;
-    const set = (expanded: boolean) => workspaceStore.actions.patch({ [pane]: { toolbar: { ...workspaceStore.get().panes[pane]!.toolbar, expanded } } });
+    // メニューを開いたままペインが閉じても、閉じる側の処理が例外にならないようにする。
+    const set = (expanded: boolean) => {
+      const current = workspaceStore.get().panes[pane];
+      if (current) workspaceStore.actions.patch({ [pane]: { toolbar: { ...current.toolbar, expanded } } });
+    };
     headingMenu.toggle(button, {
       expanded: set,
       items: headingChoices, current: activeHeading(view.state), align: "start",
@@ -622,6 +628,7 @@ poeticRoot.mount(App, document.body, { props: {
   openSettings: () => settings?.open(),
   browserToolbar, browserRun: ({ name }) => runAction(view(), name), browserCopy: copyBody,
 } });
+layoutApi?.refresh();
 if (!desktop) updateToolbar(view());
 
 function split(direction: SplitDirection) {

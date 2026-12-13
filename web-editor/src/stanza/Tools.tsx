@@ -79,8 +79,10 @@ function createTool(name: ToolName) {
       ),
       connect: ({ use, signal }) => {
         const element = use(section);
-        panelsHooks.toolRect[name] = () => element.getBoundingClientRect();
-        signal.addEventListener("abort", () => { delete panelsHooks.toolRect[name]; });
+        const rect = () => element.getBoundingClientRect();
+        panelsHooks.toolRect[name] = rect;
+        // 移動で作り直されたとき、新しい登録を古いインスタンスの破棄で消さない。
+        signal.addEventListener("abort", () => { if (panelsHooks.toolRect[name] === rect) delete panelsHooks.toolRect[name]; });
         if (name === "library") focusTargets.set("new-group", use(newGroup), signal);
       },
     };

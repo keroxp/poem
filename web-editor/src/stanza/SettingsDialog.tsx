@@ -13,19 +13,21 @@ export const settingsDialogHooks = {
 export const SettingsDialog = (props: Props<SettingsTabsOptions>): StanzaDefinition => {
   const dialog = defineRef("dialog");
   const closeButton = defineRef("button");
-  const [state, actions] = defineState({ shown: false }, { show: () => ({ shown: true }) });
+  const [state, actions] = defineState({ shown: false, pressedBackdrop: false }, {
+    show: s => ({ ...s, shown: true }),
+    press: (s, pressedBackdrop: boolean) => ({ ...s, pressedBackdrop }),
+  });
   // ダイアログは余白なしなので、target がダイアログ自身のクリックは backdrop へのクリックになる。
   // 中で押して外で離すドラッグ(テキスト選択など)で閉じないよう、押した位置も backdrop のときだけ閉じる。
-  let pressedBackdrop = false;
   // 枠線(border)の上も target はダイアログ自身になるので、ダイアログの外側の座標かどうかも見る。
   const outside = (box: DOMRect, event: MouseEvent) =>
     event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
   const press = defineHandler<PointerEvent>(({ use }, event) => {
-    pressedBackdrop = event.target instanceof HTMLDialogElement && outside(use(dialog).getBoundingClientRect(), event);
+    use(actions).press(event.target instanceof HTMLDialogElement && outside(use(dialog).getBoundingClientRect(), event));
   });
   const click = defineHandler<MouseEvent>(({ use }, event) => {
-    if (event.target instanceof HTMLDialogElement && pressedBackdrop && outside(use(dialog).getBoundingClientRect(), event)) use(dialog).close();
-    pressedBackdrop = false;
+    if (event.target instanceof HTMLDialogElement && use(state).get().pressedBackdrop && outside(use(dialog).getBoundingClientRect(), event)) use(dialog).close();
+    use(actions).press(false);
   });
   const close = defineHandler(({ use }) => use(dialog).close());
   const closed = defineHandler(() => settingsDialogHooks.closed());

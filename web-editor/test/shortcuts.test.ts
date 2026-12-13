@@ -37,6 +37,7 @@ test("エディタ外の入力欄ではキーを奪わない", () => {
   assert.equal(inFieldOutsideEditor(element("TEXTAREA")), true);
   assert.equal(inFieldOutsideEditor(element("DIV", [], true)), true);
   assert.equal(inFieldOutsideEditor(element("DIV", ["cm-content"], true)), false); // エディタ本文(contenteditable)
+  assert.equal(inFieldOutsideEditor(element("INPUT", ["find-input"])), false); // 本文の中の検索・置換バー
   assert.equal(inFieldOutsideEditor(element("BUTTON")), false);
   assert.equal(inFieldOutsideEditor(null), false);
   assert.equal(inFieldOutsideEditor({}), false); // Window など要素でない対象

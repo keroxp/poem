@@ -1,4 +1,4 @@
-import { defineDerived, defineHandler, defineRef, defineStore, html, type Props, type StanzaDefinition } from "poetic";
+import { defineDerived, defineHandler, defineRef, defineState, defineStore, html, type Props, type StanzaDefinition } from "poetic";
 import { toolsStore } from "@/store/tools.ts";
 import { arrange, type Side } from "@/tool-layout.ts";
 
@@ -25,34 +25,30 @@ function createToolSplitter(side: Side) {
     const tools = defineStore(toolsStore);
     const view = defineDerived(tools, state => ({ dragging: state.dragging === side, hidden: !arrange(state).splitters[side].present }));
     const separator = defineRef("div");
-    let geometry: SplitterGeometry | null = null;
-    let frame = 0;
-    let pending = 0;
+    // ドラッグ開始時に測った寸法。インスタンスごとの値なので、定義関数の変数ではなく状態に置く。
+    const [drag, dragActions] = defineState({ geometry: null as SplitterGeometry | null }, {
+      start: (_, geometry: SplitterGeometry) => ({ geometry }),
+      stop: () => ({ geometry: null }),
+    });
     const gapOf = (box: DOMRect) => vertical ? box.width : box.height;
 
     const pointerDown = defineHandler<PointerEvent>(({ use }, event) => {
       event.preventDefault();
       const element = use(separator);
-      geometry = use(props).measure(side, gapOf(element.getBoundingClientRect()));
+      use(dragActions).start(use(props).measure(side, gapOf(element.getBoundingClientRect())));
       element.setPointerCapture(event.pointerId);
       use(props).setRatio(side, use(tools).get().splits[side], true);
     });
     const pointerMove = defineHandler<PointerEvent>(({ use }, event) => {
       const element = use(separator);
+      const { geometry } = use(drag).get();
       if (!geometry || !element.hasPointerCapture(event.pointerId)) return;
-      const setRatio = (ratio: number, drag: boolean) => use(props).setRatio(side, ratio, drag);
-      pending = ((vertical ? event.clientX : event.clientY) - geometry.start - gapOf(element.getBoundingClientRect()) / 2) / geometry.total;
-      // 描画フレームごとに1回だけ反映し、動かしている間はレイアウトを測り直さない。
-      if (!frame) frame = requestAnimationFrame(() => { frame = 0; setRatio(pending, true); });
+      const ratio = ((vertical ? event.clientX : event.clientY) - geometry.start - gapOf(element.getBoundingClientRect()) / 2) / geometry.total;
+      use(props).setRatio(side, ratio, true);
     });
     const release = defineHandler(({ use }) => {
-      if (!geometry) return;
-      if (frame) {
-        cancelAnimationFrame(frame);
-        frame = 0;
-        use(props).setRatio(side, pending, true);
-      }
-      geometry = null;
+      if (!use(drag).get().geometry) return;
+      use(dragActions).stop();
       use(props).release(side);
     });
     const reset = defineHandler(({ use }) => use(props).setRatio(side, 0.5, false));

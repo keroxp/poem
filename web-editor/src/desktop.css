@@ -330,7 +330,6 @@
 /* ウィンドウ移動用の領域はドロップを受けないので、ドラッグ中は外す。 */
 [data-tab-dragging] .editor-group-header { -webkit-app-region: no-drag !important; }
 /* ペイン全体を囲む四角い枠。ヘッダーなど子要素の背景に隠れないよう、最前面に重ねる。 */
-.editor-group[data-drop-target] { position: relative; }
 .editor-group[data-drop-target]::after {
   content: "";
   position: absolute;
@@ -599,3 +598,6 @@
 .desktop-tool { order: attr(data-order type(<integer>), 0); }
 .tool-splitter { order: 1; }
 .desktop-sidebar-footer { order: 10; }
+
+/* 2つ並んだ道具のうち、境目が隠れている(片方を折りたたんでいる)ときは、後ろの道具の前に間隔を空ける。 */
+:is(.desktop-sidebar, .desktop-right-sidebar):has(> .tool-splitter[hidden]) > .desktop-tool[data-shared]:not([data-first]) { margin-block-start: var(--ex-gap); }

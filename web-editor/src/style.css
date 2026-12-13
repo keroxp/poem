@@ -29,6 +29,11 @@ body {
   background: var(--paper);
 }
 
+.toolbar { grid-row: 1; }
+#editor { grid-row: 2; }
+.status { grid-row: 3; }
+.dialogs { display: contents; }
+
 .toolbar, .status {
   display: flex;
   align-items: center;

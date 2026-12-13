@@ -4,7 +4,7 @@ import type { ToolbarState } from "@/store/toolbar.ts";
 import { icon } from "./icon.ts";
 import { SidePanels } from "./Panels.tsx";
 import { type ToolActions } from "./Tools.tsx";
-import { BrowserActions } from "./Toolbar.tsx";
+import { BrowserActions, type BrowserAction } from "./Toolbar.tsx";
 
 export type AppActions = ToolActions & {
   splitMeasure(side: "left" | "right" | "bottom", gap: number): { start: number; total: number };
@@ -13,7 +13,7 @@ export type AppActions = ToolActions & {
   openSettings(): void;
   /** ブラウザ版の上部の操作。 */
   browserToolbar: ToolbarState;
-  browserRun(args: { name: any }): void;
+  browserRun(args: { name: BrowserAction }): void;
   browserCopy(kind: string): Promise<string>;
 };
 

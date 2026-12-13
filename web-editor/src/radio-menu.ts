@@ -17,11 +17,13 @@ export function createRadioMenu() {
   let setExpanded: ((open: boolean) => void) | undefined;
 
   function close() {
-    radioMenuStore.actions.hide();
-    setExpanded?.(false);
+    const notify = setExpanded;
     setExpanded = undefined;
     radioMenuHooks.owner = null;
     radioMenuHooks.pick = () => {};
+    radioMenuStore.actions.hide();
+    // 呼び出し側の通知が失敗しても、メニューの後始末は済ませておく。
+    notify?.(false);
   }
   radioMenuHooks.close = close;
 

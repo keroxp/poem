@@ -86,6 +86,8 @@ export function installWallpaper(panel: typeof windowStore.actions, desktop: Poe
     const visible = hasImage && enabled;
     if (animate) {
       root.setAttribute("data-backdrop-fading", "");
+      // 開始色を確定してから切り替える。反転時も現在の色から連続して変化する。
+      void getComputedStyle(document.body).backgroundColor;
       if (visible) setHidden(false);
     } else {
       root.removeAttribute("data-backdrop-fading");
@@ -97,8 +99,11 @@ export function installWallpaper(panel: typeof windowStore.actions, desktop: Poe
     if (!animate) return;
 
     // CSSの実際の完了を待つ。壁紙自体は不透明なまま、背景色が覆い終わってから隠す。
+    void getComputedStyle(document.body).backgroundColor;
+    const surfaces = ".editor-group-body, .editor-group-header, .pane-toolbar, .toolbar, .status, .desktop-sidebar, .desktop-right-sidebar, .desktop-bottom-panel";
     const transitions = document.getAnimations().filter(animation =>
-      animation instanceof CSSTransition && animation.transitionProperty === "background-color");
+      animation instanceof CSSTransition && animation.transitionProperty === "background-color"
+      && animation.effect instanceof KeyframeEffect && animation.effect.target?.matches(surfaces));
     void Promise.all(transitions.map(animation => animation.finished.catch(() => {}))).then(() => {
       if (revision !== visibilityRevision) return;
       setHidden(!visible);

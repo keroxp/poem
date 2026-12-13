@@ -11,6 +11,7 @@ const MessageBody = (props: Props<{ id: number; title: string; message: string; 
     messageId: `message-dialog-${p.id}-message`, titleId: `message-dialog-${p.id}-title`,
   }));
   const confirm = defineHandler(({ use }) => settleDialog(use(props).id, true));
+  const cancel = defineHandler(({ use }) => settleDialog(use(props).id, false));
   return {
     view: html(
       <div class="dialog-message">
@@ -19,7 +20,7 @@ const MessageBody = (props: Props<{ id: number; title: string; message: string; 
           <p id={view.bind.messageId}>{props.bind.message}</p>
         </div>
         <div class="dialog-actions">
-          <button type="button" data-dialog-cancel="" hidden={view.bind.hasCancel.not()}>{props.bind.cancelLabel}</button>
+          <button type="button" hidden={view.bind.hasCancel.not()} onClick={cancel}>{props.bind.cancelLabel}</button>
           <button type="button" class="dialog-primary" data-destructive={view.bind.destructive} onClick={confirm}>{props.bind.confirmLabel}</button>
         </div>
       </div>,
@@ -28,14 +29,15 @@ const MessageBody = (props: Props<{ id: number; title: string; message: string; 
 };
 
 // リンク・ルビのフォーム共通の操作欄。呼び出したスタンザの定義の中で書く。
-function formActions(kind: "link" | "ruby", props: Props<{ editing: boolean }>, remove: ReturnType<typeof defineHandler>) {
+function defineFormActions(kind: "link" | "ruby", props: Props<{ id: number; editing: boolean }>, remove: ReturnType<typeof defineHandler>) {
   const view = defineDerived(props, p => ({ submit: p.editing ? "保存" : "追加" }));
+  const cancel = defineHandler(({ use }) => settleDialog(use(props).id, false));
   return (
     <div class="dialog-actions">
       <button class="dialog-secondary" type="button" hidden={props.bind.editing.not()} onClick={remove}>
         {kind === "link" ? "リンクを解除" : "ルビを解除"}
       </button>
-      <button type="button" data-dialog-cancel="">キャンセル</button>
+      <button type="button" onClick={cancel}>キャンセル</button>
       <button class="dialog-primary" type="submit">{view.bind.submit}</button>
     </div>
   );
@@ -72,7 +74,7 @@ const LinkForm = (props: Props<{ id: number; label: string; value: string; editi
           </label>
         </div>
         <p class="dialog-error" id="link-error" role="alert" hidden={state.bind.invalid.not()}>有効なリンク先を入力してください。</p>
-        {formActions("link", props, remove)}
+        {defineFormActions("link", props, remove)}
       </form>,
     ),
     connect: ({ use }) => {
@@ -99,7 +101,7 @@ const RubyForm = (props: Props<{ id: number; label: string; value: string; editi
           <p class="dialog-description" id="ruby-base">{copy.bind.base}</p>
           <label>ルビ <input ref={reading} id="ruby-reading" type="text" placeholder="よみがな" autofocus /></label>
         </div>
-        {formActions("ruby", props, remove)}
+        {defineFormActions("ruby", props, remove)}
       </form>,
     ),
     connect: ({ use }) => {
@@ -117,16 +119,12 @@ const AppDialog = (props: Props<Item & { kind: string }>): StanzaDefinition => {
     describedby: p.kind === "message" && p.message ? `message-dialog-${p.id}-message` : p.kind === "ruby" ? "ruby-base" : null,
     message: p.kind === "message", link: p.kind === "link", ruby: p.kind === "ruby",
   }));
-  // 取消しボタン(data-dialog-cancel)は、どのダイアログでも閉じるだけ。
-  const click = defineHandler<MouseEvent>(({ use }, event) => {
-    if (event.target instanceof Element && event.target.hasAttribute("data-dialog-cancel")) use(dialog).close();
-  });
   // 確定(settleDialog(id, true))は一覧から外して終える。ここへ届くのは取消し・Esc で閉じたとき。
   const closed = defineHandler(({ use }) => settleDialog(use(props).id, false));
   return {
     view: html(
       <dialog class="app-dialog" ref={dialog} role={view.bind.role} aria-labelledby={view.bind.labelledby}
-        aria-describedby={view.bind.describedby} onClick={click} onClose={closed}>
+        aria-describedby={view.bind.describedby} onClose={closed}>
         <MessageBody present={view.bind.message} id={props.bind.id} title={props.bind.title} message={props.bind.message}
           confirmLabel={props.bind.confirmLabel} cancelLabel={props.bind.cancelLabel} destructive={props.bind.destructive} />
         <LinkForm present={view.bind.link} id={props.bind.id} label={props.bind.label} value={props.bind.value} editing={props.bind.editing} />

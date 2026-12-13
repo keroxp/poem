@@ -73,11 +73,14 @@ export const PaneToolbar = (props: Props<Tools & { heading(pane: string, button:
   };
 };
 
+/** Web 単体版の上部メニューから実行する操作の名前。 */
+export type BrowserAction = Toggle | typeof outline[number]["name"];
+
 const copyBody = createCommand<{ kind: string }>("copy-body");
 
 export const BrowserActions = (props: Props<{
   state: ToolbarState;
-  run(args: { name: Toggle | typeof outline[number]["name"] }): void;
+  run(args: { name: BrowserAction }): void;
   copy(kind: string): Promise<string>;
 }>): StanzaDefinition => {
   const root = defineRef("div");
@@ -92,23 +95,19 @@ export const BrowserActions = (props: Props<{
   const formatSummary = defineRef("summary");
   const outlineSummary = defineRef("summary");
   const copySummary = defineRef("summary");
-  const summary = (name: string) => defineHandler<MouseEvent>(({ use }, event) => {
+  const defineSummary = (name: string) => defineHandler<MouseEvent>(({ use }, event) => {
     event.preventDefault();
     use(menuActions).toggle(name);
   });
-  const toggleFormat = summary("format");
-  const toggleOutline = summary("outline");
-  const toggleCopy = summary("copy");
+  const toggleFormat = defineSummary("format");
+  const toggleOutline = defineSummary("outline");
+  const toggleCopy = defineSummary("copy");
   const escape = defineHandler<KeyboardEvent>(({ use }, event) => {
     if (event.key !== "Escape") return;
     const open = use(menus).get().open;
     if (!open) return;
     use(menuActions).close();
     use(open === "format" ? formatSummary : open === "outline" ? outlineSummary : copySummary).focus();
-  });
-  // メニューの中のボタンを押したら閉じる。
-  const pick = defineHandler<MouseEvent>(({ use }, event) => {
-    if (event.target instanceof HTMLButtonElement) use(menuActions).close();
   });
   const [copy, actions] = defineState({ label: "本文をコピー" }, {
     show: (_, label: string) => ({ label }),
@@ -119,7 +118,7 @@ export const BrowserActions = (props: Props<{
     </button>;
   return {
     view: html(
-      <div class="editor-actions" aria-label="編集操作" ref={root} onKeyDown={escape} onClick={pick}>
+      <div class="editor-actions" aria-label="編集操作" ref={root} onKeyDown={escape}>
         <details class="browser-format" open={menuView.bind.format}>
           <summary ref={formatSummary} onClick={toggleFormat}>文字装飾</summary>
           <div class="action-menu">{inline.map(button)}</div>
@@ -153,9 +152,9 @@ export const BrowserActions = (props: Props<{
         feedback.show(message);
         timer = window.setTimeout(() => feedback.show("本文をコピー"), 1300);
       }, { signal });
-      // バーの外を押したら閉じる。
+      // バーの外か、メニューの中のボタン(操作の実行)を押したら閉じる。入れ子のクリックは内側だけが動くので、ここで受ける。
       document.addEventListener("click", event => {
-        if (!bar.contains(event.target)) use(menuActions).close();
+        if (!bar.contains(event.target) || event.target instanceof HTMLButtonElement) use(menuActions).close();
       }, { signal });
     },
   };

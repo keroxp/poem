@@ -21,6 +21,7 @@ export function tabDigit(event: Modifiers, mac: boolean): number | undefined {
  * エディタ外の入力欄(一覧の名前の変更など)か。こうした欄ではキーを奪わない(フォーカスが外れると入力が確定してしまう)。
  */
 export function inFieldOutsideEditor(target: { tagName?: string; isContentEditable?: boolean; classList?: { contains(name: string): boolean } } | null | undefined) {
-  if (!target || target.classList?.contains("cm-content")) return false;
+  // 本文と、本文の中の検索・置換バーの入力欄は、エディタの一部として扱う。
+  if (!target || target.classList?.contains("cm-content") || target.classList?.contains("find-input")) return false;
   return target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable === true;
 }
