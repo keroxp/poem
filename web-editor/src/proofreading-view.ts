@@ -8,6 +8,7 @@ export function ruleListState(rules: readonly Rule[], query: string, limit: numb
   const word = query.trim();
   const matched = word ? rules.filter(rule => rule.actual.includes(word) || rule.replacement.includes(word)) : rules;
   return {
+    query, limit,
     count: `全${rules.length.toLocaleString("ja")}件`,
     rows: matched.slice(0, limit).map(rule => ({
       key: ruleKeyPrefix + rule.actual,

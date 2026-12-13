@@ -184,10 +184,14 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     const title = state.doc.line(1).text;
     const preview = title.trim() ? "" : bodyPreview(state.doc);
     if (item.title !== title || item.preview !== preview) {
+      const previous = displayTitle(item);
       item.title = title;
       item.preview = preview;
-      libraryStore.actions.label(id, displayTitle(item));
-      workspace.renderTabs();
+      const label = displayTitle(item);
+      if (label !== previous) {
+        libraryStore.actions.label(id, label);
+        workspace.updateTabTitle(id, label);
+      }
     }
     pending.set(id, state);
     message("");
@@ -480,8 +484,8 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     closed: id => { discardIfEmpty(id).catch(report); },
     newNote: () => command("new-note"),
   });
-  workspace.onActive(updateSelection);
-  workspace.onActive(updateSaveStatus);
+  workspace.onActiveDocumentChange(updateSelection);
+  workspace.onActiveDocumentChange(updateSaveStatus);
   workspace.activeView().contentDOM.inert = true;
   const load = async () => {
     const result = await desktop.notes("list") as NoteListResult;

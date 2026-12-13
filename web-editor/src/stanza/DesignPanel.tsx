@@ -40,7 +40,7 @@ const SettingField = (props: Props<{ field: FieldRow }>): StanzaDefinition => {
       function write() {
         const { key, kind } = use(props).field;
         const value = (kind === "shape" ? use(panel).get().shapeValues : use(panel).get().values)[key];
-        if (value !== undefined) use(input).value = value;
+        if (value !== undefined && use(input).value !== value) use(input).value = value;
       }
       let revision = use(panel).get().revision;
       use(panel).subscribe(() => {
@@ -150,7 +150,10 @@ export const DesignPanel = (props: Props<{ hidden: boolean; theme: ThemeSettings
     connect: ({ use, signal }) => {
       const theme = () => use(props).theme;
       // 選択肢は描き直された後に届くので、選び直しは購読の中で行う。
-      const writeSelected = () => { use(select).value = use(panel).get().selected; };
+      const writeSelected = () => {
+        const { selected } = use(panel).get();
+        if (use(select).value !== selected) use(select).value = selected;
+      };
       use(panel).subscribe(writeSelected, { signal });
       writeSelected();
 

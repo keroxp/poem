@@ -35,22 +35,34 @@
 
 ### 4. 設定パネルの局所状態と手動同期を整理する
 
-- [ ] [ProofreadingPanel](src/stanza/ProofreadingPanel.tsx#L77) の表示上限・絞り込み条件と、[ShortcutsPanel](src/stanza/ShortcutsPanel.tsx#L100) のショートカットの記録対象・押下キー・エラーのうち、表示に使う状態を `defineState` にまとめる。表示値は `defineDerived` で計算できるか検討する。
-- [ ] [WindowPanel](src/stanza/WindowPanel.tsx#L111) と [DesignPanel](src/stanza/DesignPanel.tsx#L153) の手動書き戻しを点検する。固定中の Poetic が `value` と `checked` の DOM プロパティを同期できるか確かめ、入力途中の値や IME を保てる範囲で移す。
+- [x] [ProofreadingPanel](src/stanza/ProofreadingPanel.tsx) では絞り込み語・表示上限・表示行を同じ `defineState` で更新する。固定版の `defineEach` は `defineDerived` を入力にできない。状態メッセージの非表示条件は `defineDerived` で求める。校正設定専用の共有ストアは削除した。
+- [x] [ShortcutsPanel](src/stanza/ShortcutsPanel.tsx) では記録対象・修飾キー・エラーを `defineState` に置く。外部のキー割り当ても必要なため、局所状態の購読時に表示行を計算する。
+- [x] [WindowPanel](src/stanza/WindowPanel.tsx) と [DesignPanel](src/stanza/DesignPanel.tsx) では参照から現在値を読み、差があるときだけ書き戻す。Poetic `48c5899` の通常の属性束縛は属性を更新し、`defineInitial` は初期化時だけ DOM プロパティを設定する。変更後の `value`・`checked` の同期には参照が必要。デザイン入力欄は確定時などに更新される `revision` を引き続き使う。
+
+[イベントの回帰テスト](../scripts/poetic-events.cjs) で205件の一覧の追加表示・再絞り込み・削除後のフォーカス、ショートカットのエラー・修飾キー・取消・割り当て・初期化・タブ移動を確認した。
 
 ### 5. アクティブペインと表示文書の通知を区別する
 
-[workspace.ts の setActive](src/workspace.ts#L197) は、[active-editor.ts](src/active-editor.ts) 経由で校正に、`notifyActive()` 経由でステータス・文字装飾・アウトライン・文書一覧に通知する。同じペインでの [show](src/workspace.ts#L429) は後者だけを呼ぶ。
+- [x] [Workspace](src/workspace.ts) の `onActiveChange` はペイン切り替えと同じペインでの文書切り替えを区別し、校正・ステータス・文字装飾・アウトラインに通知する。一覧の選択と保存表示は文書 ID が変わるときだけ `onActiveDocumentChange` で更新する。
+- [x] [active-editor.ts](src/active-editor.ts) は Workspace の現在のビューを読み出す。[校正](src/notation.ts) はビューごとのペイン切り替え購読を廃止した。タブ切り替えでは `setState` が旧プラグインを破棄した後に、新しいプラグインから表示を更新する。
 
-- [ ] Workspace をアクティブペインの正本とし、各購読者が必要とする変更を明示する。ペイン変更と同一ペイン内の文書変更を区別し、校正プラグインの生成・破棄との順序も確認する。
-- [ ] 同じ文書の左右切り替え、同一ペインの別タブ選択、アクティブペインの閉鎖で、校正・アウトライン・保存状態が表示文書に追従することを確認する。
+[パネルの回帰テスト](../scripts/poetic-panels.cjs) で同じ文書の左右切り替え、同一ペインの別タブ選択、アクティブペインの閉鎖、分割・閉鎖後の校正ルール購読数を確認した。
 
 ### 6. 文書タイトル変更とタブ描画を分離する
 
-[library.ts の changed](src/library.ts#L181) はタイトルまたは本文プレビューが変わると、一覧の該当行を更新した後に `workspace.renderTabs()` を呼ぶ。[renderTabs](src/workspace.ts#L210) は全ペインから呼ばれ、各タブの DOM とリスナーを作り直す。
+- [x] [文書一覧](src/library.ts) は表示名が変わったときだけ文書 ID と新しい表示名を渡す。[Workspace](src/workspace.ts) はペインごとに対応するタブを保持し、タイトルのテキストだけを変更する。編集によるプレビューの固定も属性だけを変更する。
+- [x] [一覧の回帰テスト](../scripts/poetic-library.cjs) で同一文書を開いた2ペインに改題と空タイトル時の本文プレビュー変更が届き、全タブの要素と3番目のペインのタブのフォーカスが維持されることを確認した。
 
-- [ ] 一覧からの全再描画指示を文書 ID 単位の表示名変更通知に置き換える。タイトルが空の文書では本文プレビューの変更も拾う。
-- [ ] 同一文書を複数ペインで開き、該当するタブすべてに変更が届き、無関係なペインのタブやフォーカスが維持されることを確認する。
+### 4〜6 の検証記録
+
+[通常版](http://localhost:26021/)、[Web 単体版](http://localhost:26021/?desktop=off)、[カタログ](http://localhost:26021/component-catalog.html) で回帰テストを実行した。保存状態と壁紙はブラウザのモックで確認した。
+
+[性能測定](../scripts/poetic-baseline.cjs) は Chromium 159.0.8154.6 で実施した。各列は p95（ミリ秒）。変更前後ともスクロール中の DOM は最大54行だった。
+
+| 版 | 短文 | 10万行の先頭付近 | 中央 | 末尾付近 | スクロール |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 変更前 b8c76c9 | 32.7 | 32.0 | 31.9 | 32.3 | 16.7 |
+| 変更後 | 32.8 | 32.6 | 32.6 | 32.7 | 16.7 |
 
 ## 後続フェーズとの境界
 

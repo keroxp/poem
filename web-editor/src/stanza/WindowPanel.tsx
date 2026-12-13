@@ -107,14 +107,18 @@ export const WindowPanel = (props: Props<{
       </div>,
     ),
     connect: ({ use, signal }) => {
-      // 入力欄の値は欄が持つので、状態が変わるたびに書き戻す。
+      // defineInitial は初期値だけを設定する。操作後の値は参照経由で差分だけを反映する。
+      function writeValue(field: { value: string }, value: string | number) {
+        const text = String(value);
+        if (field.value !== text) field.value = text;
+      }
       function write() {
         const state = use(panel).get();
-        use(toggle).checked = state.enabled;
-        use(transparency).value = String(state.transparency);
-        use(fit).value = state.fit;
-        use(x).value = String(state.x);
-        use(y).value = String(state.y);
+        if (use(toggle).checked !== state.enabled) use(toggle).checked = state.enabled;
+        writeValue(use(transparency), state.transparency);
+        writeValue(use(fit), state.fit);
+        writeValue(use(x), state.x);
+        writeValue(use(y), state.y);
       }
       use(panel).subscribe(write, { signal });
       write();

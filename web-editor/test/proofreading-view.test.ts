@@ -27,6 +27,14 @@ test("limits the rows and offers more", () => {
   assert.equal(state.moreHidden, false);
 });
 
+test("keeps the original filter and page size when extending the list", () => {
+  const first = ruleListState(rules, " る ", 1);
+  assert.equal(first.query, " る ");
+  const next = ruleListState(rules, first.query, first.limit + 1);
+  assert.equal(next.limit, 2);
+  assert.deepEqual(next.rows.map(row => row.key), ["rule:出来る"]);
+});
+
 test("distinguishes an empty rule set", () => {
   const state = ruleListState([], "", 200);
   assert.equal(state.emptyText, "ルールがありません。");

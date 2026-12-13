@@ -6,7 +6,7 @@ export interface ShortcutsStoreState extends ShortcutsViewState {
   focus: { id: string; n: number };
 }
 
-/** 設定の「キーボードショートカット」タブの表示状態。録画の進行は ShortcutsPanel の connect が持つ。 */
+/** 設定の「キーボードショートカット」タブの表示状態。録画の進行は ShortcutsPanel の defineState が持つ。 */
 export const shortcutsStore = createStore({
   initial: { groups: [], resetDisabled: true, focus: { id: "", n: 0 } } as ShortcutsStoreState,
   actions: {

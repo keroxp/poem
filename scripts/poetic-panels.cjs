@@ -119,6 +119,32 @@ async function check(page) {
     assert.equal(await page.evaluate(() => window.extraSubscriptions), 0);
   }
   await page.locator(".editor-split-button").click();
+  // 同一文書のペイン間移動、同じビューでのタブ変更、操作中のペインの閉鎖。
+  const active = page.locator(".editor-group.active");
+  const saved = page.locator("#save-status");
+  // 指摘の総数は同じでも、左だけ「もっと見る」で一覧を広げてある。
+  await page.waitForFunction(() => document.querySelector("#notation-count").textContent === "599");
+  assert.equal(await findings.count(), 100);
+  await page.locator(".cm-content").first().focus();
+  assert.equal(await findings.count(), 500);
+  await page.locator(".cm-content").last().focus();
+  assert.equal(await findings.count(), 100);
+  await page.locator("#save-status", { hasText: "保存済み" }).waitFor();
+  await active.locator("[data-new-note]").click();
+  await active.locator(".desktop-tab-title", { hasText: "無題のメモ" }).waitFor();
+  assert.equal(await findings.count(), 0);
+  assert.equal(await saved.textContent(), "");
+  await page.waitForFunction(() => !document.querySelector(".outline-list button"));
+  await active.locator(".desktop-tab-title", { hasText: "朝の散歩" }).click();
+  await headings.nth(999).waitFor();
+  assert.equal(await saved.textContent(), "保存済み");
+  await page.waitForFunction(() => document.querySelector("#notation-count").textContent === "599");
+  await active.locator(".desktop-tab-close").first().click();
+  await active.locator(".desktop-tab-close").click();
+  assert.equal(await saved.textContent(), "保存済み");
+  assert.equal(await page.locator("#notation-count").textContent(), "599");
+  await headings.nth(999).waitFor();
+  await page.locator(".editor-split-button").click();
   await open("10万行サンプル");
   await page.waitForFunction(() => window.currentView().state.doc.lines === 100000);
   assert.equal(await findings.count(), 0);

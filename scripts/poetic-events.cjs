@@ -96,6 +96,46 @@ async function settings(page) {
   await page.locator("[data-open-settings]").click();
   await rules.click();
   assert.equal(await filter.inputValue(), "");
+  await file.setInputFiles({ name: "bulk.tsv", mimeType: "text/tab-separated-values",
+    buffer: Buffer.from(Array.from({ length: 205 }, (_, i) => `一括${i}\t変換${i}`).join("\n")) });
+  await filter.fill("一括");
+  const more = page.locator(".proofreading-list > button");
+  await more.click();
+  assert.equal(await rows.count(), 205);
+  // 追加時は絞り込みだけを解除し、「もっと見る」で広げた表示範囲は保つ。
+  await actual.fill("末尾のルール");
+  await replacement.fill("追加済み");
+  await replacement.press("Enter");
+  assert.equal(await filter.inputValue(), "");
+  assert.equal(await rows.last().innerText(), "末尾のルール → 追加済み");
+  await filter.fill("変換");
+  assert.equal(await rows.count(), 200);
+  const remove = page.locator(".proofreading-rule-actions button").first();
+  await remove.press("Enter");
+  assert(await remove.evaluate(el => el === document.activeElement));
+  assert.equal(await rows.first().innerText(), "一括1 → 変換1");
+
+  await page.locator("#settings-tab-shortcuts").click();
+  const keys = page.locator(".shortcut-keys").first();
+  const original = await keys.getAttribute("aria-label");
+  await keys.click();
+  await page.keyboard.press("a");
+  assert.match(await keys.getAttribute("aria-label"), /修飾キーが必要/);
+  await page.keyboard.down("Shift");
+  assert.equal(await keys.getAttribute("data-error"), "false");
+  assert.equal(await keys.locator('[aria-label="Shift"]').count(), 1);
+  await page.keyboard.up("Shift");
+  await page.keyboard.press("Escape");
+  assert.equal(await keys.getAttribute("aria-label"), original);
+  assert(await keys.evaluate(el => el === document.activeElement));
+  await keys.click();
+  await page.keyboard.press("F9");
+  assert.notEqual(await keys.getAttribute("aria-label"), original);
+  await page.locator(".shortcut-row .list-row-action").first().click();
+  assert.equal(await keys.getAttribute("aria-label"), original);
+  await keys.click();
+  await rules.click();
+  assert.equal(await keys.getAttribute("data-recording"), "false");
   await rules.press("ArrowRight");
   assert(await design.evaluate(el => el === document.activeElement));
   await design.press("ArrowRight");

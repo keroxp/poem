@@ -3,7 +3,6 @@
 import { redo, undo } from "@codemirror/commands";
 import type { EditorState, Extension, StateCommand, StateEffect, Transaction } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { setActiveEditor } from "./active-editor.ts";
 import { formatKey } from "./keybindings.ts";
 import { createModel, editorState, mirrorSpec, modeTransaction, needsSync, record, runOnModel } from "./doc-sync.ts";
 import type { NoteMode, Row } from "./note.ts";
@@ -65,7 +64,10 @@ const splitDownIcon = icon('<rect x="3" y="3" width="18" height="18" rx="2"/><pa
 
 export function createWorkspace({ root, extensions, rows, mode: initialMode = "outline", splitTitle, toolbar }: Options) {
   const models = new Map<string, EditorState>();
-  const activeListeners = new Set<() => void>();
+  const activeListeners = new Set<(change: "pane" | "document") => void>();
+  const documentListeners = new Set<() => void>();
+  type TabElements = { tab: HTMLElement; title: HTMLButtonElement };
+  const tabElements = new WeakMap<Group, Map<string, TabElements>>();
   const modelListeners = new Set<(id: string, state: EditorState, tr: Transaction) => void>();
   let source: TabSource | undefined;
   let tree: Tree;
@@ -79,7 +81,11 @@ export function createWorkspace({ root, extensions, rows, mode: initialMode = "o
   }
 
   const leaves = (node: Tree = tree): Group[] => leavesOf(node);
-  const notifyActive = () => { for (const listener of activeListeners) listener(); };
+  // 同じ文書でもペインごとに選択範囲・校正結果が異なる。一覧と保存表示は文書 ID だけに依存する。
+  function notifyActive(change: "pane" | "document", previous: string | undefined) {
+    for (const listener of activeListeners) listener(change);
+    if (previous !== active.doc) for (const listener of documentListeners) listener();
+  }
 
   function ensureModel(id: string, initial?: NoteContent) {
     let model = models.get(id);
@@ -196,11 +202,11 @@ export function createWorkspace({ root, extensions, rows, mode: initialMode = "o
 
   function setActive(group: Group) {
     if (active === group) return;
+    const previous = active?.doc;
     active?.element.classList.remove("active");
     active = group;
     group.element.classList.add("active");
-    setActiveEditor(group.view);
-    notifyActive();
+    notifyActive("pane", previous);
   }
 
   // ---- タブ ----
@@ -209,6 +215,8 @@ export function createWorkspace({ root, extensions, rows, mode: initialMode = "o
 
   function renderTabs(group: Group) {
     const tabs = visibleTabs(group);
+    const elements = new Map<string, TabElements>();
+    tabElements.set(group, elements);
     group.tabBar.hidden = !tabs.length;
     group.tabBar.replaceChildren(...tabs.map(id => {
       const tab = document.createElement("div");
@@ -220,6 +228,7 @@ export function createWorkspace({ root, extensions, rows, mode: initialMode = "o
       title.type = "button";
       title.className = "desktop-tab-title";
       title.textContent = source!.title(id);
+      elements.set(id, { tab, title });
       title.addEventListener("click", () => {
         setActive(group);
         source?.open(group, id, true);
@@ -404,7 +413,8 @@ export function createWorkspace({ root, extensions, rows, mode: initialMode = "o
   function pin(group: Group, id: string) {
     if (group.preview !== id) return;
     group.preview = undefined;
-    renderTabs(group);
+    const tab = tabElements.get(group)?.get(id)?.tab;
+    if (tab) tab.dataset.preview = "false";
     save();
   }
 
@@ -428,7 +438,8 @@ export function createWorkspace({ root, extensions, rows, mode: initialMode = "o
   // mode: "preview" ならプレビューで開く。"pin" なら固定にする。省略時は、すでにタブにあればプレビューの状態を変えない。
   function show(group: Group, id: string, initial?: NoteContent, mode?: "preview" | "pin") {
     if (!leaves().includes(group)) return;
-    if (group.doc !== id) {
+    const previous = group.doc;
+    if (previous !== id) {
       const view = group.view;
       if (group.doc !== emptyDoc && (!source || group.tabs.includes(group.doc))) {
         group.saved.set(group.doc, { state: view.state, scroll: view.scrollSnapshot() });
@@ -453,7 +464,7 @@ export function createWorkspace({ root, extensions, rows, mode: initialMode = "o
     }
     renderTabs(group);
     save();
-    if (group === active) notifyActive();
+    if (group === active && previous !== id) notifyActive("document", previous);
   }
 
   // ---- 分割 ----
@@ -664,9 +675,15 @@ export function createWorkspace({ root, extensions, rows, mode: initialMode = "o
     undo: (view: EditorView) => runHistory(view, undo),
     redo: (view: EditorView) => runHistory(view, redo),
     enableTabs(tabSource: TabSource) { source = tabSource; renderAllTabs(); },
-    renderTabs: renderAllTabs,
+    updateTabTitle(id: string, label: string) {
+      for (const group of leaves()) {
+        const title = tabElements.get(group)?.get(id)?.title;
+        if (title) title.textContent = label;
+      }
+    },
     refreshInert() { for (const group of leaves()) group.view.contentDOM.inert = group.doc === emptyDoc; },
-    onActive(listener: () => void) { activeListeners.add(listener); },
+    onActiveChange(listener: (change: "pane" | "document") => void) { activeListeners.add(listener); },
+    onActiveDocumentChange(listener: () => void) { documentListeners.add(listener); },
     onModelChange(listener: (id: string, state: EditorState, tr: Transaction) => void) { modelListeners.add(listener); },
     // 設定画面などから、エディタ全体に対して行う操作。
     focus: () => active.view.focus(),

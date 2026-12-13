@@ -15,7 +15,7 @@ import {
   activeBlock, activeHeading, activeList, selectAllMatches, setHeading, stepLine, stepWord, toggleBlock, toggleHeading, toggleList,
 } from "./outline.ts";
 import { FindingsCount, FindingsList } from "./stanza/FindingsList.tsx";
-import { findingCommands, notationCheck } from "./notation.ts";
+import { findingCommands, notationCheck, refreshFindings } from "./notation.ts";
 import "./style.css";
 import "./desktop.css";
 import "./list.css";
@@ -32,7 +32,7 @@ import { installTools } from "./tools.ts";
 import { toMarkdown, toScrapbox } from "./export-text.ts";
 import { inFieldOutsideEditor, modalOpen, shortcutsBlocked, tabDigit } from "./shortcuts.ts";
 import type { PoemDesktop } from "./types.ts";
-import { activeEditor } from "./active-editor.ts";
+import { activeEditor, bindActiveEditor } from "./active-editor.ts";
 import type { Group, SplitDirection } from "./workspace.ts";
 import { createWorkspace, emptyDoc } from "./workspace.ts";
 import type { PanelLayout } from "./panel-layout.ts";
@@ -571,10 +571,12 @@ const workspace = createWorkspace({
     return key ? `${label}（${formatKey(key)}）` : label;
   },
 });
-const view = () => workspace.activeView();
+const view = workspace.activeView;
+bindActiveEditor(view);
 workspace.show(workspace.activeGroup(), "draft");
 outlineView = desktop ? installOutlineView(view, outlineStore.actions) : null;
 if (outlineView) poeticRoot.mount(OutlineList, $(".outline-panel"), { props: { jump: outlineView.jump } });
+refreshFindings(view());
 updateStatus(view());
 updateStatusTitles();
 bindings.subscribe(updateStatusTitles);
@@ -588,8 +590,9 @@ workspace.onModelChange((id, state, tr) => {
 });
 
 // 操作中のペイン、またはそのペインで表示する文書が変わったとき。
-workspace.onActive(() => {
+workspace.onActiveChange(() => {
   const current = view();
+  refreshFindings(current);
   updateStatus(current);
   scheduleToolbar(current);
   outlineView?.refresh();

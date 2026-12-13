@@ -3,7 +3,7 @@ import type { ChangeSet, EditorState, Range, Text } from "@codemirror/state";
 import { StateEffect, Transaction } from "@codemirror/state";
 import type { DecorationSet, EditorView, ViewUpdate } from "@codemirror/view";
 import { Decoration, ViewPlugin, hoverTooltip } from "@codemirror/view";
-import { activeEditor, isActiveEditor, onActiveEditor } from "./active-editor.ts";
+import { activeEditor } from "./active-editor.ts";
 import { findingsStore, type FindingRow } from "./store/findings.ts";
 import { note } from "./note.ts";
 import type { Finding, Rule } from "./notation-findings.ts";
@@ -87,11 +87,9 @@ const notation = ViewPlugin.fromClass(class {
   unsubscribe: () => void;
   // 分割したペインでは、校正パネルには操作中のエディタの結果だけを出す。ほかのエディタは状況だけ覚えておく。
   message = "確認中…";
-  stopListening: () => void;
 
   constructor(view: EditorView) {
     this.view = view;
-    this.stopListening = onActiveEditor(active => { if (active === this.view) this.render(this.message); });
     // 設定でルールが変わったら、文書全体を新しいルールで検査し直す。
     this.unsubscribe = notationRules.subscribe(() => {
       this.matcher = buildMatcher(notationRules.rules);
@@ -106,11 +104,10 @@ const notation = ViewPlugin.fromClass(class {
       this.view.dispatch({});
       this.schedule();
     });
-    if (isActiveEditor(view)) this.render(this.message);
     this.schedule();
   }
 
-  get active() { return isActiveEditor(this.view); }
+  get active() { return activeEditor() === this.view; }
 
   schedule() {
     clearTimeout(this.timer);
@@ -238,7 +235,6 @@ const notation = ViewPlugin.fromClass(class {
   destroy() {
     clearTimeout(this.timer);
     this.unsubscribe();
-    this.stopListening();
   }
 }, {
   decorations: plugin => plugin.decorations,
@@ -248,6 +244,12 @@ const notation = ViewPlugin.fromClass(class {
     },
   },
 });
+
+// setState が旧プラグインを破棄し、新しいプラグインを登録した後に呼ぶ。
+export function refreshFindings(view: EditorView) {
+  const plugin = view.plugin(notation);
+  if (plugin) plugin.render(plugin.message);
+}
 
 // 操作のたびに現在の文書のプラグインを引き直す。タブ切り替えで同じビューのプラグインも入れ替わる。
 export const findingCommands = {

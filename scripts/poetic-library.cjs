@@ -4,6 +4,32 @@ const { execFileSync } = require("node:child_process");
 const assert = require("node:assert/strict");
 const url = execFileSync("./scripts/run-web.sh", ["--url"], { encoding: "utf8" }).trim();
 
+async function tabTitles(page) {
+  await page.goto(url);
+  await page.locator(".desktop-note-title", { hasText: "朝の散歩" }).click();
+  const pane = page.locator(".editor-group.active");
+  await pane.locator(".editor-split-button").click();
+  await pane.locator(".editor-split-button").click();
+  await pane.locator("[data-new-note]").click();
+  await pane.locator(".desktop-tab-title", { hasText: "無題のメモ" }).waitFor();
+  await pane.locator(".desktop-tab-close").first().click();
+  // 右端の別文書のタブにフォーカスを置いたまま、左の文書を変更する。
+  const result = await page.evaluate(async () => {
+    const { activeEditor } = await import("/src/active-editor.ts");
+    document.querySelector(".cm-content").focus();
+    const view = activeEditor();
+    const tabs = [...document.querySelectorAll(".desktop-tab-title")];
+    const shared = tabs.filter(el => el.textContent === "朝の散歩");
+    const other = tabs.at(-1);
+    other.focus();
+    return ["改題後\n本文", "\n最初の本文", "\n次の本文"].map(insert => {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert } });
+      return [shared.map(el => el.textContent), other.textContent, tabs.every(el => el.isConnected), document.activeElement === other];
+    });
+  });
+  assert.deepEqual(result, ["改題後", "最初の本文", "次の本文"].map(label => [[label, label], "無題のメモ", true, true]));
+}
+
 async function desktop(page) {
   await page.goto(url);
   const input = page.getByRole("textbox", { name: "名前", exact: true });
@@ -152,6 +178,7 @@ async function desktop(page) {
     page.on("pageerror", error => { errors.push(error.message); console.error(error); });
     page.setDefaultTimeout(5000);
     await desktop(page);
+    await tabTitles(await browser.newPage());
     await page.goto(url + "?desktop=off");
     await page.locator(".cm-content").waitFor();
     assert.equal(await page.locator(".desktop-library").count(), 0);

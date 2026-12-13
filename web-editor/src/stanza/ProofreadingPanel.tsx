@@ -1,4 +1,4 @@
-import { defineCommand, defineEach, defineRef, defineStore, html, type StanzaDefinition } from "poetic";
+import { defineCommand, defineDerived, defineEach, defineRef, defineState, defineStore, html, type StanzaDefinition } from "poetic";
 import { readFileInput } from "./file-input.ts";
 import { confirmDialog } from "@/confirm-dialog.ts";
 import { notationRules } from "@/notation-config.ts";
@@ -6,7 +6,6 @@ import { addRules, maxRules, parseRules, removeRule, ruleProblem } from "@/notat
 import { ruleKeyPrefix, ruleListLimit, ruleListState } from "@/proofreading-view.ts";
 import { proofreadingCommands } from "@/settings-commands.ts";
 import { icon } from "./icon.ts";
-import { proofreadingStore } from "@/store/proofreading.ts";
 import { settingsStore } from "@/store/settings.ts";
 
 const maxRuleFileSize = 256 * 1024;
@@ -14,7 +13,14 @@ const ruleFileTypes = ".tsv,.csv,.txt,.json,text/tab-separated-values,text/csv,t
 
 /** 設定の「校正」タブ。表記揺れのルールの追加・読み込み・絞り込み・削除を行う。入力欄の値は欄が持つ。 */
 export const ProofreadingPanel = (): StanzaDefinition => {
-  const panel = defineStore(proofreadingStore);
+  // defineEach は defineDerived を入力にできないため、条件と表示行を一度に更新する。
+  const [panel, listActions] = defineState(ruleListState([], "", ruleListLimit), {
+    update: (_, next: ReturnType<typeof ruleListState>) => next,
+  });
+  const [status, statusActions] = defineState({ message: "", failed: false }, {
+    show: (_, next: { message: string; failed: boolean }) => next,
+  });
+  const notice = defineDerived(status, state => ({ hidden: !state.message }));
   const settings = defineStore(settingsStore);
   const remove = defineCommand(proofreadingCommands.remove);
   const more = defineCommand(proofreadingCommands.more);
@@ -44,7 +50,7 @@ export const ProofreadingPanel = (): StanzaDefinition => {
           </label>
           <span class="proofreading-hint">タブ区切り・カンマ区切り（1行に「検出する表記, 置換後」）または JSON（256KBまで）</span>
         </div>
-        <p class="proofreading-status" data-failed={panel.bind.failed} role="status" hidden={panel.bind.statusHidden}>{panel.bind.status}</p>
+        <p class="proofreading-status" data-failed={status.bind.failed} role="status" hidden={notice.bind.hidden}>{status.bind.message}</p>
         <div class="proofreading-list">
           <div class="proofreading-toolbar">
             <input ref={filter} onInput={filterRules.send} type="search" placeholder="ルールを絞り込む" aria-label="ルールを絞り込む" />
@@ -72,19 +78,17 @@ export const ProofreadingPanel = (): StanzaDefinition => {
       </fieldset>,
     ),
     connect: ({ use, signal }) => {
-      const store = use(panel).actions;
       const list = use(rows);
-      let limit = ruleListLimit;
 
-      const showStatus = (message: string, failed = false) => store.sync({ status: message, failed, statusHidden: !message });
+      const showStatus = (message: string, failed = false) => use(statusActions).show({ message, failed });
 
-      function render() {
+      function render(query = use(panel).get().query, limit = use(panel).get().limit) {
         // 一覧を作り直すとフォーカスが外れるので、操作中の行の位置を覚えて、描き直した後に戻す。
         const keys = use(panel).get().rows.map(row => row.key);
         const focused = keys.findIndex(key => list.ref(key, removeButton)?.contains(document.activeElement));
         const focusKey = focused < 0 ? undefined : keys[focused];
         const wasFooter = use(clearButton).contains(document.activeElement);
-        store.sync(ruleListState(notationRules.rules, use(filter).value, limit));
+        use(listActions).update(ruleListState(notationRules.rules, query, limit));
         if (focusKey === undefined && !wasFooter) return;
         const now = use(panel).get().rows.map(row => row.key);
         if (focusKey === undefined) {
@@ -132,7 +136,7 @@ export const ProofreadingPanel = (): StanzaDefinition => {
         apply([], `${count.toLocaleString("ja")}件のルールを削除しました`);
       }
 
-      use(filterRules).handle(() => { limit = ruleListLimit; render(); }, { signal });
+      use(filterRules).handle(() => render(use(filter).value, ruleListLimit), { signal });
       use(add).handle(() => {
         const from = use(actual).value.trim(), to = use(replacement).value.trim();
         const problem = ruleProblem(from, to);
@@ -140,6 +144,7 @@ export const ProofreadingPanel = (): StanzaDefinition => {
         const result = addRules(notationRules.rules, [{ actual: from, replacement: to }]);
         if (result.overflow) { showStatus(`追加できません: ルールは${maxRules.toLocaleString("ja")}件までです`, true); return; }
         use(filter).value = "";
+        if (use(panel).get().query) render("");
         use(actual).value = "";
         use(replacement).value = "";
         apply(result.rules, result.updated ? `「${from}」のルールを更新しました` : `「${from}」を追加しました`);
@@ -147,7 +152,10 @@ export const ProofreadingPanel = (): StanzaDefinition => {
       }, { signal });
       use(remove).handle(({ key }) => apply(removeRule(notationRules.rules, key.slice(ruleKeyPrefix.length)),
         `「${key.slice(ruleKeyPrefix.length)}」を削除しました`), { signal });
-      use(more).handle(() => { limit += ruleListLimit; render(); }, { signal });
+      use(more).handle(() => {
+        const { query, limit } = use(panel).get();
+        render(query, limit + ruleListLimit);
+      }, { signal });
       use(clear).handle(() => { void clearAll(); }, { signal });
       use(load).handle(() => readFileInput(use(fileInput), importFile), { signal });
 
@@ -159,9 +167,8 @@ export const ProofreadingPanel = (): StanzaDefinition => {
         if (next === session) return;
         session = next;
         use(filter).value = "";
-        limit = ruleListLimit;
         showStatus("");
-        render();
+        render("", ruleListLimit);
       }, { signal });
       render();
     },

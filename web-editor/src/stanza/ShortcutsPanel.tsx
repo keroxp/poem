@@ -1,10 +1,10 @@
-import { defineCommand, defineEach, defineRef, defineStore, html, type Props, type StanzaDefinition } from "poetic";
+import { defineCommand, defineEach, defineRef, defineState, defineStore, html, type Props, type StanzaDefinition } from "poetic";
 import type { createBindings } from "@/keybindings.ts";
 import { assignable, formatKey, recordedKey, reservedKey } from "@/keybindings.ts";
 import { shortcutCommands } from "@/settings-commands.ts";
 import { iconAttributes } from "@/icons.ts";
 import { icon, iconShapes } from "./icon.ts";
-import { keySymbols, shortcutsViewState, type ShortcutGroupState, type ShortcutRowState, type ShortcutsViewInput } from "@/shortcut-view.ts";
+import { idleInput, keySymbols, shortcutsViewState, type ShortcutGroupState, type ShortcutRowState, type ShortcutsViewInput } from "@/shortcut-view.ts";
 import { settingsStore } from "@/store/settings.ts";
 import { shortcutsStore } from "@/store/shortcuts.ts";
 
@@ -79,6 +79,12 @@ export const ShortcutsPanel = (props: Props<{ hidden: boolean; bindings: Binding
   const resetAll = defineCommand(shortcutCommands.resetAll);
   const start = defineCommand(shortcutCommands.start);
   const act = defineCommand(shortcutCommands.act);
+  const [input, actions] = defineState(idleInput, {
+    start: (_, id: string) => ({ ...idleInput, recording: id }),
+    stop: () => ({ ...idleInput }),
+    error: (state, errors: ShortcutsViewInput["errors"]) => ({ ...state, errors }),
+    hold: (state, held: string[]) => ({ ...state, held, errors: {} }),
+  });
   const groups = defineEach(panel, state => state.groups, group => group.name);
   return {
     view: html(
@@ -97,28 +103,24 @@ export const ShortcutsPanel = (props: Props<{ hidden: boolean; bindings: Binding
     connect: ({ use, signal }) => {
       const bindings = use(props).bindings;
       const store = use(panel).actions;
-      let recording: string | null = null;
-      let held: string[] = [];
-      let errors: Record<string, string> = {};
-      const input = (): ShortcutsViewInput => ({ recording, held, errors });
+      const edit = use(actions);
+      const recording = () => use(input).get().recording;
       const visible = () => use(settings).get().tab === "shortcuts";
 
-      function render(focusId?: string) {
-        store.sync(shortcutsViewState(bindings, input()));
-        if (focusId) store.focus(focusId);
-      }
+      // defineDerived は入力元が1つなので、外部の割り当てと局所状態をここで合わせる。
+      const render = () => store.sync(shortcutsViewState(bindings, use(input).get()));
+      use(input).subscribe(render, { signal });
 
       // 失敗の理由は、操作中のキー欄にその場で出す。次の入力か再描画で消える。
       function showError(id: string, message: string) {
-        errors = { [id]: message };
-        render();
+        edit.error({ [id]: message });
       }
 
       function onKeyDown(event: KeyboardEvent) {
         event.preventDefault();
         event.stopPropagation();
         if (event.repeat) return;
-        const id = recording!;
+        const id = recording()!;
         const key = recordedKey(event);
         if (!key) { showHeld(event); return; }
         if (event.key === "Escape" && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
@@ -130,18 +132,15 @@ export const ShortcutsPanel = (props: Props<{ hidden: boolean; bindings: Binding
         const other = bindings.conflict(id, key);
         if (other) { showError(id, `${formatKey(key)} は「${other.label}」で使用中です`); return; }
         bindings.set(id, [key]);
-        finishRecording();
-        render(id);
+        stopRecording(id);
       }
 
       // 録画中は、押されている修飾キーをキー欄に出す。
       function showHeld(event: KeyboardEvent) {
-        if (!recording) return;
+        if (!recording()) return;
         // 離したときは、直前のエラーを次の入力まで残す。押したときは消す。
-        if (event.type === "keyup" && Object.keys(errors).length) return;
-        errors = {};
-        held = [event.ctrlKey && "Ctrl", event.altKey && "Alt", event.shiftKey && "Shift", event.metaKey && "Meta"].filter(Boolean) as string[];
-        render();
+        if (event.type === "keyup" && Object.keys(use(input).get().errors).length) return;
+        edit.hold([event.ctrlKey && "Ctrl", event.altKey && "Alt", event.shiftKey && "Shift", event.metaKey && "Meta"].filter(Boolean) as string[]);
       }
 
       // 通常のキーを離したときは、キー欄に触れない。
@@ -149,51 +148,46 @@ export const ShortcutsPanel = (props: Props<{ hidden: boolean; bindings: Binding
         if (/^(Shift|Control|Alt|Meta)$/.test(event.key)) showHeld(event);
       }
 
-      function finishRecording() {
-        recording = null;
-        held = [];
-        errors = {};
+      function detachKeys() {
         window.removeEventListener("keydown", onKeyDown, true);
         window.removeEventListener("keyup", onKeyUp, true);
       }
 
       function stopRecording(focusId?: string) {
-        if (!recording) return;
-        finishRecording();
-        if (visible()) render(focusId);
+        if (!recording()) return;
+        detachKeys();
+        edit.stop();
+        if (focusId) store.focus(focusId);
       }
 
       function startRecording(id: string) {
-        if (recording === id) { stopRecording(); return; }
-        if (recording) finishRecording();
-        errors = {};
-        recording = id;
+        if (recording() === id) { stopRecording(); return; }
+        edit.start(id);
         window.addEventListener("keydown", onKeyDown, true);
         window.addEventListener("keyup", onKeyUp, true);
-        render(id);
+        store.focus(id);
       }
 
       use(start).handle(({ id }) => startRecording(id), { signal });
       // 変更済みなら初期値に戻す操作、そうでなければ編集の操作になる。
       use(act).handle(({ id }) => {
-        if (!bindings.customized(id) || recording === id) { startRecording(id); return; }
-        stopRecording();
+        if (!bindings.customized(id) || recording() === id) { startRecording(id); return; }
+        detachKeys();
         const other = bindings.resetConflict(id);
-        if (other) { showError(id, `初期値は「${other.label}」で使用中です`); return; }
+        if (other) { edit.stop(); showError(id, `初期値は「${other.label}」で使用中です`); return; }
         bindings.reset(id);
-        errors = {};
-        render(id);
+        edit.stop();
+        store.focus(id);
       }, { signal });
       use(resetAll).handle(() => {
-        stopRecording();
+        detachKeys();
         bindings.resetAll();
-        errors = {};
-        render();
+        edit.stop();
       }, { signal });
 
       // 録画中の Esc は、ダイアログを閉じずに録画だけ取り消す。ダイアログが閉じるときも録画を止める。
       document.addEventListener("cancel", event => {
-        if (recording) { event.preventDefault(); stopRecording(); }
+        if (recording()) { event.preventDefault(); stopRecording(); }
       }, { capture: true, signal });
       document.addEventListener("close", () => stopRecording(), { capture: true, signal });
       // タブを離れたら録画を止め、開いたときは失敗の表示を消して描き直す。
@@ -204,11 +198,14 @@ export const ShortcutsPanel = (props: Props<{ hidden: boolean; bindings: Binding
         const opened = use(settings).get().session !== session;
         session = use(settings).get().session;
         // タブを離れるときも、録画の表示を戻すために描き直す。
-        if (recording && (!now || opened)) { finishRecording(); render(); }
-        if (now && (!shown || opened)) { errors = {}; render(); }
+        if (!now) stopRecording();
+        else if (!shown || opened) {
+          detachKeys();
+          edit.stop();
+        }
         shown = now;
       }, { signal });
-      signal.addEventListener("abort", () => finishRecording(), { once: true });
+      signal.addEventListener("abort", detachKeys, { once: true });
       render();
     },
   };
