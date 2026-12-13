@@ -32,6 +32,14 @@ test("設定画面を開く前の状態を保ち、設定・検索・メニュ�
       const module = await server.ssrLoadModule(`/src/stanza/${name}.tsx`);
       checkView(module[name]);
     }
+    for (const name of ["App", "Workspace", "Dialogs", "SettingsDialog", "DevMenu", "WallpaperLayer"]) {
+      const module = await server.ssrLoadModule(`/src/stanza/${name}.tsx`);
+      checkView(module[name]);
+    }
+    const { SidePanels } = await server.ssrLoadModule("/src/stanza/Panels.tsx");
+    for (const side of ["left", "right", "bottom"]) checkView(SidePanels[side]);
+    const { tools } = await server.ssrLoadModule("/src/stanza/Tools.tsx");
+    for (const name of ["library", "outline", "notation"]) checkView(tools[name]);
     // グループ間移動で、新しい行の登録後に移動元が破棄されても移動先を操作できる。
     const { createLibraryRows } = await server.ssrLoadModule("/src/stanza/LibraryList.tsx");
     const refs = createLibraryRows();

@@ -2,7 +2,6 @@ import { defaultKeymap, simplifySelection, temporarilySetTabFocusMode } from "@c
 import { EditorState, Prec } from "@codemirror/state";
 import type { Extension } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, scrollPastEnd } from "@codemirror/view";
-import { $, $$ } from "./dom.ts";
 import type { NoteMode, Row } from "./note.ts";
 import { copiedRows, forgetCopy, pasteRich, rememberCopy, toHtml } from "./clipboard.ts";
 import { searchExtension, searchKeymap } from "./search.ts";
@@ -14,7 +13,6 @@ import {
   arrange, backspace, cycleKind, enter, indent, insertCode, insertLineBelow,
   activeBlock, activeHeading, activeList, selectAllMatches, setHeading, stepLine, stepWord, toggleBlock, toggleHeading, toggleList,
 } from "./outline.ts";
-import { FindingsCount, FindingsList } from "./stanza/FindingsList.tsx";
 import { findingCommands, notationCheck, refreshFindings } from "./notation.ts";
 import "./style.css";
 import "./desktop.css";
@@ -24,13 +22,20 @@ import { attributeDialog } from "./attribute-dialog.ts";
 import { installEditorSettings } from "./settings.ts";
 import { installLibrary } from "./library.ts";
 import { wordMouseSelection } from "./words.ts";
-import { OutlineList } from "./stanza/OutlineList.tsx";
 import { outlineStore } from "./store/outline.ts";
 import { installOutlineView } from "./outline-view.ts";
 import { acceleratorFor, createBindings, formatKey, isMac } from "./keybindings.ts";
 import { installTools } from "./tools.ts";
 import { toMarkdown, toScrapbox } from "./export-text.ts";
-import { inFieldOutsideEditor, modalOpen, shortcutsBlocked, tabDigit } from "./shortcuts.ts";
+import { inFieldOutsideEditor, shortcutsBlocked, tabDigit } from "./shortcuts.ts";
+import { modalOpen } from "./store/dialogs.ts";
+import { Workspace } from "./stanza/Workspace.tsx";
+import { App } from "./stanza/App.tsx";
+import { toolsStore } from "./store/tools.ts";
+import { Dialogs } from "./stanza/Dialogs.tsx";
+import { RadioMenu } from "./stanza/RadioMenu.tsx";
+import { WallpaperLayer } from "./stanza/WallpaperLayer.tsx";
+import { workspaceStore } from "./store/workspace.ts";
 import type { PoemDesktop } from "./types.ts";
 import { activeEditor, bindActiveEditor } from "./active-editor.ts";
 import type { Group, SplitDirection } from "./workspace.ts";
@@ -39,22 +44,22 @@ import type { PanelLayout } from "./panel-layout.ts";
 import { clampSize, editorMinHeight, editorMinWidth, fitSize, parseLayout } from "./panel-layout.ts";
 import { shapeDefaultsCss } from "./theme.ts";
 import { radioMenu } from "./radio-menu.ts";
+import { panelsHooks, panelsStore } from "./store/panels.ts";
 import { root as poeticRoot } from "./poetic-root.ts";
-import { BrowserActions, PaneToolbar } from "./stanza/Toolbar.tsx";
 import { createToolbarStore, headingChoices } from "./store/toolbar.ts";
 import { StatusBar } from "./stanza/StatusBar.tsx";
 import { cursorStatus, initialStatus, statusStore } from "./store/status.ts";
 import "./ui.css";
 
 // デスクトップモックを使わないブラウザ表示にも、同じ形状の既定値を適用する。
-const uiDefaults = document.createElement("style");
-uiDefaults.textContent = shapeDefaultsCss();
-document.head.append(uiDefaults);
+const uiDefaults = new CSSStyleSheet();
+uiDefaults.replaceSync(shapeDefaultsCss());
+document.adoptedStyleSheets = [...document.adoptedStyleSheets, uiDefaults];
 
 type Side = "left" | "right" | "bottom";
 interface SideSpec {
-  aside: HTMLElement;
-  toggle?: string;
+  name: Side;
+  rect(): DOMRect;
   min: number;
   max: number;
   open: string;
@@ -88,16 +93,14 @@ if (desktop) {
   sendOutlineShortcuts();
   bindings.subscribe(sendOutlineShortcuts);
 }
-const sidebar = $(".desktop-sidebar");
 let layoutApi: ReturnType<typeof installSidebarLayout> | undefined;
+let toolImpl: ReturnType<typeof installTools> | undefined;
 if (desktop) {
   document.documentElement.classList.add("desktop");
   document.documentElement.dataset.platform = desktop.platform;
-  sidebar.hidden = false;
+  panelsStore.actions.sync({ desktop: true });
   layoutApi = installSidebarLayout();
-  poeticRoot.mount(FindingsCount, $("#notation-title"));
-  poeticRoot.mount(FindingsList, $(".notation-panel"), { props: findingCommands });
-  installTools(layoutApi);
+  toolImpl = installTools(layoutApi);
 }
 
 // 左右のサイドバーの開閉と幅は、再起動後も保つ。
@@ -108,20 +111,19 @@ function installSidebarLayout() {
   const clamp = (side: SideSpec, size: number) => clampSize(side.min, side.max, size);
   const fit = (side: SideSpec, size: number) => fitSize(side.min, side.max, size, side.room());
   // 開いている他方のパネルが占める幅(実測)。閉じていれば 0。
-  const shownWidth = (side: SideSpec) => root.dataset[side.open] === "true" ? side.measure(side.aside.getBoundingClientRect()) : 0;
+  const shownWidth = (side: SideSpec) => root.dataset[side.open] === "true" ? side.measure(side.rect()) : 0;
   const sides: Record<Side, SideSpec> = {
-    left: { aside: sidebar, toggle: ".sidebar-toggle:not([data-side])", min: 160, max: 480, open: "sidebarOpen", openDefault: true, variable: "--sidebar-width", width: "width", edge: (event: PointerEvent) => event.clientX, sign: 1, keys: ["ArrowLeft", "ArrowRight"], measure: (box: DOMRect) => box.width, room: () => innerWidth - editorMinWidth - shownWidth(sides.right) },
-    right: { aside: $(".desktop-right-sidebar"), toggle: '.sidebar-toggle[data-side="right"]', min: 160, max: 480, open: "rightOpen", openDefault: false, variable: "--right-sidebar-width", width: "rightWidth", edge: (event: PointerEvent) => innerWidth - event.clientX, sign: -1, keys: ["ArrowLeft", "ArrowRight"], measure: (box: DOMRect) => box.width, room: () => innerWidth - editorMinWidth - shownWidth(sides.left) },
-    bottom: { aside: $(".desktop-bottom-panel"), min: 80, max: 520, open: "bottomOpen", openDefault: false, variable: "--bottom-panel-height", width: "bottomHeight", edge: (event: PointerEvent) => innerHeight - event.clientY - 32, sign: -1, keys: ["ArrowUp", "ArrowDown"], measure: (box: DOMRect) => box.height, room: () => innerHeight - 32 - editorMinHeight },
+    left: { name: "left", rect: () => panelsHooks.panelRect.left?.() ?? new DOMRect(), min: 160, max: 480, open: "sidebarOpen", openDefault: true, variable: "--sidebar-width", width: "width", edge: (event: PointerEvent) => event.clientX, sign: 1, keys: ["ArrowLeft", "ArrowRight"], measure: (box: DOMRect) => box.width, room: () => innerWidth - editorMinWidth - shownWidth(sides.right) },
+    right: { name: "right", rect: () => panelsHooks.panelRect.right?.() ?? new DOMRect(), min: 160, max: 480, open: "rightOpen", openDefault: false, variable: "--right-sidebar-width", width: "rightWidth", edge: (event: PointerEvent) => innerWidth - event.clientX, sign: -1, keys: ["ArrowLeft", "ArrowRight"], measure: (box: DOMRect) => box.width, room: () => innerWidth - editorMinWidth - shownWidth(sides.left) },
+    bottom: { name: "bottom", rect: () => panelsHooks.panelRect.bottom?.() ?? new DOMRect(), min: 80, max: 520, open: "bottomOpen", openDefault: false, variable: "--bottom-panel-height", width: "bottomHeight", edge: (event: PointerEvent) => innerHeight - event.clientY - 32, sign: -1, keys: ["ArrowUp", "ArrowDown"], measure: (box: DOMRect) => box.height, room: () => innerHeight - 32 - editorMinHeight },
   };
   const layout: PanelLayout = parseLayout(localStorage.getItem(key));
   const apply = (persist = true) => {
     for (const side of Object.values(sides)) {
       const open = layout[side.open] ?? side.openDefault;
       root.dataset[side.open] = String(open);
-      side.aside.hidden = false;
-      if (!side.toggle) statusStore.actions.sync({ bottom: open });
-      else $(side.toggle).setAttribute("aria-pressed", String(open));
+      panelsStore.actions.sync({ [side.name]: open });
+      if (side.name === "bottom") statusStore.actions.sync({ bottom: open });
     }
     // 幅は左右の関係で決まるので、二回に分けて当てる(一回目の結果を、もう一方の実測に使うため)。
     for (let pass = 0; pass < 2; pass++) {
@@ -172,23 +174,18 @@ function installSidebarLayout() {
     apply();
   };
   const toggle = (side: SideSpec) => { layout[side.open] = !(layout[side.open] ?? side.openDefault); apply(); };
-  for (const side of Object.values(sides)) {
-    if (side.toggle) $(side.toggle).addEventListener("click", () => toggle(side));
-  }
   const toggles: Record<string, SideSpec> = { "sidebar-left": sides.left, "sidebar-right": sides.right, "bottom-panel": sides.bottom };
   function updateToggleTitles() {
-    for (const [id, side] of Object.entries(toggles)) {
-      if (!side.toggle) continue;
-      const button = $(side.toggle);
-      const label = button.getAttribute("aria-label")!;
+    const title = (label: string, id: string) => {
       const key = bindings.keys(id)[0];
-      button.title = key ? `${label}（${formatKey(key)}）` : label;
-    }
+      return key ? `${label}（${formatKey(key)}）` : label;
+    };
+    panelsStore.actions.sync({ leftTitle: title("左サイドバーを開閉", "sidebar-left"), rightTitle: title("アウトラインを開閉", "sidebar-right"), settingsTitle: "設定（⌘,）" });
   }
   updateToggleTitles();
   bindings.subscribe(updateToggleTitles);
   window.addEventListener("keydown", event => {
-    if (shortcutsBlocked(event)) return;
+    if (shortcutsBlocked(event, modalOpen)) return;
     const id = bindings.match(event);
     if (id === "format-bar") {
       event.preventDefault();
@@ -203,35 +200,24 @@ function installSidebarLayout() {
     event.stopPropagation();
     toggle(side);
   }, true);
-  for (const side of Object.values(sides)) {
-    const resizer = $(".desktop-sidebar-resizer", side.aside);
-    resizer.addEventListener("pointerdown", event => {
-      event.preventDefault();
-      resizer.setPointerCapture(event.pointerId);
-      resizer.classList.add("dragging");
-    });
-    resizer.addEventListener("pointermove", event => {
-      if (!resizer.hasPointerCapture(event.pointerId)) return;
-      layout[side.width] = clamp(side, side.edge(event));
-      applyDrag();
-    });
-    const release = () => {
-      if (!resizer.classList.contains("dragging")) return;
-      resizer.classList.remove("dragging");
-      endDrag();
-    };
-    resizer.addEventListener("pointerup", release);
-    resizer.addEventListener("pointercancel", release);
-    resizer.addEventListener("lostpointercapture", release);
-    resizer.addEventListener("dblclick", () => { delete layout[side.width]; apply(); });
-    resizer.addEventListener("keydown", event => {
-      const step = ({ [side.keys[0]]: -16, [side.keys[1]]: 16 } as Record<string, number>)[event.key];
-      if (!step) return;
-      event.preventDefault();
-      layout[side.width] = clamp(side, side.measure(side.aside.getBoundingClientRect()) + step * side.sign);
-      apply();
-    });
-  }
+  // パネル端のつまみ(Panels スタンザ)から届く操作。
+  panelsHooks.toggle = name => toggle(sides[name]);
+  panelsHooks.resizeDown = () => {};
+  panelsHooks.resizeMove = (name, event) => {
+    const side = sides[name];
+    layout[side.width] = clamp(side, side.edge(event));
+    applyDrag();
+  };
+  panelsHooks.resizeEnd = () => endDrag();
+  panelsHooks.resizeReset = name => { delete layout[sides[name].width]; apply(); };
+  panelsHooks.resizeKey = (name, event) => {
+    const side = sides[name];
+    const step = ({ [side.keys[0]]: -16, [side.keys[1]]: 16 } as Record<string, number>)[event.key];
+    if (!step) return;
+    event.preventDefault();
+    layout[side.width] = clamp(side, side.measure(side.rect()) + step * side.sign);
+    apply();
+  };
   apply();
   // ウィンドウの大きさが変わったら、エディタの最小サイズを残すように表示を当て直す(保存はしない)。
   window.addEventListener("resize", () => apply(false));
@@ -246,6 +232,8 @@ function installSidebarLayout() {
       backdropChecked = checked;
       sendViewMenu();
     },
+    /** 画面の部品が描かれたあと、実測が要る幅を当て直す(保存はしない)。 */
+    refresh: () => apply(false),
     isOpen: (name: Side) => layout[sides[name].open] ?? sides[name].openDefault,
     setOpen(name: Side, open: boolean) {
       layout[sides[name].open] = open;
@@ -283,49 +271,16 @@ function runAction(view: EditorView, name: string) {
   actions[name]!(view);
 }
 
-function createPaneToolbar({ view }: Group, signal: AbortSignal) {
-  const bar = document.createElement("div");
-  bar.className = "pane-toolbar";
-  const state = createToolbarStore();
-  toolbars.set(view, state);
-  let menu: ReturnType<typeof radioMenu> | undefined;
-  const mount = poeticRoot.mount(PaneToolbar, bar, { props: {
-    state,
-    run: ({ name }) => runAction(view, name),
-    heading(button) {
-      menu ??= radioMenu();
-      menu.toggle(button, {
-        expanded: expanded => state.actions.sync({ expanded }),
-        items: headingChoices, current: activeHeading(view.state), align: "start",
-        select(level) {
-          setHeading(view, level);
-          view.focus();
-        },
-      });
-    },
-  } });
-  signal.addEventListener("abort", () => {
-    if (state.get().expanded) menu?.close();
-    mount.stop();
-    toolbars.delete(view);
-    toolbarViews.delete(view);
-    if (!toolbarViews.size && toolbarFrame) {
-      cancelAnimationFrame(toolbarFrame);
-      toolbarFrame = 0;
-    }
-  });
-  return bar;
-}
-
 function updateToolbar(view: EditorView) {
+  const group = workspace.groups().find(item => item.view === view);
   const store = toolbars.get(view);
-  if (!store) return;
+  if (!store && !group) return;
   const { state } = view;
   const onTitle = state.doc.lineAt(state.selection.main.to).number === 1;
   const level = onTitle || !desktop ? 0 : activeHeading(state);
   const block = activeBlock(state);
   const list = desktop && activeList(state);
-  store.actions.sync({
+  const next = {
     onTitle, heading: headingChoices.find(choice => choice.value === level)?.label ?? "—",
     bold: markActive(state, "bold"), italic: markActive(state, "italic"),
     underline: markActive(state, "underline"), strike: markActive(state, "strike"),
@@ -333,7 +288,15 @@ function updateToolbar(view: EditorView) {
     ruby: markActive(state, "ruby"), link: Boolean(linkContext(view)?.address),
     "bullet-list": list === "bullet", "numbered-list": list === "numbered",
     quote: block === "quote", code: block === "code",
-  });
+  };
+  store?.actions.sync(next);
+  // 文字装飾バーはペインのスタンザが描く。表示に要る値はワークスペースの状態に置く。
+  if (group && workspaceStore.get().panes[group.id]) {
+    const current = workspaceStore.get().panes[group.id]!.toolbar;
+    if ((Object.keys(next) as (keyof typeof next)[]).some(key => next[key] !== current[key])) {
+      workspaceStore.actions.patch({ [group.id]: { toolbar: { ...current, ...next } } });
+    }
+  }
 }
 
 // カーソル移動や入力が続くあいだは、ツールバーの更新を描画フレームごとに1回にまとめる。
@@ -557,10 +520,7 @@ const extensions: Extension[] = [
 
 const splitIds: Record<string, SplitDirection> = { "split-right": "right", "split-down": "down" };
 const workspace = createWorkspace({
-  root: $("#editor"),
-  ...(desktop ? {
-    toolbar: createPaneToolbar,
-  } : {}),
+  toolbar: Boolean(desktop),
   extensions,
   rows: () => [{ text: "" }, { text: "" }],
   mode: "prose",
@@ -571,11 +531,50 @@ const workspace = createWorkspace({
     return key ? `${label}（${formatKey(key)}）` : label;
   },
 });
+// ペインの見出し・タブ・文字装飾バー・エディタの置き場は Workspace スタンザが描く。
+poeticRoot.mount(WallpaperLayer, document.body);
+poeticRoot.mount(Dialogs, document.body);
+poeticRoot.mount(RadioMenu, document.body);
+const headingMenu = radioMenu();
+const paneOf = (pane: string) => workspace.groups().find(group => group.id === pane);
+poeticRoot.mount(Workspace, document.body, { props: {
+  run: ({ name, pane }) => { const group = paneOf(pane); if (group) runAction(group.view, name); },
+  heading(pane, button) {
+    const group = paneOf(pane);
+    if (!group) return;
+    const { view } = group;
+    // メニューを開いたままペインが閉じても、閉じる側の処理が例外にならないようにする。
+    const set = (expanded: boolean) => {
+      const current = workspaceStore.get().panes[pane];
+      if (current) workspaceStore.actions.patch({ [pane]: { toolbar: { ...current.toolbar, expanded } } });
+    };
+    // このメニューが開いている間だけ、ペインが閉じたら持ち主のいなくなったメニューも閉じる。
+    // 閉じ方によらず expanded(false) が必ず呼ばれるので、そこで購読を外す。
+    let watch: AbortController | undefined;
+    headingMenu.toggle(button, {
+      expanded: expanded => {
+        set(expanded);
+        watch?.abort();
+        watch = undefined;
+        if (!expanded) return;
+        watch = new AbortController();
+        workspaceStore.subscribe(state => { if (!state.panes[pane]) headingMenu.close(); }, { signal: watch.signal });
+      },
+      items: headingChoices, current: activeHeading(view.state), align: "start",
+      select(level) {
+        setHeading(view, level);
+        view.focus();
+      },
+    });
+  },
+} });
 const view = workspace.activeView;
 bindActiveEditor(view);
 workspace.show(workspace.activeGroup(), "draft");
-outlineView = desktop ? installOutlineView(view, outlineStore.actions) : null;
-if (outlineView) poeticRoot.mount(OutlineList, $(".outline-panel"), { props: { jump: outlineView.jump } });
+outlineView = desktop ? installOutlineView(view, outlineStore.actions, {
+  panel: () => toolsStore.get().sides.outline,
+  subscribe: listener => { toolsStore.subscribe(listener); },
+}) : null;
 refreshFindings(view());
 updateStatus(view());
 updateStatusTitles();
@@ -619,13 +618,28 @@ const settings = desktop ? installEditorSettings(workspace, desktop, bindings, {
     layoutApi?.setBackdropChecked(active);
   },
 }) : null;
-document.querySelector("[data-open-settings]")?.addEventListener("click", () => settings?.open());
 if (desktop?.notes) {
   library = installLibrary({
     desktop: desktop as PoemDesktop & Required<Pick<PoemDesktop, "notes">>, workspace,
     seeds: async () => import.meta.env.DEV ? (await import("./sample.ts")).sampleNotes() : [blankNote],
   });
 }
+
+// 画面の骨組み(サイドバー・上部バー・タイトル帯)。一覧・道具・設定の操作は、ここまでに用意したものを渡す。
+const browserToolbar = createToolbarStore();
+if (!desktop) toolbars.set(view(), browserToolbar);
+const none = () => {};
+const libraryUi = library?.ui ?? { register: none, open: none, select: none, add: none, toggle: none, command: none, menu: none, finish: none, newGroup: none, newNote: none };
+const toolUi = toolImpl ?? { toggleCollapse: none, openMenu: none, splitMeasure: () => ({ start: 0, total: 1 }), splitRatio: none, splitRelease: none };
+poeticRoot.mount(App, document.body, { props: {
+  ...libraryUi, ...toolUi,
+  outlineJump: index => outlineView?.jump(index),
+  findingJump: findingCommands.jump, findingFix: findingCommands.fix, findingMore: findingCommands.more,
+  openSettings: () => settings?.open(),
+  browserToolbar, browserRun: ({ name }) => runAction(view(), name), browserCopy: copyBody,
+} });
+layoutApi?.refresh();
+if (!desktop) updateToolbar(view());
 
 function split(direction: SplitDirection) {
   if (modalOpen()) return;
@@ -635,7 +649,7 @@ function split(direction: SplitDirection) {
 // 分割のキーは、フォーカスがエディタの外(一覧など)にあっても効かせる。
 if (desktop) {
   window.addEventListener("keydown", event => {
-    if (shortcutsBlocked(event)) return;
+    if (shortcutsBlocked(event, modalOpen)) return;
     const id = bindings.match(event);
     const direction = id ? splitIds[id] : undefined;
     if (!direction) return;
@@ -648,7 +662,7 @@ if (desktop) {
 // モードの切り替え(既定は ⌘P)は、フォーカスがエディタの外(モードのタブなど)にあっても効かせる。
 // ブラウザの印刷より先に受け取り、エディタのキー処理と二重に切り替えないよう伝播を止める。
 window.addEventListener("keydown", event => {
-  if (event.isComposing || shortcutsBlocked(event) || bindings.match(event) !== "toggle-prose") return;
+  if (event.isComposing || shortcutsBlocked(event, modalOpen) || bindings.match(event) !== "toggle-prose") return;
   event.preventDefault();
   event.stopPropagation();
   toggleProse(view());
@@ -658,7 +672,7 @@ window.addEventListener("keydown", event => {
 // 設定でこのキーをほかの操作に割り当てていれば、そちらを優先する。
 if (desktop) {
   window.addEventListener("keydown", event => {
-    if (shortcutsBlocked(event)) return;
+    if (shortcutsBlocked(event, modalOpen)) return;
     const digit = tabDigit(event, isMac());
     if (digit === undefined || bindings.match(event)) return;
     // 一覧の名前の変更など、エディタ外の入力欄では奪わない(フォーカスが外れると入力が確定してしまう)。
@@ -677,7 +691,7 @@ desktop?.onEditCommand((command, id, arg) => {
     return;
   }
   if (command === "view:backdrop") {
-    if (!document.querySelector("dialog[open]")) settings?.toggleBackdrop();
+    if (!modalOpen()) settings?.toggleBackdrop();
     return;
   }
   if (command.startsWith("view:")) {
@@ -686,16 +700,16 @@ desktop?.onEditCommand((command, id, arg) => {
   }
   if (library?.command(command, id, arg)) return;
   if (command.startsWith("copy-body:")) {
-    if (!document.querySelector("dialog[open]")) void copyBody(command.slice("copy-body:".length));
+    if (!modalOpen()) void copyBody(command.slice("copy-body:".length));
     return;
   }
   if (command === "settings") {
-    if (!document.querySelector("dialog[open]")) settings!.open(arg);
+    if (!modalOpen()) settings!.open(arg);
     return;
   }
   if (command.startsWith("outline:")) {
     const action = actions[command.slice("outline:".length)];
-    if (action && !document.querySelector("dialog[open]")) {
+    if (action && !modalOpen()) {
       view().focus();
       action(view());
     }
@@ -704,7 +718,7 @@ desktop?.onEditCommand((command, id, arg) => {
   if (command !== "undo" && command !== "redo") return;
   // ダイアログや一覧の名前入力では、テキストの取り消し・やり直しにする。
   const field = document.activeElement;
-  if (document.querySelector("dialog[open]") || (field instanceof HTMLInputElement && !field.closest(".cm-editor"))) {
+  if (modalOpen() || (field instanceof HTMLInputElement && !field.classList.contains("find-input"))) {
     document.execCommand(command);
     return;
   }
@@ -715,15 +729,6 @@ desktop?.onEditCommand((command, id, arg) => {
 
 function openInternal(title: string | null) {
   if (title !== null) library?.openTitle(title);
-}
-
-if (!desktop) {
-  const state = createToolbarStore();
-  toolbars.set(view(), state);
-  poeticRoot.mount(BrowserActions, $(".toolbar"), { props: {
-    state, run: ({ name }) => runAction(view(), name), copy: copyBody,
-  } });
-  updateToolbar(view());
 }
 
 // 本文全体を、Markdown か Scrapbox の記法でクリップボードへ写す。

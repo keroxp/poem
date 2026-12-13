@@ -1,6 +1,10 @@
 import type { PoemDesktop } from "./types.ts";
 import type { windowStore } from "./store/window.ts";
 import { wallpaperControls } from "./window-view.ts";
+import type { wallpaperLayerAccess, wallpaperLayerStore } from "./store/wallpaper-layer.ts";
+
+/** 壁紙のレイヤー(WallpaperLayer スタンザ)の状態と、寸法の読み取り。テストで poetic を読み込まないよう、呼び出し側から渡す。 */
+export interface WallpaperLayer { store: typeof wallpaperLayerStore.actions; access: typeof wallpaperLayerAccess }
 
 const layoutKey = "poem-wallpaper-layout";
 const enabledKey = "poem-wallpaper-enabled";
@@ -22,7 +26,7 @@ export async function saveWallpaperFile(file: File, save: (bytes: Uint8Array, ty
   if (!isSupportedWallpaperName(file.name)) throw new UnsupportedWallpaperError(file.name);
   const url = URL.createObjectURL(file);
   try {
-    const image = document.createElement("img");
+    const image = new Image();
     image.src = url;
     await image.decode();
     return await save(new Uint8Array(await file.arrayBuffer()), file.type);
@@ -31,7 +35,7 @@ export async function saveWallpaperFile(file: File, save: (bytes: Uint8Array, ty
   }
 }
 
-export function installWallpaper(panel: typeof windowStore.actions, desktop: PoemDesktop, onChange: () => void = () => {}) {
+export function installWallpaper(panel: typeof windowStore.actions, desktop: PoemDesktop, layerParts: WallpaperLayer, onChange: () => void = () => {}) {
   const root = document.documentElement;
   let enabled = true;
   let hasImage = false;
@@ -46,17 +50,13 @@ export function installWallpaper(panel: typeof windowStore.actions, desktop: Poe
     };
   } catch { /* 保存内容が壊れているときは中央・全画面に戻す。 */ }
   // 大きな data URL は CSS の値の上限に触れるため、img として表示する。
-  let layer = document.createElement("img");
-  layer.className = "wallpaper-layer";
-  layer.alt = "";
-  layer.setAttribute("aria-hidden", "true");
-  layer.hidden = true;
-  document.body.prepend(layer);
+  const setHidden = (hidden: boolean) => layerParts.store.hidden(hidden);
   let loading = false;
   let previewSrc: string | null = null;
 
   function syncControls() {
-    const width = layer.clientWidth, height = layer.clientHeight;
+    const layer = layerParts.access.measure();
+    const { width, height } = layer;
     if (width > 0 && height > 0) root.style.setProperty("--wallpaper-preview-ratio", `${width} / ${height}`);
     const measurable = hasImage && !loading && enabled && layer.complete && layer.naturalWidth > 0 && layer.naturalHeight > 0 && width > 0 && height > 0;
     // contain は余白、cover は切り抜きが生じる方向だけ位置を変えられる。
@@ -80,21 +80,18 @@ export function installWallpaper(panel: typeof windowStore.actions, desktop: Poe
     panel.sync({ status: text, statusHidden: !text, failed });
   }
   let visibilityRevision = 0;
-  const panels = () => Array.from(document.querySelectorAll<HTMLElement>(
-    ".editor-group-body, .editor-group-header, .pane-toolbar, .toolbar, .status, .desktop-sidebar, .desktop-right-sidebar, .desktop-bottom-panel"));
 
   function applyVisibility(animate = false) {
     const revision = ++visibilityRevision;
     const visible = hasImage && enabled;
-    const surfaces = animate ? panels() : [];
     if (animate) {
       root.setAttribute("data-backdrop-fading", "");
       // 開始色を確定してから切り替える。反転時も現在の色から連続して変化する。
-      for (const surface of surfaces) void getComputedStyle(surface).backgroundColor;
-      if (visible) layer.hidden = false;
+      void getComputedStyle(document.body).backgroundColor;
+      if (visible) setHidden(false);
     } else {
       root.removeAttribute("data-backdrop-fading");
-      layer.hidden = !visible;
+      setHidden(!visible);
     }
     root.toggleAttribute("data-wallpaper", visible);
     syncControls();
@@ -102,12 +99,14 @@ export function installWallpaper(panel: typeof windowStore.actions, desktop: Poe
     if (!animate) return;
 
     // CSSの実際の完了を待つ。壁紙自体は不透明なまま、背景色が覆い終わってから隠す。
-    for (const surface of surfaces) void getComputedStyle(surface).backgroundColor;
-    const transitions = surfaces.flatMap(surface => surface.getAnimations()).filter(animation =>
-      animation instanceof CSSTransition && animation.transitionProperty === "background-color");
+    void getComputedStyle(document.body).backgroundColor;
+    const surfaces = ".editor-group-body, .editor-group-header, .pane-toolbar, .toolbar, .status, .desktop-sidebar, .desktop-right-sidebar, .desktop-bottom-panel";
+    const transitions = document.getAnimations().filter(animation =>
+      animation instanceof CSSTransition && animation.transitionProperty === "background-color"
+      && animation.effect instanceof KeyframeEffect && animation.effect.target?.matches(surfaces));
     void Promise.all(transitions.map(animation => animation.finished.catch(() => {}))).then(() => {
       if (revision !== visibilityRevision) return;
-      layer.hidden = !visible;
+      setHidden(!visible);
       root.removeAttribute("data-backdrop-fading");
     });
   }
@@ -131,15 +130,13 @@ export function installWallpaper(panel: typeof windowStore.actions, desktop: Poe
   async function apply(url: string | null) {
     if (url) {
       // 描画できる画像が用意できるまで、現在の壁紙と表示状態を維持する。
-      const next = layer.cloneNode(false) as HTMLImageElement;
+      const next = new Image();
       next.src = url;
       await next.decode();
-      layer.replaceWith(next);
-      layer = next;
     }
+    layerParts.store.src(url);
     hasImage = !!url;
     previewSrc = url;
-    if (!url) layer.removeAttribute("src");
     applyVisibility();
   }
   function busy(value: boolean) {

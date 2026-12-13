@@ -1,4 +1,6 @@
-import { iconNode } from "./icons.ts";
+import { devMenuHooks, devMenuStore, type DevMenuRow } from "./store/dev-menu.ts";
+import { root } from "./poetic-root.ts";
+import { DevMenu } from "./stanza/DevMenu.tsx";
 // Electronなしのブラウザ確認用に、preloadが公開する window.poemDesktop を代替する。
 // 開発サーバー(import.meta.env.DEV)だけで読み込まれ、本番ビルドには含まれない。
 // メモはlocalStorageに保存する。URLに ?desktop=off を付けるとWeb単体の表示になる。
@@ -143,57 +145,20 @@ export function installDevDesktop() {
     popupMenu([["背景の設定…", "settings", "window"]], item => emit(item[1], undefined, item[2]));
   }
 
-  // ネイティブのコンテキストメニューの代替。
+  // ネイティブのコンテキストメニューの代替。表示は DevMenu スタンザ。
   function popupMenu(rootItems: MenuItem[], pick: (item: [string, string, string?]) => void, subItems: MenuItem[] = []) {
-    document.querySelector(".dev-note-menu")?.remove();
-    const menu = document.createElement("div");
-    menu.className = "dev-note-menu";
-    menu.setAttribute("role", "menu");
-    Object.assign(menu.style, {
-      position: "fixed", zIndex: 1000, left: `${lastPointer.x}px`, top: `${lastPointer.y}px`,
-      minWidth: "180px", padding: "4px", background: "Canvas", color: "CanvasText",
-      border: "1px solid GrayText", borderRadius: "var(--theme-control-radius)", boxShadow: "0 6px 20px #0004", font: "13px system-ui",
-    });
-    const fill = (items: MenuItem[]) => {
-      menu.replaceChildren();
-      for (const item of items) {
-        if (!item) {
-          const rule = document.createElement("hr");
-          rule.style.margin = "4px 0";
-          menu.append(rule);
-          continue;
-        }
-        const button = document.createElement("button");
-        button.type = "button";
-        button.setAttribute("role", "menuitem");
-        button.textContent = item[0];
-        if (item[1] === "back") button.prepend(iconNode("chevronLeft"));
-        if (item[1] === "drill") button.append(iconNode("chevronRight"));
-        Object.assign(button.style, { display: "flex", alignItems: "center", justifyContent: item[1] === "drill" ? "space-between" : "flex-start", gap: "4px", width: "100%", padding: "6px 10px", textAlign: "left",
-          border: 0, background: "transparent", color: "inherit", font: "inherit", cursor: "default" });
-        button.addEventListener("click", () => {
-          if (item[1] === "drill") fill(subItems);
-          else if (item[1] === "back") fill(rootItems);
-          else { menu.remove(); pick(item); }
-        });
-        menu.append(button);
-      }
+    let level = rootItems;
+    const rowsOf = (items: MenuItem[]): DevMenuRow[] => items.map((item, index) => item
+      ? { key: String(index), label: item[0], kind: item[1] === "back" ? "back" : item[1] === "drill" ? "drill" : "item" }
+      : { key: String(index), label: "", kind: "rule" });
+    devMenuHooks.pick = key => {
+      const item = level[Number(key)];
+      if (!item) return;
+      if (item[1] === "drill") devMenuStore.actions.rows(rowsOf(level = subItems));
+      else if (item[1] === "back") devMenuStore.actions.rows(rowsOf(level = rootItems));
+      else { devMenuStore.actions.hide(); pick(item); }
     };
-    fill(rootItems);
-    document.body.append(menu);
-    // 画面下端・右端のボタンでもはみ出さないよう、ネイティブメニューと同じく内側に寄せる。
-    const box = menu.getBoundingClientRect();
-    menu.style.left = `${Math.max(0, Math.min(lastPointer.x, innerWidth - box.width))}px`;
-    menu.style.top = `${Math.max(0, lastPointer.y + box.height > innerHeight ? lastPointer.y - box.height : lastPointer.y)}px`;
-    const close = (event: Event) => {
-      if (event.type === "keydown" && (event as KeyboardEvent).key !== "Escape") return;
-      if (event.type === "pointerdown" && menu.contains(event.target as Node)) return;
-      menu.remove();
-      removeEventListener("pointerdown", close, true);
-      removeEventListener("keydown", close, true);
-    };
-    addEventListener("pointerdown", close, true);
-    addEventListener("keydown", close, true);
+    devMenuStore.actions.show({ rows: rowsOf(rootItems), left: lastPointer.x, top: lastPointer.y });
   }
 
   const lastPointer = { x: 0, y: 0 };
@@ -202,7 +167,7 @@ export function installDevDesktop() {
   // アプリメニューの代替。ブラウザが予約するキーは奪わない範囲で、エディタ外でのみ動かす。
   addEventListener("keydown", event => {
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.defaultPrevented) return;
-    const inSidebar = (event.target as Element).closest?.(".desktop-sidebar");
+    const inSidebar = event.composedPath().some(node => node instanceof Element && node.classList.contains("desktop-sidebar"));
     const command = ({ ",": "settings", s: "save-notes", n: "new-note" } as Record<string, string>)[event.key.toLowerCase()]
       ?? (inSidebar && event.key.toLowerCase() === "z" ? (event.shiftKey ? "redo" : "undo") : undefined);
     if (!command || (event.shiftKey && command !== "redo")) return;
@@ -223,6 +188,7 @@ export function installDevDesktop() {
     onFlushNotes(listener) { addEventListener("pagehide", () => listener()); },
   };
   window.poemDesktop = desktop;
+  root.mount(DevMenu, document.body);
   document.title = `${document.title} (dev)`;
   console.info("[dev-desktop] OS連携をモックして起動しました。無効化: ?desktop=off");
 }

@@ -33,7 +33,9 @@ const outline = [
 
 type Tools = {
   state: ToolbarState;
-  run(args: { name: Toggle }): void;
+  /** どのペインの装飾バーか。操作の宛先に使う。 */
+  pane: string;
+  run(args: { name: Toggle; pane: string }): void;
 };
 
 function preserveSelection() {
@@ -44,16 +46,16 @@ function buttons(props: Props<Tools>, items: readonly (typeof inline[number] | t
   const mouseDown = preserveSelection();
   return items.map(({ name, label, title, glyph }) =>
     <button type="button" class="bar-button" data-action={name} title={title} aria-label={label}
-      aria-pressed={props.bind.state.bind[name]} onMouseDown={mouseDown} onClick={props.run.with({ name })}>{glyph()}</button>);
+      aria-pressed={props.bind.state.bind[name]} onMouseDown={mouseDown} onClick={props.run.with({ name, pane: props.bind.pane })}>{glyph()}</button>);
 }
 
 export const FormatButtons = (props: Props<Tools>): StanzaDefinition => ({
   view: html(<div class="desktop-format" role="group" aria-label="文字装飾">{buttons(props, inline)}</div>),
 });
 
-export const PaneToolbar = (props: Props<Tools & { heading(button: ElementHandle): void }>): StanzaDefinition => {
+export const PaneToolbar = (props: Props<Tools & { heading(pane: string, button: ElementHandle): void }>): StanzaDefinition => {
   const heading = defineRef("button");
-  const toggleHeading = defineHandler(({ use }) => use(props).heading(use(heading)));
+  const toggleHeading = defineHandler(({ use }) => use(props).heading(use(props).pane, use(heading)));
   const label = defineDerived(props, p => ({ text: "段落の種類：" + p.state.heading }));
   return {
     view: html(
@@ -64,29 +66,48 @@ export const PaneToolbar = (props: Props<Tools & { heading(button: ElementHandle
             <span class="heading-menu-label">{props.bind.state.bind.heading}</span>{icon("chevronDown")}
           </button>
         </div>
-        <FormatButtons state={props.bind.state} run={props.run} />
+        <FormatButtons state={props.bind.state} pane={props.bind.pane} run={props.run} />
         <div class="block-tools" role="group" aria-label="段落">{buttons(props, blocks)}</div>
       </div>,
     ),
   };
 };
 
+/** Web 単体版の上部メニューから実行する操作の名前。 */
+export type BrowserAction = Toggle | typeof outline[number]["name"];
+
 const copyBody = createCommand<{ kind: string }>("copy-body");
 
 export const BrowserActions = (props: Props<{
   state: ToolbarState;
-  run(args: { name: Toggle | typeof outline[number]["name"] }): void;
+  run(args: { name: BrowserAction }): void;
   copy(kind: string): Promise<string>;
 }>): StanzaDefinition => {
   const root = defineRef("div");
   const mouseDown = preserveSelection();
   const copyRequest = defineCommand(copyBody);
-  const escape = defineHandler<KeyboardEvent>((_, event) => {
+  // 開いているメニュー(同時に1つ)。<details> の開閉は、この状態から決める。
+  const [menus, menuActions] = defineState({ open: "" }, {
+    toggle: (state, name: string) => ({ open: state.open === name ? "" : name }),
+    close: () => ({ open: "" }),
+  });
+  const menuView = defineDerived(menus, state => ({ format: state.open === "format", outline: state.open === "outline", copy: state.open === "copy" }));
+  const formatSummary = defineRef("summary");
+  const outlineSummary = defineRef("summary");
+  const copySummary = defineRef("summary");
+  const defineSummary = (name: string) => defineHandler<MouseEvent>(({ use }, event) => {
+    event.preventDefault();
+    use(menuActions).toggle(name);
+  });
+  const toggleFormat = defineSummary("format");
+  const toggleOutline = defineSummary("outline");
+  const toggleCopy = defineSummary("copy");
+  const escape = defineHandler<KeyboardEvent>(({ use }, event) => {
     if (event.key !== "Escape") return;
-    const menu = (event.target as Element).closest<HTMLDetailsElement>("details[open]");
-    if (!menu) return;
-    menu.open = false;
-    menu.querySelector("summary")?.focus();
+    const open = use(menus).get().open;
+    if (!open) return;
+    use(menuActions).close();
+    use(open === "format" ? formatSummary : open === "outline" ? outlineSummary : copySummary).focus();
   });
   const [copy, actions] = defineState({ label: "本文をコピー" }, {
     show: (_, label: string) => ({ label }),
@@ -98,18 +119,18 @@ export const BrowserActions = (props: Props<{
   return {
     view: html(
       <div class="editor-actions" aria-label="編集操作" ref={root} onKeyDown={escape}>
-        <details class="browser-format">
-          <summary>文字装飾</summary>
+        <details class="browser-format" open={menuView.bind.format}>
+          <summary ref={formatSummary} onClick={toggleFormat}>文字装飾</summary>
           <div class="action-menu">{inline.map(button)}</div>
         </details>
         {blocks.filter(item => item.name === "quote" || item.name === "code").map(button)}
-        <details class="browser-outline">
-          <summary>アウトライン</summary>
+        <details class="browser-outline" open={menuView.bind.outline}>
+          <summary ref={outlineSummary} onClick={toggleOutline}>アウトライン</summary>
           <div class="action-menu">{outline.map(({ name, label }) =>
             <button type="button" data-action={name} onMouseDown={mouseDown} onClick={props.run.with({ name })}>{label}</button>)}</div>
         </details>
-        <details class="copy-body">
-          <summary>{copy.bind.label}</summary>
+        <details class="copy-body" open={menuView.bind.copy}>
+          <summary ref={copySummary} onClick={toggleCopy}>{copy.bind.label}</summary>
           <div class="action-menu">
             <button type="button" data-copy="markdown" onClick={copyRequest.send.with({ kind: "markdown" })}>Markdownでコピー</button>
             <button type="button" data-copy="scrapbox" onClick={copyRequest.send.with({ kind: "scrapbox" })}>Scrapboxでコピー</button>
@@ -131,11 +152,9 @@ export const BrowserActions = (props: Props<{
         feedback.show(message);
         timer = window.setTimeout(() => feedback.show("本文をコピー"), 1300);
       }, { signal });
+      // バーの外か、メニューの中のボタン(操作の実行)を押したら閉じる。入れ子のクリックは内側だけが動くので、ここで受ける。
       document.addEventListener("click", event => {
-        const target = event.target as Element;
-        for (const menu of document.querySelectorAll<HTMLDetailsElement>(".editor-actions details[open]")) {
-          if (bar.contains(menu) && (!menu.contains(target) || target.closest("button"))) menu.open = false;
-        }
+        if (!bar.contains(event.target) || event.target instanceof HTMLButtonElement) use(menuActions).close();
       }, { signal });
     },
   };

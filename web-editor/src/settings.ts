@@ -1,15 +1,16 @@
 import "./settings.css";
-import { bindDialog } from "./dialog.ts";
+import { dialogsStore, modalOpen } from "./store/dialogs.ts";
 import { installWallpaper } from "./wallpaper.ts";
+import { wallpaperLayerAccess, wallpaperLayerStore } from "./store/wallpaper-layer.ts";
 import { installBackground } from "./background.ts";
 import type { EditorView } from "@codemirror/view";
-import { $ } from "./dom.ts";
 import type { createBindings } from "./keybindings.ts";
 import type { PoemDesktop } from "./types.ts";
 import { designStore } from "./store/design.ts";
 import { windowStore } from "./store/window.ts";
 import { settingsStore } from "./store/settings.ts";
-import { mountSettingsTabs } from "./settings-tabs.ts";
+import { root } from "./poetic-root.ts";
+import { SettingsDialog, settingsDialogHooks } from "./stanza/SettingsDialog.tsx";
 import { createThemeSettings } from "./theme-settings.ts";
 
 const tabKey = "poem-settings-tab";
@@ -17,7 +18,6 @@ const tabNames = ["design", "window", "shortcuts", "proofreading"];
 
 export function installEditorSettings(view: Pick<EditorView, "focus" | "requestMeasure">, desktop: PoemDesktop, bindings: ReturnType<typeof createBindings>,
   { onBackdropChange = () => {} }: { onBackdropChange?: (active: boolean) => void } = {}) {
-  const dialog = $<HTMLDialogElement>("#editor-settings");
   // 壁紙・背景・テーマの状態は起動直後から動かす。設定画面は、設定を初めて開くときに読み込んで載せる。
   let lastTab = "design";
   try {
@@ -32,38 +32,24 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     onBackdropChange(wallpaper.visible);
   };
   const background = installBackground(windowStore.actions);
-  const wallpaper = installWallpaper(windowStore.actions, desktop, notifyBackdrop);
+  const wallpaper = installWallpaper(windowStore.actions, desktop, { store: wallpaperLayerStore.actions, access: wallpaperLayerAccess }, notifyBackdrop);
   ready = true;
   notifyBackdrop();
   const theme = createThemeSettings(view, desktop, designStore);
 
-  let mounted: Promise<void> | undefined;
-  const mountTabs = () => mounted ??= mountSettingsTabs(dialog, {
+  // 設定ダイアログ(SettingsDialog スタンザ)。開閉は settingsDialogHooks で行い、中身は初めて開くときに載る。
+  root.mount(SettingsDialog, document.body, { props: {
     theme, wallpaper, background, bindings,
     selected(tab) {
       lastTab = tab;
       try { localStorage.setItem(tabKey, tab); } catch { /* この起動中は保持する。 */ }
     },
-  }).catch(error => {
-    mounted = undefined;
-    throw error;
-  });
-
-  $("[data-close-settings]", dialog).addEventListener("click", () => dialog.close());
-  // ダイアログは余白なしなので、target がダイアログ自身のクリックは backdrop へのクリックになる。
-  // 中で押して外で離すドラッグ(テキスト選択など)で閉じないよう、押した位置も backdrop のときだけ閉じる。
-  let pressedBackdrop = false;
-  // 枠線(border)の上も target はダイアログ自身になるので、ダイアログの外側の座標かどうかも見る。
-  const outside = (event: MouseEvent) => {
-    const box = dialog.getBoundingClientRect();
-    return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+  } });
+  // 開いている間は、ほかのダイアログと同じくショートカットを止める。
+  settingsDialogHooks.closed = () => {
+    dialogsStore.actions.settings(false);
+    view.focus();
   };
-  dialog.addEventListener("pointerdown", event => { pressedBackdrop = event.target === dialog && outside(event); });
-  dialog.addEventListener("click", event => {
-    if (event.target === dialog && pressedBackdrop && outside(event)) dialog.close();
-    pressedBackdrop = false;
-  });
-  const settingsSurface = bindDialog(dialog, { initialFocus: () => $("[data-close-settings]", dialog), restoreFocus: () => view.focus() });
 
   function toggleBackdrop() {
     if (wallpaper.loading) return;
@@ -76,7 +62,7 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     }
   }
   window.addEventListener("keydown", event => {
-    if (event.isComposing || document.querySelector("dialog[open]")) return;
+    if (event.isComposing || modalOpen()) return;
     if (bindings.match(event) !== "backdrop") return;
     event.preventDefault();
     event.stopPropagation();
@@ -84,15 +70,14 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
   }, true);
 
   function open(tab = lastTab) {
-    if (dialog.open) return;
+    if (modalOpen()) return;
     theme.reset();
     settingsStore.actions.open(tab);
-    // 初回は設定画面の読み込みを待ってから開く。中身のない枠を見せない。
-    mountTabs().then(() => settingsSurface.show()).catch(console.error);
+    dialogsStore.actions.settings(true);
+    settingsDialogHooks.show();
   }
 
   return {
-    dialog,
     toggleBackdrop,
     open: (tab?: string) => open(tabNames.includes(tab!) ? tab : undefined),
   };

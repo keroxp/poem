@@ -19,6 +19,12 @@ export const paths = {
   arrowUp: [path("M12 20V4m-6 6 6-6 6 6")],
   arrowDown: [path("M12 4v16m-6-6 6 6 6-6")],
   plus: [path("M12 5v14M5 12h14")],
+  splitRight: [{ tag: "rect", attrs: { x: 3, y: 3, width: 18, height: 18, rx: 2 } }, path("M12 3v18")],
+  splitDown: [{ tag: "rect", attrs: { x: 3, y: 3, width: 18, height: 18, rx: 2 } }, path("M3 12h18")],
+  sidebarLeft: [{ tag: "rect", attrs: { x: 3, y: 3, width: 18, height: 18, rx: 2 } }, path("M9 3v18")],
+  sidebarRight: [{ tag: "rect", attrs: { x: 3, y: 3, width: 18, height: 18, rx: 2 } }, path("M15 3v18")],
+  newGroup: [path("M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"), path("M12 11v5"), path("M9.5 13.5h5")],
+  settings: [path("M4 7h9"), path("M17 7h3"), { tag: "circle", attrs: { cx: 15, cy: 7, r: 2 } }, path("M4 17h3"), path("M11 17h9"), { tag: "circle", attrs: { cx: 9, cy: 17, r: 2 } }],
   close: [path("m6 6 12 12M18 6 6 18")],
   trash: [path("M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7")],
   check: [path("m5 12 4 4L19 6")],
@@ -58,10 +64,4 @@ function attributes(values: Record<string, string | number>) {
 export function iconMarkup(name: IconName) {
   const body = paths[name].map(({ tag, attrs }) => `<${tag} ${attributes(attrs)}/>`).join("");
   return `<svg ${attributes(iconAttributes)}>${body}</svg>`;
-}
-
-export function iconNode(name: IconName) {
-  const template = document.createElement("template");
-  template.innerHTML = iconMarkup(name);
-  return template.content.firstElementChild!;
 }

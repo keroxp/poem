@@ -1,10 +1,10 @@
-import { root } from "./poetic-root.ts";
-import { createLibraryRows, LibraryList } from "./stanza/LibraryList.tsx";
+import { focusTargets } from "./focus-registry.ts";
+import { panelsHooks } from "./store/panels.ts";
+import { createLibraryRows } from "./stanza/LibraryList.tsx";
 import { libraryStore } from "./store/library.ts";
 import type { EditorState } from "@codemirror/state";
+import { modalOpen } from "./store/dialogs.ts";
 import { confirmDialog } from "./confirm-dialog.ts";
-import { $ } from "./dom.ts";
-import { iconNode } from "./icons.ts";
 import { bodyPreview, decodeNoteFile, encodeNote, noteIsEmpty, textNoteIsEmpty, textPreview } from "./note-file.ts";
 import { NoteFormatError } from "./note-format.ts";
 import type { NoteFile, NoteListResult, NoteSummary, PoemDesktop } from "./types.ts";
@@ -26,7 +26,6 @@ const summaryOf = ({ text: _text, ...item }: NoteFile): NoteItem => item;
 const lastNote = "poem-selected-note";
 const collapsedKey = "poem-collapsed-groups";
 export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
-  const list = $(".library-host");
   const savedNotes = new Set<string>();
   const notes = new Map<string, NoteItem>();
   const rows = createLibraryRows();
@@ -315,7 +314,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     if (selectedGroup === name) selectGroup(undefined);
     if (collapsed.delete(name)) persistCollapsed();
     render();
-    $<HTMLElement>("[data-new-group]").focus();
+    focusTargets.focus("new-group");
   }
 
   async function move(id: string, group: string) {
@@ -356,7 +355,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
           if (next) await open(next, undefined, false, group);
         }
         const focusId = near ?? workspace.activeGroup().doc;
-        if (!rows.focus("note", focusId)) document.querySelector<HTMLElement>("[data-new-note]")?.focus();
+        if (!rows.focus("note", focusId)) focusTargets.focus(`new-note:${workspace.activeGroup().id}`);
       }
       return token;
     } finally {
@@ -436,42 +435,39 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     if (!Object.hasOwn(actions, action)) return false;
     // 名前を入力中の操作は、まず入力を確定するだけにする(行の作り直しで入力が消えないように)。
     if (activeEdit) { activeEdit.finish(true, false); return true; }
-    if (!document.querySelector("dialog[open]")) Promise.resolve(actions[action]!(id, arg)).catch(report);
+    if (!modalOpen()) Promise.resolve(actions[action]!(id, arg)).catch(report);
     return true;
   }
 
-  root.mount(LibraryList, list, { props: {
+  // 一覧の表示(LibraryList スタンザ)が呼ぶ操作。置くのは App スタンザ。
+  const ui = {
     register: rows.register,
-    open: (id, pin) => { open(id, undefined, true, workspace.activeGroup(), pin ? "pin" : "preview").catch(report); },
+    open: (id: string, pin: boolean) => { open(id, undefined, true, workspace.activeGroup(), pin ? "pin" : "preview").catch(report); },
     select: selectGroup,
-    add(name) {
+    add(name: string) {
       selectGroup(name);
       setCollapsed(name, false);
       command("new-note-in-group", name);
     },
-    toggle(name) {
+    toggle(name: string) {
       selectGroup(name);
       setCollapsed(name, !collapsed.has(name));
     },
-    command,
-    menu(id, group) {
+    command: (action: string, id?: string, arg?: string) => { command(action, id, arg); },
+    menu(id?: string, group?: string) {
       if (!id) desktop.showNoteMenu(undefined, { group });
       else if (notes.has(id)) desktop.showNoteMenu(id, { group: notes.get(id)!.group, groups });
     },
-    finish: (accept, byKey) => activeEdit?.finish(accept, byKey),
-  } });
-
-  // 新規メモの「+」はペインの見出しにあり、workspace.ts から newNote で呼ばれる。
-  const newNoteButton = $("[data-new-note-list]");
-  newNoteButton.append(iconNode("plus"));
-  newNoteButton.addEventListener("click", () => command("new-note"));
-  $("[data-new-group]").addEventListener("click", () => command("new-group"));
+    finish: (accept: boolean, byKey: boolean) => activeEdit?.finish(accept, byKey),
+    newGroup: () => { command("new-group"); },
+    newNote: () => { command("new-note"); },
+  };
   // 一覧の余白を右クリックしたときは、保存先(文書フォルダ)のメニューを出す。
-  $(".desktop-sidebar").addEventListener("contextmenu", event => {
-    if ((event.target as Element).closest("button, input, dialog")) return;
+  panelsHooks.sidebarContextMenu = event => {
+    if (event.composedPath().some(node => node instanceof HTMLElement && ["BUTTON", "INPUT", "DIALOG"].includes(node.tagName))) return;
     event.preventDefault();
     desktop.showNoteMenu(undefined, { groups });
-  });
+  };
   desktop.onFlushNotes(async () => {
     while (pending.size) if (!await flush()) return false;
     return true;
@@ -523,7 +519,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
   });
 
   return {
-    command, changed, updateSelection,
+    ui, command, changed, updateSelection,
     openTitle(title: string) {
       const candidate = [...notes.values()].find(item => displayTitle(item) === title);
       if (!candidate) return false;

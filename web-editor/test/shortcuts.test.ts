@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { inFieldOutsideEditor, modalOpen, shortcutsBlocked, tabDigit } from "../src/shortcuts.ts";
+import { inFieldOutsideEditor, shortcutsBlocked, tabDigit } from "../src/shortcuts.ts";
 
 const key = (code: string, mods: Partial<Record<"altKey" | "shiftKey" | "metaKey" | "ctrlKey", boolean>> = {}) =>
   ({ code, altKey: false, shiftKey: false, metaKey: false, ctrlKey: false, ...mods });
-// document の代わり。dialog[open] があるかだけを返す。
-const doc = (open: boolean) => ({ querySelector: (selector: string) => open && selector === "dialog[open]" ? {} : null });
-// 要素の代わり。祖先に当たるセレクタの集合を持つ。
-const element = (...matches: string[]) => ({ closest: (selector: string) => matches.includes(selector) ? {} : null });
+// ダイアログが開いているかの代わり。
+const doc = (open: boolean) => () => open;
+// 要素の代わり。
+const element = (tagName: string, classes: string[] = [], isContentEditable = false) =>
+  ({ tagName, isContentEditable, classList: { contains: (name: string) => classes.includes(name) } });
 
 test("ダイアログを開いているあいだと IME の変換中は、ショートカットを止める", () => {
-  assert.equal(modalOpen(doc(true)), true);
-  assert.equal(modalOpen(doc(false)), false);
-  assert.equal(shortcutsBlocked({ isComposing: false }, doc(false)), false);
+    assert.equal(shortcutsBlocked({ isComposing: false }, doc(false)), false);
   assert.equal(shortcutsBlocked({ isComposing: true }, doc(false)), true);
   assert.equal(shortcutsBlocked({ isComposing: false }, doc(true)), true);
 });
@@ -34,10 +33,12 @@ test("Alt・Shift・両方の修飾キー・数字以外は、タブを選ぶキ
 });
 
 test("エディタ外の入力欄ではキーを奪わない", () => {
-  const field = "input, textarea, [contenteditable]";
-  assert.equal(inFieldOutsideEditor(element(field)), true);
-  assert.equal(inFieldOutsideEditor(element(field, ".cm-editor")), false); // エディタ本文(contenteditable)
-  assert.equal(inFieldOutsideEditor(element()), false);
+  assert.equal(inFieldOutsideEditor(element("INPUT")), true);
+  assert.equal(inFieldOutsideEditor(element("TEXTAREA")), true);
+  assert.equal(inFieldOutsideEditor(element("DIV", [], true)), true);
+  assert.equal(inFieldOutsideEditor(element("DIV", ["cm-content"], true)), false); // エディタ本文(contenteditable)
+  assert.equal(inFieldOutsideEditor(element("INPUT", ["find-input"])), false); // 本文の中の検索・置換バー
+  assert.equal(inFieldOutsideEditor(element("BUTTON")), false);
   assert.equal(inFieldOutsideEditor(null), false);
-  assert.equal(inFieldOutsideEditor({}), false); // Window など closest を持たない対象
+  assert.equal(inFieldOutsideEditor({}), false); // Window など要素でない対象
 });
