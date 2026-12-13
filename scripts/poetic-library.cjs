@@ -16,6 +16,17 @@ async function desktop(page) {
   const row = page.locator('[data-note-id][aria-current="page"]');
   const id = await row.getAttribute("data-note-id");
   const note = page.locator(`[data-note-id="${id}"]`);
+  // 行内のタイトルを押しても、クリック回数でプレビューと固定を区別する。
+  const other = page.locator('[data-note-id]:not([aria-current="page"])').first();
+  const otherId = await other.getAttribute("data-note-id");
+  const label = page.locator(`[data-note-id="${otherId}"] .desktop-note-title`);
+  const tab = page.locator('.desktop-tab[aria-selected="true"]');
+  await label.click();
+  assert.equal(await row.getAttribute("data-note-id"), otherId);
+  assert.equal(await tab.getAttribute("data-preview"), "true");
+  await label.dblclick();
+  assert.equal(await tab.getAttribute("data-preview"), "false");
+  await note.click();
   const title = await note.innerText();
   await rename(note);
   await input.fill("取消");

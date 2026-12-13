@@ -55,6 +55,9 @@ test("設定画面を開く前の状態を保ち、設定・検索・メニュ�
     assert.equal(diary().notes[0].draggable, "true");
     library.mark("日記");
     assert.equal(diary().drop, "");
+    const marked = libraryStore.get();
+    library.mark("日記");
+    assert.equal(libraryStore.get(), marked);
     library.mark("");
     assert.equal(diary().drop, null);
     assert.equal(libraryStore.get().drop, "");

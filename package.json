@@ -24,7 +24,7 @@
     "@codemirror/state": "^6.5.0",
     "@codemirror/view": "^6.39.0",
     "highlight.js": "^11.12.0",
-    "poetic": "github:keroxp/poetic#bbbb493788919be8716e851bd00e8598a92c3419"
+    "poetic": "github:keroxp/poetic#48c58996356cc387140c3ab6231003ce36f2cb28"
   },
   "devDependencies": {
     "@electron/packager": "20.3.1",

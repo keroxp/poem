@@ -1,4 +1,4 @@
-import { defineDerived, defineRef, defineState, html, type Props, type StanzaDefinition } from "poetic";
+import { createCommand, defineCommand, defineDerived, defineHandler, defineRef, defineState, html, type Props, type StanzaDefinition } from "poetic";
 import type { Toggle, ToolbarState } from "@/store/toolbar.ts";
 import { icon } from "./icon.ts";
 
@@ -36,14 +36,15 @@ type Tools = {
   run(args: { name: Toggle }): void;
 };
 
-function preserveSelection(event: MouseEvent) {
-  if ((event.target as Element).closest("button[data-action]")) event.preventDefault();
+function preserveSelection() {
+  return defineHandler<MouseEvent>((_, event) => event.preventDefault());
 }
 
 function buttons(props: Props<Tools>, items: readonly (typeof inline[number] | typeof blocks[number])[]) {
+  const mouseDown = preserveSelection();
   return items.map(({ name, label, title, glyph }) =>
     <button type="button" class="bar-button" data-action={name} title={title} aria-label={label}
-      aria-pressed={props.bind.state.bind[name]} onClick={props.run.with({ name })}>{glyph()}</button>);
+      aria-pressed={props.bind.state.bind[name]} onMouseDown={mouseDown} onClick={props.run.with({ name })}>{glyph()}</button>);
 }
 
 export const FormatButtons = (props: Props<Tools>): StanzaDefinition => ({
@@ -51,11 +52,10 @@ export const FormatButtons = (props: Props<Tools>): StanzaDefinition => ({
 });
 
 export const PaneToolbar = (props: Props<Tools & { heading(): void }>): StanzaDefinition => {
-  const bar = defineRef("div");
   const label = defineDerived(props, p => ({ text: "段落の種類：" + p.state.heading }));
   return {
     view: html(
-      <div class="pane-toolbar-main" ref={bar}>
+      <div class="pane-toolbar-main">
         <div class="heading-tools" role="group" aria-label="段落の種類">
           <button type="button" class="bar-button heading-menu" aria-haspopup="menu" aria-expanded={props.bind.state.bind.expanded}
             title="段落の種類" aria-label={label.bind.text} disabled={props.bind.state.bind.onTitle} onClick={props.heading}>
@@ -66,11 +66,10 @@ export const PaneToolbar = (props: Props<Tools & { heading(): void }>): StanzaDe
         <div class="block-tools" role="group" aria-label="段落">{buttons(props, blocks)}</div>
       </div>,
     ),
-    connect: ({ use, signal }) => {
-      use(bar).addEventListener("mousedown", preserveSelection, { signal });
-    },
   };
 };
+
+const copyBody = createCommand<{ kind: string }>("copy-body");
 
 export const BrowserActions = (props: Props<{
   state: ToolbarState;
@@ -78,16 +77,25 @@ export const BrowserActions = (props: Props<{
   copy(kind: string): Promise<string>;
 }>): StanzaDefinition => {
   const root = defineRef("div");
+  const mouseDown = preserveSelection();
+  const copyRequest = defineCommand(copyBody);
+  const escape = defineHandler<KeyboardEvent>((_, event) => {
+    if (event.key !== "Escape") return;
+    const menu = (event.target as Element).closest<HTMLDetailsElement>("details[open]");
+    if (!menu) return;
+    menu.open = false;
+    menu.querySelector("summary")?.focus();
+  });
   const [copy, actions] = defineState({ label: "本文をコピー" }, {
     show: (_, label: string) => ({ label }),
   });
   const button = ({ name, label }: typeof inline[number] | typeof blocks[number]) =>
-    <button type="button" data-action={name} aria-pressed={props.bind.state.bind[name]} onClick={props.run.with({ name })}>
+    <button type="button" data-action={name} aria-pressed={props.bind.state.bind[name]} onMouseDown={mouseDown} onClick={props.run.with({ name })}>
       {label + (name === "ruby" || name === "link" ? "…" : "")}
     </button>;
   return {
     view: html(
-      <div class="editor-actions" aria-label="編集操作" ref={root}>
+      <div class="editor-actions" aria-label="編集操作" ref={root} onKeyDown={escape}>
         <details class="browser-format">
           <summary>文字装飾</summary>
           <div class="action-menu">{inline.map(button)}</div>
@@ -96,13 +104,13 @@ export const BrowserActions = (props: Props<{
         <details class="browser-outline">
           <summary>アウトライン</summary>
           <div class="action-menu">{outline.map(({ name, label }) =>
-            <button type="button" data-action={name} onClick={props.run.with({ name })}>{label}</button>)}</div>
+            <button type="button" data-action={name} onMouseDown={mouseDown} onClick={props.run.with({ name })}>{label}</button>)}</div>
         </details>
         <details class="copy-body">
           <summary>{copy.bind.label}</summary>
           <div class="action-menu">
-            <button type="button" data-copy="markdown">Markdownでコピー</button>
-            <button type="button" data-copy="scrapbox">Scrapboxでコピー</button>
+            <button type="button" data-copy="markdown" onClick={copyRequest.send.with({ kind: "markdown" })}>Markdownでコピー</button>
+            <button type="button" data-copy="scrapbox" onClick={copyRequest.send.with({ kind: "scrapbox" })}>Scrapboxでコピー</button>
           </div>
         </details>
       </div>,
@@ -113,31 +121,19 @@ export const BrowserActions = (props: Props<{
       let timer = 0;
       let request = 0;
       signal.addEventListener("abort", () => clearTimeout(timer));
-      bar.addEventListener("mousedown", preserveSelection, { signal });
-      bar.addEventListener("click", async event => {
-        const button = (event.target as Element).closest("button");
-        if (!button) return;
-        const menu = button.closest("details");
-        if (menu) menu.open = false;
-        if (!button.dataset.copy) return;
+      use(copyRequest).handle(async ({ kind }) => {
         const id = ++request;
         clearTimeout(timer);
-        const message = await use(props).copy(button.dataset.copy);
+        const message = await use(props).copy(kind);
         if (signal.aborted || id !== request) return;
         feedback.show(message);
         timer = window.setTimeout(() => feedback.show("本文をコピー"), 1300);
       }, { signal });
       document.addEventListener("click", event => {
+        const target = event.target as Element;
         for (const menu of document.querySelectorAll<HTMLDetailsElement>(".editor-actions details[open]")) {
-          if (bar.contains(menu) && !menu.contains(event.target as Node)) menu.open = false;
+          if (bar.contains(menu) && (!menu.contains(target) || target.closest("button"))) menu.open = false;
         }
-      }, { signal });
-      bar.addEventListener("keydown", event => {
-        if (event.key !== "Escape") return;
-        const menu = (event.target as Element).closest<HTMLDetailsElement>("details[open]");
-        if (!menu) return;
-        menu.open = false;
-        menu.querySelector("summary")?.focus();
       }, { signal });
     },
   };

@@ -417,9 +417,17 @@ export const samples: Record<EntryId, () => Child> = {
       notes: ["朝の散歩", "川沿いの観察"].map(label => ({ id: label, label, current: null, editing: false, draggable: "true" })),
     };
     const [sample, actions] = defineState({ group }, {
+      open: (s, id: string, _pin: boolean) => ({ group: { ...s.group, notes: s.group.notes.map(note => ({
+        ...note, current: note.id === id ? "page" : null,
+      })) } }),
+      select: (s, _name: string) => s,
+      add: (s, _name: string) => s,
+      command: (s, _action: string, _id: string, _arg?: string) => s,
+      menu: (s, _id?: string, _group?: string) => s,
+      finish: (s, _accept: boolean, _byKey: boolean) => s,
       toggle: (s, _name: string) => ({ group: { ...s.group, collapsed: !s.group.collapsed } }),
     });
-    return <div data-specimen="list"><GroupRow group={sample.bind.group} toggle={actions.toggle} /></div>;
+    return <div data-specimen="list"><GroupRow group={sample.bind.group} {...actions} /></div>;
   },
   "list-action": () => {
     const [more, actions] = defineState({ current: null as string | null }, {

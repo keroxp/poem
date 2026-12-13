@@ -65,10 +65,12 @@ export const libraryStore = createStore({
       return { ...state, groups: state.groups.map(group => group.name === name ? { ...group, collapsed } : group) };
     },
     mark(state, name?: string) {
-      return { ...state, drop: name === "" ? "" : null, groups: state.groups.map(group => {
+      const drop = name === "" ? "" : null;
+      const groups = mapChanged(state.groups, group => {
         const drop = group.name === name ? "" : null;
         return drop === group.drop ? group : { ...group, drop };
-      }) };
+      });
+      return drop === state.drop && groups === state.groups ? state : { ...state, drop, groups };
     },
   },
 });
