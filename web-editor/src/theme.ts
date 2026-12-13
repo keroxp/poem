@@ -386,7 +386,7 @@ export function themeCss(theme: Theme, colorCustomizations?: ColorCustomizations
 
 // 組み込みテーマ。id → JSON。src/themes/*.json の内容と同じ（builtin-themes.js で読み込む）。
 export const builtinThemeIds = [
-  "paper", "sepia", "midnight", "dark", "ribbon", "linen", "rose-bath", "mode", "kotatsu", "ano-natsu", "eight-bit", "bungo",
+  "paper", "sepia", "midnight", "dark", "ribbon", "linen", "rose-bath", "mode", "kotatsu", "aonagi", "eight-bit", "bungo",
   "night-reading",
 ];
 export const fallbackThemes = { light: "paper", dark: "midnight" };

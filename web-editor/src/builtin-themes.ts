@@ -1,5 +1,5 @@
 // 組み込みテーマ。テーマの JSON は src/themes/ に置き、読み込んだテーマと同じ形式で検証する。
-import anoNatsu from "./themes/ano-natsu.json";
+import aonagi from "./themes/aonagi.json";
 import bungo from "./themes/bungo.json";
 import dark from "./themes/dark.json";
 import eightBit from "./themes/eight-bit.json";
@@ -14,6 +14,6 @@ import roseBath from "./themes/rose-bath.json";
 import sepia from "./themes/sepia.json";
 
 export const builtinThemes = {
-  paper, sepia, midnight, dark, ribbon, linen, "rose-bath": roseBath, mode, kotatsu, "ano-natsu": anoNatsu,
+  paper, sepia, midnight, dark, ribbon, linen, "rose-bath": roseBath, mode, kotatsu, aonagi,
   "eight-bit": eightBit, bungo, "night-reading": nightReading,
 };
