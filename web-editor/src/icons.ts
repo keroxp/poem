@@ -39,7 +39,9 @@ export const paths = {
   keyEnter: [path("M19 6v5a3 3 0 0 1-3 3H5m4-4-4 4 4 4")],
   keyBackspace: [path("M19 6H9l-4 6 4 6h10zM12 10l4 4m0-4-4 4")],
   keyDelete: [path("M5 6h10l4 6-4 6H5zM8 10l4 4m0-4-4 4")],
-  folderOpen: [path("M3 17V6h6l2 2h7v3M3 20h15l3-9H6z")],
+  noteFile: [path("M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"), path("M14 3v5h5")],
+  folderClosed: [path("M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z")],
+  folderOpen: [path("M3 17V6a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v2"), path("M3.5 19h14.2a1 1 0 0 0 1-.7l2.2-7a1 1 0 0 0-1-1.3H6.2a1 1 0 0 0-1 .7z")],
 } as const;
 
 export type IconName = keyof typeof paths;

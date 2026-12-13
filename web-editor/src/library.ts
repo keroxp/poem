@@ -1,3 +1,6 @@
+import { root } from "./poetic-root.ts";
+import { LibraryList } from "./stanza/LibraryList.tsx";
+import { libraryStore } from "./store/library.ts";
 import type { EditorState } from "@codemirror/state";
 import { confirmDialog } from "./confirm-dialog.ts";
 import { $ } from "./dom.ts";
@@ -22,16 +25,12 @@ type NoteItem = NoteSummary;
 const summaryOf = ({ text: _text, ...item }: NoteFile): NoteItem => item;
 const lastNote = "poem-selected-note";
 const collapsedKey = "poem-collapsed-groups";
-// 一覧のアイコンは、フォルダ・ファイル・見出しのボタンとも同じ寸法と線で描く。
-const fileIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
-const dragType = "application/x-poem-note";
-
 export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
-  const list = $(".desktop-library");
+  const list = $(".library-host");
   const savedNotes = new Set<string>();
   const notes = new Map<string, NoteItem>();
-  const buttons = new Map<string, HTMLButtonElement>();
-  const groupItems = new Map<string, { row: HTMLButtonElement; add: HTMLButtonElement; items: HTMLElement }>();
+  const noteButton = (id: string) => list.querySelector<HTMLButtonElement>(`[data-note-id="${CSS.escape(id)}"]`);
+  const groupButton = (name: string) => list.querySelector<HTMLButtonElement>(`[data-group-row="${CSS.escape(name)}"]`);
   const groups: string[] = [];
   const collapsed = new Set<string>();
   const pending = new Map<string, EditorState>();
@@ -81,163 +80,35 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     workspace.closeTab(group, id);
   }
 
-  function noteRow(record: NoteItem) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "list-row";
-    button.draggable = true;
-    const icon = document.createElement("span");
-    icon.className = "desktop-note-icon list-row-icon";
-    icon.setAttribute("aria-hidden", "true");
-    icon.innerHTML = fileIcon;
-    const title = document.createElement("span");
-    title.className = "desktop-note-title list-row-label";
-    title.textContent = displayTitle(record);
-    button.append(icon, title);
-    // 1回クリックでプレビュー(次の選択で差し替わる)、ダブルクリックで固定タブにする。
-    button.addEventListener("click", event => { open(record.id, undefined, true, workspace.activeGroup(), event.detail < 2 ? "preview" : "pin").catch(report); });
-    button.addEventListener("contextmenu", event => {
-      event.preventDefault();
-      event.stopPropagation();
-      button.focus();
-      desktop.showNoteMenu(record.id, { group: record.group, groups });
-    });
-    button.addEventListener("keydown", event => {
-      if (event.target !== button) return;
-      if (event.key !== "Delete" && event.key !== "Backspace") return;
-      event.preventDefault();
-      trash(record.id).catch(report);
-    });
-    button.addEventListener("dragstart", event => {
-      event.dataTransfer?.setData(dragType, record.id);
-      if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
-    });
-    button.dataset.noteId = record.id;
-    buttons.set(record.id, button);
-    return button;
+  function persistCollapsed() {
+    try { localStorage.setItem(collapsedKey, JSON.stringify([...collapsed])); } catch {}
   }
 
   function setCollapsed(name: string, value: boolean) {
     if (value) collapsed.add(name); else collapsed.delete(name);
-    try { localStorage.setItem(collapsedKey, JSON.stringify([...collapsed])); } catch {}
-    const entry = groupItems.get(name);
-    if (!entry) return;
-    entry.items.hidden = value;
-    entry.row.setAttribute("aria-expanded", String(!value));
+    persistCollapsed();
+    libraryStore.actions.collapse(name, value);
   }
 
   // 最後に選んだフォルダ。ここで新規メモを作ると空のフォルダにも入る。メモを開くと解除する。
   let selectedGroup: string | undefined;
   const selectGroup = (name: string | undefined) => { selectedGroup = name; };
 
-  function groupRow(name: string) {
-    const wrapper = document.createElement("div");
-    wrapper.className = "desktop-group";
-    wrapper.dataset.group = name;
-    const row = document.createElement("button");
-    row.type = "button";
-    row.className = "list-row desktop-group-row";
-    row.dataset.groupRow = name;
-    const chevron = document.createElement("span");
-    chevron.className = "desktop-group-icon list-row-icon";
-    chevron.setAttribute("aria-hidden", "true");
-    // 閉じたフォルダと開いたフォルダ。どちらを見せるかは aria-expanded で切り替える。
-    const svg = (body: string, cls: string) => `<svg class="${cls}" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
-    chevron.innerHTML = svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', "folder-closed") +
-      svg('<path d="M3 17V6a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v2"/><path d="M3.5 19h14.2a1 1 0 0 0 1-.7l2.2-7a1 1 0 0 0-1-1.3H6.2a1 1 0 0 0-1 .7z"/>', "folder-open");
-    const label = document.createElement("span");
-    label.className = "list-row-label";
-    label.textContent = name;
-    const members = [...notes.values()].filter(item => item.group === name);
-    row.append(chevron, label);
-    const items = document.createElement("div");
-    items.className = "desktop-group-items list-view";
-    items.append(...members.map(noteRow));
-    // 新規メモのボタン。行(button)の中には置けないので、行と並べて重ねる。ホバー中だけ見える。
-    const add = document.createElement("button");
-    add.type = "button";
-    // 見た目とアイコンは、一覧の見出しにある新規メモのボタンと同じにする。
-    add.className = "panel-header-button bar-button desktop-group-add";
-    add.title = add.ariaLabel = `「${name}」に新規メモ`;
-    add.dataset.groupAdd = name;
-    add.append(iconNode("plus"));
-    add.addEventListener("click", () => { selectGroup(name); setCollapsed(name, false); command("new-note-in-group", name); });
-    const head = document.createElement("div");
-    head.className = "desktop-group-head";
-    head.append(row, add);
-    wrapper.append(head, items);
-    groupItems.set(name, { row, add, items });
-    row.addEventListener("click", () => { selectGroup(name); setCollapsed(name, !collapsed.has(name)); });
-    row.addEventListener("focus", () => selectGroup(name));
-    // 行の右端に重なる追加ボタンの上でも、行と同じメニューを出す。
-    const groupMenu = (event: MouseEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      row.focus();
-      desktop.showNoteMenu(undefined, { group: name });
-    };
-    row.addEventListener("contextmenu", groupMenu);
-    add.addEventListener("contextmenu", groupMenu);
-    row.addEventListener("keydown", event => {
-      if (event.target !== row) return;
-      if (event.key !== "Delete" && event.key !== "Backspace") return;
-      event.preventDefault();
-      deleteGroup(name).catch(report);
-    });
-    setCollapsed(name, collapsed.has(name));
-    return wrapper;
-  }
-
   function render() {
     activeEdit?.finish(true, false);
-    // 作り直しで行が置き換わっても、フォーカスは同じ行に戻す。
-    const active = document.activeElement as HTMLElement | null;
-    const focused = active && list.contains(active) ? { note: active.dataset.noteId, group: active.dataset.groupRow, add: active.dataset.groupAdd } : undefined;
-    list.replaceChildren();
-    buttons.clear();
-    groupItems.clear();
-    for (const name of groups) list.append(groupRow(name));
-    for (const record of notes.values()) if (!record.group) list.append(noteRow(record));
-    updateSelection();
-    if (focused?.note) buttons.get(focused.note)?.focus();
-    else if (focused?.group) groupItems.get(focused.group)?.row.focus();
-    else if (focused?.add) groupItems.get(focused.add)?.add.focus();
+    const active = document.activeElement;
+    const focused = active instanceof HTMLButtonElement && list.contains(active) ? active.dataset : undefined;
+    libraryStore.actions.sync(groups, collapsed, [...notes.values()].map(item => ({
+      id: item.id, group: item.group, label: displayTitle(item),
+    })), currentDocument());
+    // グループをまたぐ移動では行の親が変わる。
+    if (focused?.noteId) noteButton(focused.noteId)?.focus();
+    else if (focused?.groupRow) groupButton(focused.groupRow)?.focus();
+    else if (focused?.groupAdd) list.querySelector<HTMLButtonElement>(`[data-group-add="${CSS.escape(focused.groupAdd)}"]`)?.focus();
   }
 
-  // ドロップ先のグループ。グループの行・中身の上ならそのグループ、それ以外の余白やグループ外のメモの上は最上位。
-  const dropGroup = (event: DragEvent) => (event.target as Element).closest<HTMLElement>("[data-group]")?.dataset.group ?? "";
-  let dropMark: Element | undefined;
-  function markDrop(element: Element | undefined) {
-    if (dropMark === element) return;
-    dropMark?.removeAttribute("data-drop-target");
-    dropMark = element;
-    dropMark?.setAttribute("data-drop-target", "");
-  }
-  list.addEventListener("dragover", event => {
-    if (!event.dataTransfer?.types.includes(dragType)) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = "move";
-    markDrop((event.target as Element).closest("[data-group]") ?? list);
-  });
-  list.addEventListener("dragleave", event => {
-    // 子要素の間を移るときは relatedTarget が空になることがあるので、枠は drop / dragend で消す。
-    if (event.relatedTarget && !list.contains(event.relatedTarget as Node)) markDrop(undefined);
-  });
-  list.addEventListener("drop", event => {
-    const id = event.dataTransfer?.getData(dragType);
-    markDrop(undefined);
-    if (!id) return;
-    event.preventDefault();
-    move(id, dropGroup(event)).catch(report);
-  });
-  list.addEventListener("dragend", () => markDrop(undefined));
-
-  // 一覧では、操作中のペインで表示している文書を選択中にする。
   function updateSelection() {
-    for (const [id, button] of buttons) {
-      if (currentDocument() === id) button.setAttribute("aria-current", "page");
-      else button.removeAttribute("aria-current");
-    }
+    libraryStore.actions.select(currentDocument());
   }
 
   function blank(group = workspace.activeGroup()) {
@@ -322,7 +193,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     if (item.title !== title || item.preview !== preview) {
       item.title = title;
       item.preview = preview;
-      buttons.get(id)!.querySelector(".desktop-note-title")!.textContent = displayTitle(item);
+      libraryStore.actions.label(id, displayTitle(item));
       workspace.renderTabs();
     }
     pending.set(id, state);
@@ -351,62 +222,38 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
   // 行の名前をその場で入力に切り替える。Enter か フォーカス移動で確定、Esc で取り消す。
   // 確定のあとに行が作り直されても、キーで確定したときは同じ行へフォーカスを戻す。
   let activeEdit: { finish(accept: boolean, byKey: boolean): void } | undefined;
-  function editInline(label: Element, initial: string, commit: (value: string) => Promise<unknown>, refocus: () => HTMLElement | undefined) {
-    const row = label.closest<HTMLButtonElement>("button");
-    if (!row || label.parentElement !== row) return;
-    // 別の行を編集中なら、まずそちらを確定する。
+  function editInline(kind: "note" | "group", key: string, initial: string, commit: (value: string) => Promise<unknown>, refocus: () => HTMLElement | null) {
     activeEdit?.finish(true, false);
-    const input = document.createElement("input");
-    input.type = "text";
-    input.className = "list-row-input";
+    libraryStore.actions.edit(kind, key, true);
+    const input = list.querySelector<HTMLInputElement>(".list-row-input");
+    if (!input?.isConnected) { libraryStore.actions.edit(kind, key, false); return; }
     input.value = initial;
-    input.setAttribute("aria-label", "名前");
-    const draggable = row.draggable;
-    row.draggable = false;
-    label.replaceWith(input);
-    let done = false;
     const finish = (accept: boolean, byKey: boolean) => {
-      if (done) return;
-      done = true;
-      if (activeEdit === handle) activeEdit = undefined;
+      if (activeEdit !== handle) return;
+      activeEdit = undefined;
       const value = input.value;
-      row.draggable = draggable;
-      if (input.isConnected) input.replaceWith(label);
+      libraryStore.actions.edit(kind, key, false);
       const back = () => { if (byKey) refocus()?.focus(); };
       if (!accept || value === initial) { back(); return; }
       commit(value).catch(report).finally(back);
     };
     const handle = { finish };
     activeEdit = handle;
-    // 親のボタンは、スペースの keyup でクリックされる。入力中のスペースで行を開閉しない。
-    input.addEventListener("keyup", event => {
-      event.stopPropagation();
-      if (event.key === " ") event.preventDefault();
-    });
-    input.addEventListener("keydown", event => {
-      event.stopPropagation();
-      if (event.isComposing) return;
-      if (event.key === "Enter") { event.preventDefault(); finish(true, true); }
-      else if (event.key === "Escape") { event.preventDefault(); finish(false, true); }
-    });
-    input.addEventListener("click", event => event.stopPropagation());
-    input.addEventListener("blur", () => finish(true, false));
     input.focus();
     input.select();
   }
 
   function rename(id: string) {
     const item = notes.get(id);
-    const button = buttons.get(id);
-    if (!item || !button) return;
+    if (!item) return;
     if (item.group && collapsed.has(item.group)) setCollapsed(item.group, false);
-    editInline(button.querySelector(".desktop-note-title")!, item.title, async title => {
+    editInline("note", id, item.title, async title => {
       if (!await open(id, undefined, false) || currentDocument() !== id) { message("名前を変更できませんでした"); return; }
       const view = workspace.activeView();
       const first = view.state.doc.line(1);
       view.dispatch({ changes: { from: first.from, to: first.to, insert: title } });
       await flush();
-    }, () => buttons.get(id));
+    }, () => noteButton(id));
   }
 
   const invalidGroupName = (name: string) =>
@@ -428,15 +275,14 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     groups.sort((a, b) => a.localeCompare(b, "ja"));
     selectedGroup = created;
     render();
-    groupItems.get(created)?.row.focus();
+    groupButton(created)?.focus();
     return created;
   }
 
   function renameGroup(name: string) {
-    const entry = groupItems.get(name);
-    if (!entry || !groups.includes(name)) return;
+    if (!groups.includes(name)) return;
     let current = name;
-    editInline(entry.row.querySelector(".list-row-label")!, name, async entered => {
+    editInline("group", name, name, async entered => {
       entered = entered.trim();
       if (!entered || entered === name || !groups.includes(name)) return;
       const problem = invalidGroupName(entered) || (hasGroup(entered, name) ? "同じ名前のグループがあります" : "");
@@ -448,9 +294,9 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
       groups.sort((a, b) => a.localeCompare(b, "ja"));
       for (const item of notes.values()) if (item.group === name) item.group = next;
       for (const entry of [...undoTrash, ...redoTrash]) if (entry.group === name) entry.group = next;
-      if (collapsed.delete(name)) collapsed.add(next);
+      if (collapsed.delete(name)) { collapsed.add(next); persistCollapsed(); }
       render();
-    }, () => groupItems.get(current)?.row);
+    }, () => groupButton(current));
   }
 
   // グループを消すときは確認を出し、中のメモはゴミ箱へ移す(「取り消す」で1件ずつ元のグループへ戻せる)。
@@ -473,7 +319,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     await desktop.notes("deleteGroup", name);
     groups.splice(groups.indexOf(name), 1);
     if (selectedGroup === name) selectGroup(undefined);
-    collapsed.delete(name);
+    if (collapsed.delete(name)) persistCollapsed();
     render();
     $<HTMLElement>("[data-new-group]").focus();
   }
@@ -516,7 +362,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
           if (next) await open(next, undefined, false, group);
         }
         const focusId = near ?? workspace.activeGroup().doc;
-        (buttons.get(focusId) ?? document.querySelector<HTMLElement>("[data-new-note]"))?.focus();
+        (noteButton(focusId) ?? document.querySelector<HTMLElement>("[data-new-note]"))?.focus();
       }
       return token;
     } finally {
@@ -556,7 +402,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
         if (item.group && !groups.includes(item.group)) { groups.push(item.group); groups.sort((a, b) => a.localeCompare(b, "ja")); }
         render();
         await open(entry.id, item, false);
-        buttons.get(entry.id)!.focus();
+        noteButton(entry.id)?.focus();
       } else {
         const token = await archive(entry.id);
         if (!token) return;
@@ -600,13 +446,33 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     return true;
   }
 
+  root.mount(LibraryList, list, { props: {
+    open: (id, pin) => { open(id, undefined, true, workspace.activeGroup(), pin ? "pin" : "preview").catch(report); },
+    select: selectGroup,
+    add(name) {
+      selectGroup(name);
+      setCollapsed(name, false);
+      command("new-note-in-group", name);
+    },
+    toggle(name) {
+      selectGroup(name);
+      setCollapsed(name, !collapsed.has(name));
+    },
+    command,
+    menu(id, group) {
+      if (!id) desktop.showNoteMenu(undefined, { group });
+      else if (notes.has(id)) desktop.showNoteMenu(id, { group: notes.get(id)!.group, groups });
+    },
+    finish: (accept, byKey) => activeEdit?.finish(accept, byKey),
+  } });
+
   // 新規メモの「+」はペインの見出しにあり、workspace.ts から newNote で呼ばれる。
   const newNoteButton = $("[data-new-note-list]");
   newNoteButton.append(iconNode("plus"));
   newNoteButton.addEventListener("click", () => command("new-note"));
   $("[data-new-group]").addEventListener("click", () => command("new-group"));
   // 一覧の余白を右クリックしたときは、保存先(文書フォルダ)のメニューを出す。
-$(".desktop-sidebar").addEventListener("contextmenu", event => {
+  $(".desktop-sidebar").addEventListener("contextmenu", event => {
     if ((event.target as Element).closest("button, input, dialog")) return;
     event.preventDefault();
     desktop.showNoteMenu(undefined, { groups });

@@ -3,7 +3,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
-test("設定画面を開く前の状態を保ち、設定・検索・メニュー・ステータスバー・アウトライン・校正結果を DOM なしで描ける", async () => {
+test("設定画面を開く前の状態を保ち、設定・検索・メニュー・ステータスバー・アウトライン・校正結果・文書一覧を DOM なしで描ける", async () => {
   const server = await createServer({
     root: fileURLToPath(new URL("../", import.meta.url)),
     configFile: false,
@@ -28,10 +28,38 @@ test("設定画面を開く前の状態を保ち、設定・検索・メニュ�
     assert.equal(status.bottom, true);
     statusStore.actions.sync({ message: "保存待ち" });
     assert.equal(statusStore.get(), status);
-    for (const name of ["SettingsTabs", "DesignPanel", "WindowPanel", "ProofreadingPanel", "ShortcutsPanel", "FindBar", "RadioMenu", "StatusBar", "OutlineList", "FindingsList"]) {
+    for (const name of ["SettingsTabs", "DesignPanel", "WindowPanel", "ProofreadingPanel", "ShortcutsPanel", "FindBar", "RadioMenu", "StatusBar", "OutlineList", "FindingsList", "LibraryList"]) {
       const module = await server.ssrLoadModule(`/src/stanza/${name}.tsx`);
       checkView(module[name]);
     }
+    const { libraryStore } = await server.ssrLoadModule("/src/store/library.ts");
+    const library = libraryStore.actions;
+    library.sync(["日記", "空"], new Set(["日記"]), [
+      { id: "a", group: "日記", label: "同名" }, { id: "b", group: "", label: "同名" },
+    ], "a");
+    const diary = () => libraryStore.get().groups[0];
+    assert.equal(diary().collapsed, true);
+    assert.equal(diary().notes[0].current, "page");
+    assert.equal(libraryStore.get().groups[1].notes.length, 0);
+    library.collapse("日記", false);
+    library.edit("note", "a", true);
+    library.select("b");
+    library.label("b", "変更");
+    assert.equal(diary().collapsed, false);
+    assert.equal(diary().notes[0].current, null);
+    assert.equal(diary().notes[0].label, "同名");
+    assert.equal(diary().notes[0].draggable, "false");
+    assert.equal(libraryStore.get().notes[0].current, "page");
+    assert.equal(libraryStore.get().notes[0].label, "変更");
+    library.edit("note", "a", false);
+    assert.equal(diary().notes[0].draggable, "true");
+    library.mark("日記");
+    assert.equal(diary().drop, "");
+    library.mark("");
+    assert.equal(diary().drop, null);
+    assert.equal(libraryStore.get().drop, "");
+    library.mark();
+    assert.equal(libraryStore.get().drop, null);
     const { PaneToolbar, FormatButtons, BrowserActions } = await server.ssrLoadModule("/src/stanza/Toolbar.tsx");
     for (const component of [PaneToolbar, FormatButtons, BrowserActions]) checkView(component);
     const { createToolbarStore } = await server.ssrLoadModule("/src/store/toolbar.ts");

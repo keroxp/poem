@@ -1,3 +1,5 @@
+import { GroupRow } from "../LibraryList.tsx";
+import type { LibraryGroup } from "@/store/library.ts";
 import { FormatButtons, PaneToolbar } from "../Toolbar.tsx";
 import { initialToolbar, type Toggle } from "@/store/toolbar.ts";
 import { StatusBar } from "../StatusBar.tsx";
@@ -410,29 +412,14 @@ export const samples: Record<EntryId, () => Child> = {
     );
   },
   "list-tree": () => {
-    const [group, actions] = defineState({ open: true }, { toggle: (s) => ({ open: !s.open }) });
-    const row = rowGroup();
-    return (
-      <div class="desktop-group" data-specimen="list">
-        <div class="desktop-group-head">
-          <button class="list-row desktop-group-row" aria-expanded={group.bind.open} onClick={actions.toggle}>
-            <span class="desktop-group-icon list-row-icon">{icon("folderOpen")}</span>
-            <span class="list-row-label">日々の記録</span>
-          </button>
-          <button
-            class="panel-header-button bar-button desktop-group-add"
-            aria-label="「日々の記録」に新規メモ"
-            title="「日々の記録」に新規メモ"
-          >
-            {icon("plus")}
-          </button>
-        </div>
-        <div class="desktop-group-items list-view" hidden={group.bind.open.not()}>
-          {row("朝の散歩")}
-          {row("川沿いの観察")}
-        </div>
-      </div>
-    );
+    const group: LibraryGroup = {
+      name: "日々の記録", addLabel: "「日々の記録」に新規メモ", collapsed: false, editing: false, drop: null,
+      notes: ["朝の散歩", "川沿いの観察"].map(label => ({ id: label, label, current: null, editing: false, draggable: "true" })),
+    };
+    const [sample, actions] = defineState({ group }, {
+      toggle: (s, _name: string) => ({ group: { ...s.group, collapsed: !s.group.collapsed } }),
+    });
+    return <div data-specimen="list"><GroupRow group={sample.bind.group} toggle={actions.toggle} /></div>;
   },
   "list-action": () => {
     const [more, actions] = defineState({ current: null as string | null }, {

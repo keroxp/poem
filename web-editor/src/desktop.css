@@ -191,6 +191,7 @@
   flex-direction: column;
 }
 /* グループ(ディレクトリ)。行の下に、字下げした中身が続く。 */
+.library-host, .library-section { display: contents; }
 .desktop-group { display: flex; flex-direction: column; gap: var(--list-row-gap); border-radius: var(--list-row-radius); }
 /* 中身の行の左余白は、右と同じ --list-row-pad(9px)にそろえる。 */
 .desktop-group-items .list-row { padding-inline-start: var(--list-row-pad); }
@@ -408,7 +409,7 @@
 .desktop-bottom-panel > .desktop-tool { flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; }
 /* 外枠・分割線は端まで広げ、内容だけに余白を持たせる。 */
 :is(.desktop-sidebar, .desktop-right-sidebar, .desktop-bottom-panel) > .desktop-tool > .panel-header { padding-inline: var(--bar-padding-inline); }
-:is(.desktop-sidebar, .desktop-right-sidebar, .desktop-bottom-panel) > .desktop-tool > :is(.list-view, .notation-body) { --list-view-padding: 0 var(--ex-pad) var(--ex-pad); }
+:is(.desktop-sidebar, .desktop-right-sidebar, .desktop-bottom-panel) > .desktop-tool > :is(.list-view, .notation-body, .library-host) { --list-view-padding: 0 var(--ex-pad) var(--ex-pad); }
 :is(.desktop-sidebar, .desktop-right-sidebar, .desktop-bottom-panel) > .desktop-tool > .list-row,
 .notation-body > .list-row {
   width: calc(100% - var(--ex-pad) * 2);

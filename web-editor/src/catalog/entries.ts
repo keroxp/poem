@@ -276,7 +276,7 @@ export const entries = [
     description: "基本行に開閉状態と子項目の字下げを加えた合成。",
     selector:
       ".desktop-group / .desktop-group-head / .desktop-group-row / .desktop-group-add / .desktop-group-items",
-    uses: "library.ts",
+    uses: "stanza/LibraryList.tsx",
     size: "子項目の左paddingを10px加算。深い再帰ツリーではなくグループ単位。",
     states:
       "aria-expanded=true/false・空グループ・展開アイコン・新規メモボタン(ホバーかキーボードフォーカスで表示)",
