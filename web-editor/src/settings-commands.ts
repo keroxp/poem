@@ -1,8 +1,11 @@
 // 設定ダイアログの各タブで、画面の操作（ボタン・欄）をスタンザの connect に届ける命令。
-// 送る側はどのスタンザが受けるかを知らない。値は欄が持つので、欄の値は送る側が connect で読んで渡す。
+// 送る側はどのスタンザが受けるかを知らない。値は欄が持つので、欄の値は送る側がイベント時に読んで渡す。
 import { createCommand } from "poetic";
 
 export const proofreadingCommands = {
+  filter: createCommand("proofreading-filter"),
+  add: createCommand("proofreading-add"),
+  importFile: createCommand("proofreading-import"),
   remove: createCommand<{ key: string }>("proofreading-remove"),
   more: createCommand("proofreading-more"),
   clear: createCommand("proofreading-clear"),

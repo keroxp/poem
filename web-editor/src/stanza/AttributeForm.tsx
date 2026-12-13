@@ -1,4 +1,4 @@
-import { defineDerived, defineRef, defineState, html, type Props, type StanzaDefinition } from "poetic";
+import { defineDerived, defineHandler, defineRef, defineState, html, type Props, type StanzaDefinition } from "poetic";
 import type { AttributeOptions } from "@/attribute-dialog.ts";
 import { linkAddress } from "@/inline.ts";
 import { root } from "@/poetic-root.ts";
@@ -23,7 +23,6 @@ const LinkForm = (props: Props<FormProps & {
   address: string;
   save(label: string, url: URL): void;
 }>): StanzaDefinition => {
-  const form = defineRef("form");
   const title = defineDerived(props, p => ({ text: p.editing ? "リンクを編集" : "リンクを追加" }));
   const label = defineRef("input");
   const address = defineRef("input");
@@ -32,9 +31,19 @@ const LinkForm = (props: Props<FormProps & {
     invalid: s.invalid ? "true" : null,
     description: s.invalid ? "link-error" : null,
   }));
+  const submit = defineHandler(({ use }, event) => {
+    event.preventDefault();
+    const url = linkAddress(use(address).value);
+    if (!url) {
+      use(events).fail();
+      use(address).focus();
+      return;
+    }
+    use(props).save(use(label).value || url.href, url);
+  });
   return {
     view: html(
-      <form ref={form} class="dialog-form" id="link-form">
+      <form onSubmit={submit} class="dialog-form" id="link-form">
         <h2 class="dialog-title" id="link-title">{title.bind.text}</h2>
         <div class="dialog-content">
           <label>表示する文字 <input ref={label} id="link-label" type="text" /></label>
@@ -50,20 +59,10 @@ const LinkForm = (props: Props<FormProps & {
         {actions("link", props)}
       </form>,
     ),
-    connect: ({ use, signal }) => {
+    connect: ({ use }) => {
       use(label).value = use(props).label;
       use(address).value = use(props).address;
       use(address).focus();
-      use(form).addEventListener("submit", event => {
-        event.preventDefault();
-        const url = linkAddress(use(address).value);
-        if (!url) {
-          use(events).fail();
-          use(address).focus();
-          return;
-        }
-        use(props).save(use(label).value || url.href, url);
-      }, { signal });
     },
   };
 };
@@ -73,12 +72,15 @@ const RubyForm = (props: Props<FormProps & {
   reading: string;
   save(reading: string): void;
 }>): StanzaDefinition => {
-  const form = defineRef("form");
   const copy = defineDerived(props, p => ({ title: p.editing ? "ルビを編集" : "ルビを追加", base: `対象: ${p.base}` }));
   const reading = defineRef("input");
+  const submit = defineHandler(({ use }, event) => {
+    event.preventDefault();
+    use(props).save(use(reading).value.trim());
+  });
   return {
     view: html(
-      <form ref={form} class="dialog-form" id="ruby-form">
+      <form onSubmit={submit} class="dialog-form" id="ruby-form">
         <h2 class="dialog-title" id="ruby-title">{copy.bind.title}</h2>
         <div class="dialog-content">
           <p class="dialog-description" id="ruby-base">{copy.bind.base}</p>
@@ -87,13 +89,9 @@ const RubyForm = (props: Props<FormProps & {
         {actions("ruby", props)}
       </form>,
     ),
-    connect: ({ use, signal }) => {
+    connect: ({ use }) => {
       use(reading).value = use(props).reading;
       use(reading).focus();
-      use(form).addEventListener("submit", event => {
-        event.preventDefault();
-        use(props).save(use(reading).value.trim());
-      }, { signal });
     },
   };
 };

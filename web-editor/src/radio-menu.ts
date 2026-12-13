@@ -5,13 +5,15 @@
 
 import { root } from "./poetic-root.ts";
 
+type MenuAnchor = Pick<HTMLElement, "focus" | "contains" | "getBoundingClientRect">;
+
 export interface RadioMenuItem<T> { value: T; label: string }
 export interface RadioMenuOptions<T> {
   items: RadioMenuItem<T>[];
   current: T | undefined;
   select(value: T): void;
-  /** 呼び出し側が aria-expanded を描画する場合の開閉通知。 */
-  expanded?(open: boolean): void;
+  /** 呼び出し側が aria-expanded を更新するための開閉通知。 */
+  expanded(open: boolean): void;
   /** メニューのどちらの端をボタンにそろえるか。既定は end(右端)。 */
   align?: "start" | "end";
 }
@@ -22,7 +24,7 @@ export function createRadioMenu() {
   menu.setAttribute("role", "menu");
   menu.hidden = true;
   document.body.append(menu);
-  let owner: HTMLElement | null = null;
+  let owner: MenuAnchor | null = null;
   let setExpanded: ((open: boolean) => void) | undefined;
   let pick: (key: string) => void = () => {};
   let ready: Promise<typeof import("./store/radio-menu.ts")> | undefined;
@@ -45,10 +47,10 @@ export function createRadioMenu() {
     pick = () => {};
   }
 
-  async function open<T>(button: HTMLElement, { items, current, select, expanded, align = "end" }: RadioMenuOptions<T>) {
+  async function open<T>(button: MenuAnchor, { items, current, select, expanded, align = "end" }: RadioMenuOptions<T>) {
     close();
     owner = button;
-    setExpanded = expanded ?? (value => button.setAttribute("aria-expanded", String(value)));
+    setExpanded = expanded;
     setExpanded(true);
     const { radioMenuStore } = await load().catch(error => {
       if (owner === button) close();
@@ -72,7 +74,7 @@ export function createRadioMenu() {
   }
 
   // 同じボタンをもう一度押したら閉じる。
-  function toggle<T>(button: HTMLElement, options: RadioMenuOptions<T>) {
+  function toggle<T>(button: MenuAnchor, options: RadioMenuOptions<T>) {
     if (owner === button) close();
     else open(button, options);
   }
@@ -96,7 +98,7 @@ export function createRadioMenu() {
     }
   }, true);
 
-  return { open, close, toggle, isOpenFor: (button: HTMLElement) => owner === button };
+  return { open, close, toggle };
 }
 
 let shared: ReturnType<typeof createRadioMenu> | undefined;

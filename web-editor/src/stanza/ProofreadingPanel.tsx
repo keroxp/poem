@@ -1,5 +1,5 @@
 import { defineCommand, defineEach, defineRef, defineStore, html, type StanzaDefinition } from "poetic";
-import { onFile } from "./file-input.ts";
+import { readFileInput } from "./file-input.ts";
 import { confirmDialog } from "@/confirm-dialog.ts";
 import { notationRules } from "@/notation-config.ts";
 import { addRules, maxRules, parseRules, removeRule, ruleProblem } from "@/notation-rules.ts";
@@ -20,7 +20,9 @@ export const ProofreadingPanel = (): StanzaDefinition => {
   const more = defineCommand(proofreadingCommands.more);
   const clear = defineCommand(proofreadingCommands.clear);
   const fileInput = defineRef("input");
-  const form = defineRef("form");
+  const filterRules = defineCommand(proofreadingCommands.filter);
+  const add = defineCommand(proofreadingCommands.add);
+  const load = defineCommand(proofreadingCommands.importFile);
   const actual = defineRef("input");
   const replacement = defineRef("input");
   const filter = defineRef("input");
@@ -31,21 +33,21 @@ export const ProofreadingPanel = (): StanzaDefinition => {
     view: html(
       <fieldset class="proofreading-section"><legend>表記揺れ</legend>
         <p class="proofreading-help">本文から「検出する表記」を探し、「置換後」への修正を提案します。同じ表記のルールを追加すると置換後を更新します。</p>
-        <form ref={form} class="proofreading-add">
+        <form onSubmit={add.send.on({ prevent: true })} class="proofreading-add">
           <label>検出する表記<input ref={actual} type="text" name="actual" maxlength="64" autocomplete="off" required /></label>
           <label>置換後<input ref={replacement} type="text" name="replacement" maxlength="64" autocomplete="off" required /></label>
           <button type="submit">追加</button>
         </form>
         <div class="proofreading-import">
           <label class="file-button">ファイルから読み込む…
-            <input ref={fileInput} type="file" accept={ruleFileTypes} />
+            <input ref={fileInput} onChange={load.send} type="file" accept={ruleFileTypes} />
           </label>
           <span class="proofreading-hint">タブ区切り・カンマ区切り（1行に「検出する表記, 置換後」）または JSON（256KBまで）</span>
         </div>
         <p class="proofreading-status" data-failed={panel.bind.failed} role="status" hidden={panel.bind.statusHidden}>{panel.bind.status}</p>
         <div class="proofreading-list">
           <div class="proofreading-toolbar">
-            <input ref={filter} type="search" placeholder="ルールを絞り込む" aria-label="ルールを絞り込む" />
+            <input ref={filter} onInput={filterRules.send} type="search" placeholder="ルールを絞り込む" aria-label="ルールを絞り込む" />
             <span class="proofreading-count">{panel.bind.count}</span>
           </div>
           <ul>
@@ -130,9 +132,8 @@ export const ProofreadingPanel = (): StanzaDefinition => {
         apply([], `${count.toLocaleString("ja")}件のルールを削除しました`);
       }
 
-      use(filter).addEventListener("input", () => { limit = ruleListLimit; render(); }, { signal });
-      use(form).addEventListener("submit", event => {
-        event.preventDefault();
+      use(filterRules).handle(() => { limit = ruleListLimit; render(); }, { signal });
+      use(add).handle(() => {
         const from = use(actual).value.trim(), to = use(replacement).value.trim();
         const problem = ruleProblem(from, to);
         if (problem) { showStatus(`追加できません: ${problem}`, true); return; }
@@ -148,7 +149,7 @@ export const ProofreadingPanel = (): StanzaDefinition => {
         `「${key.slice(ruleKeyPrefix.length)}」を削除しました`), { signal });
       use(more).handle(() => { limit += ruleListLimit; render(); }, { signal });
       use(clear).handle(() => { void clearAll(); }, { signal });
-      onFile(use(fileInput), signal, importFile);
+      use(load).handle(() => readFileInput(use(fileInput), importFile), { signal });
 
       signal.addEventListener("abort", notationRules.subscribe(render), { once: true });
       // ダイアログを開くたびに、絞り込みと状態表示を戻す。

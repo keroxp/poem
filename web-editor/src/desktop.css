@@ -153,8 +153,7 @@
 .desktop-format code { font-size: 0.75rem; }
 
 .desktop #editor { grid-area: 1 / 2 / 4 / 3; }
-.desktop .status { grid-area: 5 / 2; min-height: 0; padding-inline: var(--bar-padding-inline); }
-.desktop .toolbar, .desktop .status { background: var(--paper); }
+.desktop .status { grid-area: 5 / 2; min-height: 0; padding-inline: var(--bar-padding-inline); background: var(--paper); }
 
 .desktop #editor .cm-scroller {
   font-size: 1rem;
@@ -497,12 +496,6 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-
-/* 文字装飾バーを隠す(表示メニュー)。バーの段は高さ0になる。 */
-.desktop[data-format-open="false"] .toolbar { display: none; }
-
-/* 文書を開いていないときは、文字装飾バーも隠す。 */
-.desktop[data-no-document="true"] .toolbar { display: none; }
 
 /* エディタの分割。ペイン(グループ)ごとに見出し(タブ・新規メモ・分割)、文字装飾バー、本文を縦に並べる。
    エディタ部は最上段の帯から始まり、上端に接するペインの見出しが帯に入る(分割していないときも同じ)。

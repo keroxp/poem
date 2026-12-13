@@ -24,12 +24,21 @@ async function checkSelection(page) {
 }
 
 async function desktop(page) {
+  await page.addInitScript(() => {
+    localStorage.setItem("poem-editor-keybindings-v1", JSON.stringify({ "format-bar": ["Ctrl-Shift-k"] }));
+  });
   await page.goto(url);
   await page.locator(".desktop-note-title", { hasText: "朝の散歩" }).click();
   await selectBody(page);
   const bars = page.locator(".pane-toolbar");
   const bold = bars.first().getByRole("button", { name: "太字" });
   await page.locator(".editor-split-button").click();
+  assert.equal(await page.locator(".toolbar").isVisible(), false);
+  for (const visible of [false, true]) {
+    await page.keyboard.press("Control+Shift+k");
+    assert.equal(await bars.first().isVisible(), visible);
+    assert.equal(await bars.last().isVisible(), visible);
+  }
   await page.evaluate(async () => {
     const { activeEditor } = await import("/src/active-editor.ts");
     window.otherView = activeEditor();
@@ -76,7 +85,10 @@ async function desktop(page) {
   for (let i = 0; i < 3; i++) {
     await page.locator(".editor-split-button").click();
     assert.equal(await page.evaluate(() => window.subscriptions), 1);
+    await bars.last().locator(".heading-menu").click();
+    await page.getByRole("menuitemradio", { checked: true }).waitFor();
     await close();
+    assert.equal(await page.getByRole("menuitemradio").count(), 0);
     assert.equal(await page.evaluate(() => window.subscriptions), 0);
   }
   // 異なる文書を開いた右側から左のボタンを操作しても、右の文書には書き込まない。
@@ -111,6 +123,10 @@ async function desktop(page) {
   await selectBody(page);
   await bars.locator('[data-action="quote"]').click();
   await bars.locator('[data-action="quote"][aria-pressed="true"]').waitFor();
+  const remaining = await page.locator(".desktop-tab-close").count();
+  for (let i = 0; i < remaining; i++) await close();
+  await page.locator('.editor-group[data-empty="true"]').waitFor();
+  assert.equal(await bars.isVisible(), false);
 }
 
 async function web(page) {

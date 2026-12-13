@@ -292,9 +292,9 @@ function createPaneToolbar({ view }: Group, signal: AbortSignal) {
   const mount = poeticRoot.mount(PaneToolbar, bar, { props: {
     state,
     run: ({ name }) => runAction(view, name),
-    heading() {
+    heading(button) {
       menu ??= radioMenu();
-      menu.toggle($(".heading-menu", bar), {
+      menu.toggle(button, {
         expanded: expanded => state.actions.sync({ expanded }),
         items: headingChoices, current: activeHeading(view.state), align: "start",
         select(level) {
@@ -305,7 +305,7 @@ function createPaneToolbar({ view }: Group, signal: AbortSignal) {
     },
   } });
   signal.addEventListener("abort", () => {
-    if (menu?.isOpenFor($(".heading-menu", bar))) menu.close();
+    if (state.get().expanded) menu?.close();
     mount.stop();
     toolbars.delete(view);
     toolbarViews.delete(view);
@@ -590,9 +590,6 @@ workspace.onModelChange((id, state, tr) => {
 // 操作中のペイン、またはそのペインで表示する文書が変わったとき。
 workspace.onActive(() => {
   const current = view();
-  const doc = workspace.activeGroup().doc;
-  // 文書を開いていないとき(空の状態)は、文字装飾バーを出さない。
-  document.documentElement.dataset.noDocument = String(doc === emptyDoc);
   updateStatus(current);
   scheduleToolbar(current);
   outlineView?.refresh();

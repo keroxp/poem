@@ -1,5 +1,5 @@
-import { defineCommand, defineEach, defineRef, defineStore, html, type Props, type StanzaDefinition } from "poetic";
-import { onFile } from "./file-input.ts";
+import { defineCommand, defineEach, defineHandler, defineRef, defineStore, html, type Props, type StanzaDefinition } from "poetic";
+import { readFileInput } from "./file-input.ts";
 import type { FieldGroup, FieldRow } from "@/design-view.ts";
 import { designCommands } from "@/settings-commands.ts";
 import { designStore } from "@/store/design.ts";
@@ -14,17 +14,31 @@ const SettingField = (props: Props<{ field: FieldRow }>): StanzaDefinition => {
   const fieldCommit = defineCommand(designCommands.fieldCommit);
   const input = defineRef("input");
   const field = props.bind.field;
+  const preview = defineHandler(({ use }) => {
+    const { kind, key, color } = use(props).field;
+    const value = use(input).value;
+    if (kind === "color" && color) use(colorInput).send({ color, value });
+    else if (kind === "shape" && value !== "" && Number.isFinite(Number(value))) {
+      use(shapeInput).send({ key, value: Number(value) });
+    }
+  });
+  const commit = defineHandler(({ use }) => {
+    const { kind, key } = use(props).field;
+    if (kind === "color" || kind === "shape") { use(fieldCommit).send(); return; }
+    const text = use(input).value;
+    use(settingChange).send({ key, text, number: text === "" ? NaN : Number(text) });
+  });
   return {
     view: html(
       <label><span>{field.bind.label}</span>
-        <input ref={input} type={field.bind.inputType} min={field.bind.min} max={field.bind.max} step={field.bind.step}
+        <input ref={input} onInput={preview} onChange={commit}
+          type={field.bind.inputType} min={field.bind.min} max={field.bind.max} step={field.bind.step}
           list={field.bind.list} placeholder={field.bind.placeholder} />
       </label>,
     ),
     connect: ({ use, signal }) => {
-      const current = () => use(props).field;
       function write() {
-        const { key, kind } = current();
+        const { key, kind } = use(props).field;
         const value = (kind === "shape" ? use(panel).get().shapeValues : use(panel).get().values)[key];
         if (value !== undefined) use(input).value = value;
       }
@@ -36,20 +50,6 @@ const SettingField = (props: Props<{ field: FieldRow }>): StanzaDefinition => {
         write();
       }, { signal });
       write();
-
-      use(input).addEventListener("input", () => {
-        const { kind, key, color } = current();
-        if (kind === "color" && color) use(colorInput).send({ color, value: use(input).value });
-        else if (kind === "shape" && use(input).value !== "" && Number.isFinite(Number(use(input).value))) {
-          use(shapeInput).send({ key, value: Number(use(input).value) });
-        }
-      }, { signal });
-      use(input).addEventListener("change", () => {
-        const { kind, key } = current();
-        if (kind === "color" || kind === "shape") { use(fieldCommit).send(); return; }
-        const text = use(input).value;
-        use(settingChange).send({ key, text, number: text === "" ? NaN : Number(text) });
-      }, { signal });
     },
   };
 };
@@ -69,6 +69,7 @@ const SettingGroup = (props: Props<{ group: FieldGroup }>): StanzaDefinition => 
 export const DesignPanel = (props: Props<{ hidden: boolean; theme: ThemeSettings }>): StanzaDefinition => {
   const panel = defineStore(designStore);
   const fileInput = defineRef("input");
+  const importTheme = defineHandler(({ use }) => readFileInput(use(fileInput), file => use(props).theme.importTheme(file)));
   const undoDelete = defineCommand(designCommands.undoDelete);
   const deleteTheme = defineCommand(designCommands.deleteTheme);
   const resetColors = defineCommand(designCommands.resetColors);
@@ -79,6 +80,7 @@ export const DesignPanel = (props: Props<{ hidden: boolean; theme: ThemeSettings
   const settingChange = defineCommand(designCommands.settingChange);
   const fieldCommit = defineCommand(designCommands.fieldCommit);
   const select = defineRef("select");
+  const selectTheme = defineHandler(({ use }) => use(props).theme.selectTheme(use(select).value));
   const builtin = defineEach(panel, state => state.builtin, option => option.id);
   const installed = defineEach(panel, state => state.installed, option => option.id);
   const themes = defineEach(panel, state => state.userThemes, theme => theme.id);
@@ -92,7 +94,7 @@ export const DesignPanel = (props: Props<{ hidden: boolean; theme: ThemeSettings
         <div class="settings-fields">
           <fieldset class="theme-library"><legend>テーマ</legend>
             <label><span>テーマ</span>
-              <select ref={select}>
+              <select ref={select} onChange={selectTheme}>
                 <optgroup label="組み込み">{builtin.map(option => <option value={option.bind.id}>{option.bind.name}</option>)}</optgroup>
                 <optgroup label="読み込んだテーマ" present={panel.bind.installedHidden.not()}>
                   {installed.map(option => <option value={option.bind.id}>{option.bind.name}</option>)}
@@ -112,7 +114,7 @@ export const DesignPanel = (props: Props<{ hidden: boolean; theme: ThemeSettings
               </ul>
               <p class="theme-empty" hidden={panel.bind.emptyHidden}>テーマの JSON を読み込むと、ここに追加されます。</p>
               <label class="file-button">JSONから読み込む…
-                <input ref={fileInput} type="file" accept="application/json,.json" />
+                <input ref={fileInput} onChange={importTheme} type="file" accept="application/json,.json" />
               </label>
             </div>
             <div class="theme-status" data-failed={panel.bind.failed} role="status" hidden={panel.bind.statusHidden}>
@@ -152,8 +154,6 @@ export const DesignPanel = (props: Props<{ hidden: boolean; theme: ThemeSettings
       use(panel).subscribe(writeSelected, { signal });
       writeSelected();
 
-      use(select).addEventListener("change", () => theme().selectTheme(use(select).value), { signal });
-      onFile(use(fileInput), signal, file => theme().importTheme(file));
       use(undoDelete).handle(() => theme().undoDelete(), { signal });
       use(deleteTheme).handle(({ id }) => theme().deleteTheme(id), { signal });
       use(resetColors).handle(() => theme().resetColors(), { signal });

@@ -1,5 +1,5 @@
 import { root } from "./poetic-root.ts";
-import { LibraryList } from "./stanza/LibraryList.tsx";
+import { createLibraryRows, LibraryList } from "./stanza/LibraryList.tsx";
 import { libraryStore } from "./store/library.ts";
 import type { EditorState } from "@codemirror/state";
 import { confirmDialog } from "./confirm-dialog.ts";
@@ -29,8 +29,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
   const list = $(".library-host");
   const savedNotes = new Set<string>();
   const notes = new Map<string, NoteItem>();
-  const noteButton = (id: string) => list.querySelector<HTMLButtonElement>(`[data-note-id="${CSS.escape(id)}"]`);
-  const groupButton = (name: string) => list.querySelector<HTMLButtonElement>(`[data-group-row="${CSS.escape(name)}"]`);
+  const rows = createLibraryRows();
   const groups: string[] = [];
   const collapsed = new Set<string>();
   const pending = new Map<string, EditorState>();
@@ -96,15 +95,9 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
 
   function render() {
     activeEdit?.finish(true, false);
-    const active = document.activeElement;
-    const focused = active instanceof HTMLButtonElement && list.contains(active) ? active.dataset : undefined;
-    libraryStore.actions.sync(groups, collapsed, [...notes.values()].map(item => ({
+    rows.preserveFocus(() => libraryStore.actions.sync(groups, collapsed, [...notes.values()].map(item => ({
       id: item.id, group: item.group, label: displayTitle(item),
-    })), currentDocument());
-    // グループをまたぐ移動では行の親が変わる。
-    if (focused?.noteId) noteButton(focused.noteId)?.focus();
-    else if (focused?.groupRow) groupButton(focused.groupRow)?.focus();
-    else if (focused?.groupAdd) list.querySelector<HTMLButtonElement>(`[data-group-add="${CSS.escape(focused.groupAdd)}"]`)?.focus();
+    })), currentDocument()));
   }
 
   function updateSelection() {
@@ -222,25 +215,22 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
   // 行の名前をその場で入力に切り替える。Enter か フォーカス移動で確定、Esc で取り消す。
   // 確定のあとに行が作り直されても、キーで確定したときは同じ行へフォーカスを戻す。
   let activeEdit: { finish(accept: boolean, byKey: boolean): void } | undefined;
-  function editInline(kind: "note" | "group", key: string, initial: string, commit: (value: string) => Promise<unknown>, refocus: () => HTMLElement | null) {
+  function editInline(kind: "note" | "group", key: string, initial: string, commit: (value: string) => Promise<unknown>, refocus: () => void) {
     activeEdit?.finish(true, false);
     libraryStore.actions.edit(kind, key, true);
-    const input = list.querySelector<HTMLInputElement>(".list-row-input");
-    if (!input?.isConnected) { libraryStore.actions.edit(kind, key, false); return; }
-    input.value = initial;
+    const read = rows.startRename(kind, key, initial);
+    if (!read) { libraryStore.actions.edit(kind, key, false); return; }
     const finish = (accept: boolean, byKey: boolean) => {
       if (activeEdit !== handle) return;
       activeEdit = undefined;
-      const value = input.value;
+      const value = read();
       libraryStore.actions.edit(kind, key, false);
-      const back = () => { if (byKey) refocus()?.focus(); };
+      const back = () => { if (byKey) refocus(); };
       if (!accept || value === initial) { back(); return; }
       commit(value).catch(report).finally(back);
     };
     const handle = { finish };
     activeEdit = handle;
-    input.focus();
-    input.select();
   }
 
   function rename(id: string) {
@@ -253,7 +243,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
       const first = view.state.doc.line(1);
       view.dispatch({ changes: { from: first.from, to: first.to, insert: title } });
       await flush();
-    }, () => noteButton(id));
+    }, () => rows.focus("note", id));
   }
 
   const invalidGroupName = (name: string) =>
@@ -275,7 +265,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     groups.sort((a, b) => a.localeCompare(b, "ja"));
     selectedGroup = created;
     render();
-    groupButton(created)?.focus();
+    rows.focus("group", created);
     return created;
   }
 
@@ -296,7 +286,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
       for (const entry of [...undoTrash, ...redoTrash]) if (entry.group === name) entry.group = next;
       if (collapsed.delete(name)) { collapsed.add(next); persistCollapsed(); }
       render();
-    }, () => groupButton(current));
+    }, () => rows.focus("group", current));
   }
 
   // グループを消すときは確認を出し、中のメモはゴミ箱へ移す(「取り消す」で1件ずつ元のグループへ戻せる)。
@@ -362,7 +352,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
           if (next) await open(next, undefined, false, group);
         }
         const focusId = near ?? workspace.activeGroup().doc;
-        (noteButton(focusId) ?? document.querySelector<HTMLElement>("[data-new-note]"))?.focus();
+        if (!rows.focus("note", focusId)) document.querySelector<HTMLElement>("[data-new-note]")?.focus();
       }
       return token;
     } finally {
@@ -402,7 +392,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
         if (item.group && !groups.includes(item.group)) { groups.push(item.group); groups.sort((a, b) => a.localeCompare(b, "ja")); }
         render();
         await open(entry.id, item, false);
-        noteButton(entry.id)?.focus();
+        rows.focus("note", entry.id);
       } else {
         const token = await archive(entry.id);
         if (!token) return;
@@ -447,6 +437,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
   }
 
   root.mount(LibraryList, list, { props: {
+    register: rows.register,
     open: (id, pin) => { open(id, undefined, true, workspace.activeGroup(), pin ? "pin" : "preview").catch(report); },
     select: selectGroup,
     add(name) {

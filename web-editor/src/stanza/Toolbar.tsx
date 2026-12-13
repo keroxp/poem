@@ -1,4 +1,4 @@
-import { createCommand, defineCommand, defineDerived, defineHandler, defineRef, defineState, html, type Props, type StanzaDefinition } from "poetic";
+import { createCommand, defineCommand, defineDerived, defineHandler, defineRef, defineState, html, type ElementHandle, type Props, type StanzaDefinition } from "poetic";
 import type { Toggle, ToolbarState } from "@/store/toolbar.ts";
 import { icon } from "./icon.ts";
 
@@ -51,14 +51,16 @@ export const FormatButtons = (props: Props<Tools>): StanzaDefinition => ({
   view: html(<div class="desktop-format" role="group" aria-label="文字装飾">{buttons(props, inline)}</div>),
 });
 
-export const PaneToolbar = (props: Props<Tools & { heading(): void }>): StanzaDefinition => {
+export const PaneToolbar = (props: Props<Tools & { heading(button: ElementHandle): void }>): StanzaDefinition => {
+  const heading = defineRef("button");
+  const toggleHeading = defineHandler(({ use }) => use(props).heading(use(heading)));
   const label = defineDerived(props, p => ({ text: "段落の種類：" + p.state.heading }));
   return {
     view: html(
       <div class="pane-toolbar-main">
         <div class="heading-tools" role="group" aria-label="段落の種類">
-          <button type="button" class="bar-button heading-menu" aria-haspopup="menu" aria-expanded={props.bind.state.bind.expanded}
-            title="段落の種類" aria-label={label.bind.text} disabled={props.bind.state.bind.onTitle} onClick={props.heading}>
+          <button ref={heading} type="button" class="bar-button heading-menu" aria-haspopup="menu" aria-expanded={props.bind.state.bind.expanded}
+            title="段落の種類" aria-label={label.bind.text} disabled={props.bind.state.bind.onTitle} onClick={toggleHeading}>
             <span class="heading-menu-label">{props.bind.state.bind.heading}</span>{icon("chevronDown")}
           </button>
         </div>

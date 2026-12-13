@@ -1,10 +1,60 @@
-import { defineDerived, defineEach, defineHandler, defineRef, defineStore, html, type Props, type StanzaDefinition } from "poetic";
+import { defineDerived, defineEach, defineHandler, defineRef, defineStore, html, type ElementHandle, type InputHandle, type Props, type StanzaDefinition } from "poetic";
 import { libraryStore, type LibraryGroup, type LibraryNote } from "@/store/library.ts";
 import { icon } from "./icon.ts";
 
 const dragType = "application/x-poem-note";
 
+type RowKind = "note" | "group";
+export interface LibraryRow {
+  button: ElementHandle;
+  add?: ElementHandle;
+  input(): InputHandle;
+}
+
+// グループを移ると同じ文書 ID の行が別のスタンザに移る。古い行の破棄で新しい参照を消さない。
+export function createLibraryRows() {
+  const rows = { note: new Map<string, LibraryRow>(), group: new Map<string, LibraryRow>() };
+  return {
+    register(kind: RowKind, key: string, row: LibraryRow, signal: AbortSignal) {
+      const map = rows[kind];
+      map.set(key, row);
+      signal.addEventListener("abort", () => {
+        if (map.get(key) === row) map.delete(key);
+      }, { once: true });
+    },
+    focus(kind: RowKind, key: string) {
+      const row = rows[kind].get(key);
+      row?.button.focus();
+      return !!row;
+    },
+    preserveFocus(update: () => void) {
+      const active = document.activeElement;
+      if (active instanceof HTMLButtonElement) {
+        for (const map of [rows.note, rows.group]) {
+          for (const [key, row] of map) {
+            const target = row.button.contains(active) ? "button" : row.add?.contains(active) ? "add" : null;
+            if (!target) continue;
+            update();
+            map.get(key)?.[target]?.focus();
+            return;
+          }
+        }
+      }
+      update();
+    },
+    startRename(kind: RowKind, key: string, initial: string) {
+      const input = rows[kind].get(key)?.input();
+      if (!input) return;
+      input.value = initial;
+      input.focus();
+      input.select();
+      return () => input.value;
+    },
+  };
+}
+
 interface LibraryActions {
+  register: ReturnType<typeof createLibraryRows>["register"];
   open(id: string, pin: boolean): void;
   select(name: string): void;
   add(name: string): void;
@@ -14,10 +64,10 @@ interface LibraryActions {
   finish(accept: boolean, byKey: boolean): void;
 }
 
-type NoteActions = Pick<LibraryActions, "open" | "command" | "menu" | "finish">;
+type NoteActions = Pick<LibraryActions, "register" | "open" | "command" | "menu" | "finish">;
 
-function noteActions({ open, command, menu, finish }: Props<NoteActions>) {
-  return { open, command, menu, finish };
+function noteActions({ register, open, command, menu, finish }: Props<NoteActions>) {
+  return { register, open, command, menu, finish };
 }
 
 function renameEvents(props: Props<Pick<LibraryActions, "finish">>) {
@@ -59,6 +109,8 @@ function rowEvents(props: Props<NoteActions & ({ note: LibraryNote } | { group: 
 
 const NoteRow = (props: Props<NoteActions & { note: LibraryNote }>): StanzaDefinition => {
   const note = props.bind.note.bind;
+  const row = rowEvents(props);
+  const input = defineRef("input");
   const open = defineHandler<MouseEvent>(({ use }, event) => {
     const p = use(props);
     p.open(p.note.id, event.detail >= 2);
@@ -72,17 +124,23 @@ const NoteRow = (props: Props<NoteActions & { note: LibraryNote }>): StanzaDefin
   return {
     view: html(
       <button type="button" class="list-row" data-note-id={note.id} aria-current={note.current} draggable={note.draggable}
-        {...rowEvents(props)} onClick={open} onDragStart={dragStart}>
+        {...row} onClick={open} onDragStart={dragStart}>
         <span class="desktop-note-icon list-row-icon" aria-hidden="true">{icon("noteFile")}</span>
         <span present={note.editing.not()} class="desktop-note-title list-row-label">{note.label}</span>
-        <input present={note.editing} type="text" class="list-row-input" aria-label="名前" {...renameEvents(props)} />
+        <input ref={input} present={note.editing} type="text" class="list-row-input" aria-label="名前" {...renameEvents(props)} />
       </button>,
     ),
+    connect: ({ use, signal }) => {
+      const { register, note } = use(props);
+      register("note", note.id, { button: use(row.ref), input: () => use(input) }, signal);
+    },
   };
 };
 
 export const GroupRow = (props: Props<LibraryActions & { group: LibraryGroup }>): StanzaDefinition => {
   const group = props.bind.group.bind;
+  const input = defineRef("input");
+  const add = defineRef("button");
   const row = rowEvents(props);
   const items = defineDerived(props, p => ({ hidden: p.group.collapsed || !p.group.notes.length }));
   const notes = defineEach(props, p => p.group.notes, note => note.id);
@@ -97,9 +155,9 @@ export const GroupRow = (props: Props<LibraryActions & { group: LibraryGroup }>)
               {icon("folderOpen", { class: "folder-open" })}
             </span>
             <span present={group.editing.not()} class="list-row-label">{group.name}</span>
-            <input present={group.editing} type="text" class="list-row-input" aria-label="名前" {...renameEvents(props)} />
+            <input ref={input} present={group.editing} type="text" class="list-row-input" aria-label="名前" {...renameEvents(props)} />
           </button>
-          <button type="button" class="panel-header-button bar-button desktop-group-add"
+          <button ref={add} type="button" class="panel-header-button bar-button desktop-group-add"
             title={group.addLabel} aria-label={group.addLabel} data-group-add={group.name}
             onClick={props.add.with(group.name)} onContextMenu={row.onContextMenu}>{icon("plus")}</button>
         </div>
@@ -108,6 +166,10 @@ export const GroupRow = (props: Props<LibraryActions & { group: LibraryGroup }>)
         </div>
       </div>,
     ),
+    connect: ({ use, signal }) => {
+      const { register, group } = use(props);
+      register("group", group.name, { button: use(row.ref), add: use(add), input: () => use(input) }, signal);
+    },
   };
 };
 

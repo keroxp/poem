@@ -1,4 +1,4 @@
-import { css, defineRef, defineStore, html, type StanzaDefinition } from "poetic";
+import { css, defineHandler, defineRef, defineStore, html, type StanzaDefinition } from "poetic";
 import { entries } from "@/catalog/entries.ts";
 import { themes } from "@/catalog/presentation.ts";
 import { catalogStore } from "@/store/catalog.ts";
@@ -13,16 +13,23 @@ export const CatalogControls = (): StanzaDefinition => {
   const theme = defineRef("select");
   const status = defineRef("select");
 
+  const filter = defineHandler(({ use }) => use(catalog).actions.filter({
+    search: use(search).value,
+    category: use(category).value,
+    status: use(status).value,
+  }));
+  const selectTheme = defineHandler(({ use }) => use(catalog).actions.selectTheme(use(theme).value));
+
   return {
     view: html(
       <div class="catalog-controls">
         <label>
           部品を検索
-          <input ref={search} id="catalog-search" type="search" placeholder="名前・クラス名・使用箇所" />
+          <input ref={search} onInput={filter} id="catalog-search" type="search" placeholder="名前・クラス名・使用箇所" />
         </label>
         <label>
           分類
-          <select ref={category} id="catalog-category">
+          <select ref={category} onChange={filter} id="catalog-category">
             <option value="">すべて</option>
             {categories.map((name) => (
               <option value={name}>{name}</option>
@@ -31,7 +38,7 @@ export const CatalogControls = (): StanzaDefinition => {
         </label>
         <label>
           見本のテーマ
-          <select ref={theme} id="catalog-theme">
+          <select ref={theme} onChange={selectTheme} id="catalog-theme">
             {themes.map((item) => (
               <option value={item.id} selected={item.id === "paper"}>
                 {item.theme.name}
@@ -41,7 +48,7 @@ export const CatalogControls = (): StanzaDefinition => {
         </label>
         <label>
           定義の状態
-          <select ref={status} id="catalog-status">
+          <select ref={status} onChange={filter} id="catalog-status">
             <option value="">すべて</option>
             <option>共通定義あり</option>
             <option>箇所別定義</option>
@@ -95,18 +102,5 @@ export const CatalogControls = (): StanzaDefinition => {
         }
       }
     `,
-    connect: ({ use, signal }) => {
-      const { actions } = use(catalog);
-      const filter = () =>
-        actions.filter({
-          search: use(search).value,
-          category: use(category).value,
-          status: use(status).value,
-        });
-      use(search).addEventListener("input", filter, { signal });
-      use(category).addEventListener("change", filter, { signal });
-      use(status).addEventListener("change", filter, { signal });
-      use(theme).addEventListener("change", () => actions.selectTheme(use(theme).value), { signal });
-    },
   };
 };

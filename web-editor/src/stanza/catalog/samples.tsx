@@ -1,10 +1,10 @@
-import { GroupRow } from "../LibraryList.tsx";
+import { GroupRow, type LibraryRow } from "../LibraryList.tsx";
 import type { LibraryGroup } from "@/store/library.ts";
 import { FormatButtons, PaneToolbar } from "../Toolbar.tsx";
 import { initialToolbar, type Toggle } from "@/store/toolbar.ts";
 import { StatusBar } from "../StatusBar.tsx";
 import { initialStatus } from "@/store/status.ts";
-import { defineDerived, defineState } from "poetic";
+import { defineDerived, defineState, type ElementHandle } from "poetic";
 import { jsx, type Child } from "poetic/jsx-runtime";
 import { iconMarkup, iconNames, type IconName } from "@/icons.ts";
 import appHtml from "../../../index.html?raw";
@@ -54,7 +54,7 @@ function pressed(initial: string) {
 function toolbar(inlineOnly = false) {
   const [sample, actions] = defineState({ state: { ...initialToolbar, bold: inlineOnly } }, {
     run: (s, { name }: { name: Toggle }) => ({ state: { ...s.state, [name]: !s.state[name] } }),
-    heading: s => ({ state: { ...s.state, heading: s.state.heading === "本文" ? "見出し1" : "本文" } }),
+    heading: (s, _button: ElementHandle) => ({ state: { ...s.state, heading: s.state.heading === "本文" ? "見出し1" : "本文" } }),
   });
   return inlineOnly
     ? <FormatButtons state={sample.bind.state} run={actions.run} />
@@ -424,6 +424,7 @@ export const samples: Record<EntryId, () => Child> = {
       add: (s, _name: string) => s,
       command: (s, _action: string, _id: string, _arg?: string) => s,
       menu: (s, _id?: string, _group?: string) => s,
+      register: (s, _kind: "note" | "group", _key: string, _row: LibraryRow, _signal: AbortSignal) => s,
       finish: (s, _accept: boolean, _byKey: boolean) => s,
       toggle: (s, _name: string) => ({ group: { ...s.group, collapsed: !s.group.collapsed } }),
     });

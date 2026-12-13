@@ -22,7 +22,6 @@
 .desktop .editor-group-body,
 .desktop .editor-group-header,
 .desktop .pane-toolbar,
-.desktop .toolbar,
 .desktop .status {
   background: color-mix(in srgb, var(--paper) var(--background-opacity), transparent);
 }
@@ -33,7 +32,7 @@
 }
 /* 壁紙と文字は動かさず、一層ずつの背景色だけをフェードする。 */
 @media (prefers-reduced-motion: no-preference) {
-  .desktop[data-backdrop-fading] :is(.editor-group-body, .editor-group-header, .pane-toolbar, .toolbar, .status,
+  .desktop[data-backdrop-fading] :is(.editor-group-body, .editor-group-header, .pane-toolbar, .status,
     .desktop-sidebar, .desktop-right-sidebar, .desktop-bottom-panel) {
     transition: background-color var(--backdrop-duration, 400ms) var(--backdrop-easing, ease);
   }

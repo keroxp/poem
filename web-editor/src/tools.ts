@@ -166,6 +166,7 @@ export function installTools(panels: Panels) {
   // 場所の変更は、バーのボタンから開く共通のメニューで選ぶ。
   function toggleMenu(name: ToolName, button: HTMLElement) {
     menu.toggle(button, {
+      expanded: open => button.setAttribute("aria-expanded", String(open)),
       items: (Object.entries(sideLabels) as [Side, string][]).map(([value, label]) => ({ value, label })),
       current: state[name],
       select: side => move(name, side),

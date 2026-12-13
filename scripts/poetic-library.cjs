@@ -66,6 +66,7 @@ async function desktop(page) {
   await input.press("Enter");
   const diary = page.locator('[data-group-row="日記"]');
   await diary.waitFor();
+  assert(await diary.evaluate(el => el === document.activeElement));
   assert.equal(await diary.getAttribute("aria-expanded"), "false");
   await create.click();
   await note.hover();
@@ -75,8 +76,10 @@ async function desktop(page) {
   await page.locator('[data-group="新規グループ"][data-drop-target]').waitFor();
   await page.mouse.up();
   await page.locator('[data-group="新規グループ"]').locator(note).waitFor();
+  await note.focus();
   await note.dragTo(diary);
   await page.locator('[data-group="日記"]').locator(note).waitFor();
+  assert(await note.evaluate(el => el === document.activeElement));
   assert.equal(await diary.getAttribute("aria-expanded"), "true");
   assert.equal(await page.locator("[data-drop-target]").count(), 0);
   await note.press("Delete");

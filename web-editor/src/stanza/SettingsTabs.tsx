@@ -1,6 +1,5 @@
-import { css, defineEach, defineRef, defineStore, html, type Props, type StanzaDefinition } from "poetic";
+import { css, defineEach, defineHandler, defineRef, defineStore, html, type Props, type StanzaDefinition } from "poetic";
 import type { SettingsTabsOptions } from "@/settings-tabs.ts";
-import { settingsTabList } from "@/settings-view.ts";
 import { settingsStore } from "@/store/settings.ts";
 import { DesignPanel } from "./DesignPanel.tsx";
 import { ProofreadingPanel } from "./ProofreadingPanel.tsx";
@@ -11,12 +10,21 @@ import { WindowPanel } from "./WindowPanel.tsx";
 export const SettingsTabs = (props: Props<SettingsTabsOptions>): StanzaDefinition => {
   const panel = defineStore(settingsStore);
   const tab = defineRef("button");
-  const tablist = defineRef("div");
   const tabs = defineEach(panel, state => state.tabs, tab => tab.name);
+  const moveTab = defineHandler<KeyboardEvent>(({ use }, event) => {
+    const step = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const { tabs: items, tab: selected } = use(panel).get();
+    const names = items.map(item => item.name);
+    const next = names[(names.indexOf(selected) + step + names.length) % names.length]!;
+    use(panel).actions.select(next);
+    use(tabs).ref(next, tab)?.focus();
+  });
   return {
     view: html(
       <div class="settings-body">
-        <div ref={tablist} class="settings-tabs" role="tablist" aria-label="設定の種類">
+        <div onKeyDown={moveTab} class="settings-tabs" role="tablist" aria-label="設定の種類">
           {tabs.map(item => (
             <button ref={tab} type="button" role="tab" id={item.bind.id} aria-controls={item.bind.controls}
               aria-selected={item.bind.selected} tabindex={item.bind.tabIndex} onClick={panel.actions.select.with(item.bind.name)}>
@@ -44,16 +52,6 @@ export const SettingsTabs = (props: Props<SettingsTabsOptions>): StanzaDefinitio
         if (next === selected) return;
         selected = next;
         use(props).selected(next);
-      }, { signal });
-      // 左右キーでタブを移る。
-      use(tablist).addEventListener("keydown", event => {
-        const step = ({ ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>)[event.key];
-        if (!step) return;
-        event.preventDefault();
-        const names = settingsTabList.map(item => item.name);
-        const next = names[(names.indexOf(use(panel).get().tab as never) + step + names.length) % names.length]!;
-        use(panel).actions.select(next);
-        use(tabs).ref(next, tab)?.focus();
       }, { signal });
     },
   };

@@ -32,6 +32,18 @@ test("設定画面を開く前の状態を保ち、設定・検索・メニュ�
       const module = await server.ssrLoadModule(`/src/stanza/${name}.tsx`);
       checkView(module[name]);
     }
+    // グループ間移動で、新しい行の登録後に移動元が破棄されても移動先を操作できる。
+    const { createLibraryRows } = await server.ssrLoadModule("/src/stanza/LibraryList.tsx");
+    const refs = createLibraryRows();
+    const before = new AbortController(), after = new AbortController();
+    let focused = "";
+    refs.register("note", "a", { button: { focus() { focused = "before"; } } }, before.signal);
+    refs.register("note", "a", { button: { focus() { focused = "after"; } } }, after.signal);
+    before.abort();
+    assert.equal(refs.focus("note", "a"), true);
+    assert.equal(focused, "after");
+    after.abort();
+    assert.equal(refs.focus("note", "a"), false);
     const { libraryStore } = await server.ssrLoadModule("/src/store/library.ts");
     const library = libraryStore.actions;
     library.sync(["日記", "空"], new Set(["日記"]), [
