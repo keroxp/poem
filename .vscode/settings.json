@@ -1,9 +1,13 @@
 {
-  "[zig]": {
-    "editor.inlayHints.enabled": "off"
-  },
-  "github.copilot.enable": {
-    "markdown": false,
-    "plaintext": false
+  "editor.formatOnSave": false,
+  "editor.formatOnPaste": false,
+  "editor.formatOnType": false,
+  "explorer.fileNesting.enabled": true,
+  "explorer.fileNesting.expand": false,
+  "explorer.fileNesting.patterns": {
+    "*.ts": "${capture}.test.ts, ${capture}.*.test.ts",
+    "*.tsx": "${capture}.test.ts, ${capture}.*.test.ts",
+    "tsconfig.json": "tsconfig.*.json",
+    "package.json": "package-lock.json, yarn.lock, pnpm-lock.yaml, bun.lockb, bun.lock"
   }
 }
