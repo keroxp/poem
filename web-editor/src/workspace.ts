@@ -8,18 +8,18 @@ import { createModel, editorState, mirrorSpec, modeTransaction, needsSync, recor
 import type { NoteMode, Row } from "./note.ts";
 import { modeOf } from "./note.ts";
 import type { RevivedLeaf, SplitTree } from "./split-tree.ts";
-import { clampRatio, edgesOf, leavesOf, mapTree, removeLeaf, reviveTree, serializeTree, splitLeaf } from "./split-tree.ts";
+import { clampRatio, leavesOf, mapTree, removeLeaf, reviveTree, serializeTree, splitLeaf } from "./split-tree.ts";
 import { addTab, neighbourTab, receiveTab, removeTab, reorderTab, tabAt } from "./tabs.ts";
+import { initialPane, workspaceHooks, workspaceStore, type PaneState, type TabRow } from "./store/workspace.ts";
+import { layoutOf, splitAt, withRatio } from "./workspace-layout.ts";
 
 export type SplitDirection = "right" | "down";
-type Tree = SplitTree<Group>;
+type Tree = SplitTree<string>;
 interface Saved { state: EditorState; scroll: StateEffect<unknown> }
 
 export interface Group {
+  readonly id: string;
   readonly view: EditorView;
-  readonly element: HTMLElement;
-  readonly header: HTMLElement;
-  readonly tabBar: HTMLElement;
   /** 表示中の文書。開いていないときは "empty"。 */
   doc: string;
   tabs: string[];
@@ -41,14 +41,13 @@ export interface TabSource {
 }
 
 interface Options {
-  root: HTMLElement;
   extensions: Extension[];
   /** 正本がまだない文書を、読み込み元を指定せずに開いたときの内容。 */
   rows(id: string): Row[];
   /** そのときの文書の種類。既定は outline。 */
   mode?: NoteMode;
-  /** ペインごとの文字装飾バー。見出し(タブ)と本文のあいだに置く。 */
-  toolbar?(group: Group, signal: AbortSignal): HTMLElement;
+  /** ペインごとの文字装飾バーを出すか(デスクトップ版)。 */
+  toolbar?: boolean;
   splitTitle(direction: SplitDirection): string;
 }
 
@@ -57,30 +56,36 @@ export interface NoteContent { rows: Row[]; mode: NoteMode }
 
 export const emptyDoc = "empty";
 const storageKey = "poem-editor-layout";
-const icon = (paths: string) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
-const plusIcon = icon('<path d="M12 5v14"/><path d="M5 12h14"/>');
-const splitRightIcon = icon('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/>');
-const splitDownIcon = icon('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18"/>');
 
-export function createWorkspace({ root, extensions, rows, mode: initialMode = "outline", splitTitle, toolbar }: Options) {
+export function createWorkspace({ extensions, rows, mode: initialMode = "outline", splitTitle, toolbar = false }: Options) {
   const models = new Map<string, EditorState>();
   const activeListeners = new Set<(change: "pane" | "document") => void>();
   const documentListeners = new Set<() => void>();
-  type TabElements = { tab: HTMLElement; title: HTMLButtonElement };
-  const tabElements = new WeakMap<Group, Map<string, TabElements>>();
+  const groups = new Map<string, Group>();
+  // 本文の置き場(スタンザの島)が用意できたペイン。用意できるまで、フォーカスなどは待たせる。
+  const hosts = new Map<string, HTMLElement>();
+  const waiting = new Map<string, (() => void)[]>();
+  let nextGroup = 0;
   const modelListeners = new Set<(id: string, state: EditorState, tr: Transaction) => void>();
   let source: TabSource | undefined;
-  let tree: Tree;
   let active: Group;
-  const disposers = new WeakMap<Group, () => void>();
+  const tree = () => workspaceStore.get().tree;
+  const setTree = (next: Tree) => workspaceStore.actions.tree(next);
 
   function dispose(group: Group) {
-    disposers.get(group)?.();
     group.view.destroy();
-    group.element.remove();
+    groups.delete(group.id);
+    hosts.delete(group.id);
+    waiting.delete(group.id);
+    workspaceStore.actions.patch({ [group.id]: null });
   }
 
-  const leaves = (node: Tree = tree): Group[] => leavesOf(node);
+  const leaves = (): Group[] => leavesOf(tree()).map(id => groups.get(id)!).filter(Boolean);
+  // 本文の置き場ができてから行う。すでにできていれば、すぐ行う。
+  function whenAttached(group: Group, run: () => void) {
+    if (hosts.has(group.id)) run();
+    else waiting.set(group.id, [...(waiting.get(group.id) ?? []), run]);
+  }
   // 同じ文書でもペインごとに選択範囲・校正結果が異なる。一覧と保存表示は文書 ID だけに依存する。
   function notifyActive(change: "pane" | "document", previous: string | undefined) {
     for (const listener of activeListeners) listener(change);
@@ -136,76 +141,46 @@ export function createWorkspace({ root, extensions, rows, mode: initialMode = "o
     return true;
   }
 
-  function button(className: string, label: string, html: string) {
-    const element = document.createElement("button");
-    element.type = "button";
-    element.className = className;
-    element.setAttribute("aria-label", label);
-    element.title = label;
-    element.innerHTML = html;
-    return element;
-  }
-
   function createGroup(): Group {
-    const element = document.createElement("section");
-    element.className = "editor-group";
-    const header = document.createElement("div");
-    header.className = "editor-group-header";
-    const tabBar = document.createElement("div");
-    tabBar.className = "desktop-tabs";
-    tabBar.setAttribute("role", "tablist");
-    tabBar.setAttribute("aria-label", "開いている文書");
-    tabBar.hidden = true;
-    const add = button("topbar-button bar-button", "新規メモ", plusIcon);
-    add.dataset.newNote = "";
-    add.title = `新規メモ（${formatKey("Mod-n")}）`;
-    const splitButton = button("topbar-button bar-button editor-split-button", "エディタを右に分割", splitRightIcon);
-    header.append(tabBar, add, splitButton);
-    const body = document.createElement("div");
-    body.className = "editor-group-body";
-    element.append(header, body);
+    const id = `pane-${++nextGroup}`;
     const group: Group = {
-      element, header, tabBar, doc: emptyDoc, tabs: [], saved: new Map(),
+      id, doc: emptyDoc, tabs: [], saved: new Map(),
       view: new EditorView({
-        parent: body,
         state: editorState(ensureModel(emptyDoc), extensions),
         dispatchTransactions: (trs, view) => dispatch(group, trs, view),
       }),
     };
+    groups.set(id, group);
     group.view.contentDOM.inert = true;
-    enableTabBarDrop(group);
-    enableEditorDrop(group);
-    add.addEventListener("click", () => { setActive(group); source?.newNote(); });
-    // クリックで右に分割し、⌥(Alt)を押しながらのクリックで下に分割する。
-    splitButton.addEventListener("click", event => split(event.altKey ? "down" : "right", group));
-    const updateSplitButton = (event: KeyboardEvent | MouseEvent) => {
-      const down = event.altKey;
-      const label = down ? "エディタを下に分割" : "エディタを右に分割";
-      if (splitButton.getAttribute("aria-label") === label && splitButton.title) return;
-      splitButton.setAttribute("aria-label", label);
-      splitButton.title = `${splitTitle(down ? "down" : "right")}。${down ? "" : "⌥クリックで下に分割"}`.replace(/。$/, "");
-      splitButton.innerHTML = down ? splitDownIcon : splitRightIcon;
-    };
-    splitButton.addEventListener("pointerenter", updateSplitButton);
-    splitButton.addEventListener("pointermove", updateSplitButton);
-    const abort = new AbortController();
-    disposers.set(group, () => abort.abort());
-    for (const type of ["keydown", "keyup"] as const) {
-      window.addEventListener(type, event => { if (splitButton.matches(":hover")) updateSplitButton(event); }, { signal: abort.signal });
-    }
-    element.dataset.empty = "true";
-    if (toolbar) element.insertBefore(toolbar(group, abort.signal), body);
-    element.addEventListener("focusin", () => setActive(group));
-    element.addEventListener("pointerdown", () => setActive(group), true);
+    workspaceStore.actions.patch({ [id]: { ...initialPane(id), newNoteTitle: `新規メモ（${formatKey("Mod-n")}）`, ...splitTitles() } });
     return group;
+  }
+
+  function splitTitles() {
+    return {
+      splitRightTitle: `${splitTitle("right")}。⌥クリックで下に分割`,
+      splitDownTitle: splitTitle("down"),
+    };
+  }
+
+  // 分割ボタンは、⌥(Alt)を押している間だけ「下に分割」になる。ボタンの上にいるペインだけ追う。
+  let hoveredSplit: string | undefined;
+  workspaceHooks.splitHover = (pane, down, over) => {
+    hoveredSplit = over ? pane : hoveredSplit === pane ? undefined : hoveredSplit;
+    workspaceStore.actions.patch({ [pane]: { splitDown: over && down, ...splitTitles() } });
+  };
+  for (const type of ["keydown", "keyup"] as const) {
+    window.addEventListener(type, event => {
+      if (hoveredSplit && groups.has(hoveredSplit)) workspaceStore.actions.patch({ [hoveredSplit]: { splitDown: event.altKey } });
+    });
   }
 
   function setActive(group: Group) {
     if (active === group) return;
     const previous = active?.doc;
-    active?.element.classList.remove("active");
+    const before = active;
     active = group;
-    group.element.classList.add("active");
+    workspaceStore.actions.patch({ ...(before && groups.has(before.id) ? { [before.id]: { active: false } } : {}), [group.id]: { active: true } });
     notifyActive("pane", previous);
   }
 
@@ -213,65 +188,51 @@ export function createWorkspace({ root, extensions, rows, mode: initialMode = "o
 
   const visibleTabs = (group: Group) => source ? group.tabs.filter(id => source!.exists(id)) : [];
 
-  function renderTabs(group: Group) {
-    const tabs = visibleTabs(group);
-    const elements = new Map<string, TabElements>();
-    tabElements.set(group, elements);
-    group.tabBar.hidden = !tabs.length;
-    group.tabBar.replaceChildren(...tabs.map(id => {
-      const tab = document.createElement("div");
-      tab.className = "desktop-tab";
-      tab.setAttribute("role", "tab");
-      tab.setAttribute("aria-selected", String(group.doc === id));
-      tab.dataset.preview = String(group.preview === id);
-      const title = document.createElement("button");
-      title.type = "button";
-      title.className = "desktop-tab-title";
-      title.textContent = source!.title(id);
-      elements.set(id, { tab, title });
-      title.addEventListener("click", () => {
-        setActive(group);
-        source?.open(group, id, true);
-      });
-      tab.addEventListener("dblclick", () => pin(group, id));
-      const close = button("desktop-tab-close bar-button", "タブを閉じる", plusIcon);
-      close.addEventListener("click", () => closeTab(group, id));
-      tab.addEventListener("auxclick", event => { if (event.button === 1) closeTab(group, id); });
-      enableTabDrag(tab, group, id);
-      tab.append(title, close);
-      return tab;
-    }));
-  }
-
-  // ---- タブの並べ替え・移動(ドラッグ&ドロップ。ペインをまたいでもよい) ----
-
+  // ドラッグ中の状態と、挿入線・ドロップ先の印。表示は PaneState の tabs / dropTarget に写す。
   const tabMime = "application/x-poem-tab";
   let dragging: { group: Group; id: string } | undefined;
+  let dragImage: { group: Group; id: string } | undefined;
+  let dropMark: { group: Group; id: string; side: "before" | "after" } | undefined;
+  let dropTarget: Group | undefined;
+
+  const tabRows = (group: Group): TabRow[] => visibleTabs(group).map(id => ({
+    id, title: source!.title(id), selected: group.doc === id, preview: group.preview === id,
+    drop: dropMark && dropMark.group === group && dropMark.id === id ? dropMark.side : "",
+    dragging: !!dragging && dragging.group === group && dragging.id === id && !dragImage,
+    dragImage: !!dragImage && dragImage.group === group && dragImage.id === id,
+  }));
+
+  /** ペインのタブ・空かどうか・ドロップ先の印を、表示の状態へ写す。 */
+  function renderTabs(group: Group) {
+    if (!groups.has(group.id)) return;
+    workspaceStore.actions.patch({
+      [group.id]: { tabs: tabRows(group), empty: group.doc === emptyDoc, dropTarget: dropTarget === group },
+    });
+  }
+  const renderAllTabs = () => { for (const group of leaves()) renderTabs(group); };
+
+  // ---- タブの並べ替え・移動(ドラッグ&ドロップ。ペインをまたいでもよい) ----
 
   // このワークスペースのタブのドラッグか。サイドバーの文書やテキスト、Finder のファイルのドラッグは対象外。
   const isTabDrag = (event: DragEvent) => !!dragging && !!event.dataTransfer?.types.includes(tabMime);
 
-  // ポインタがタブの左右どちらの半分にあるかで、挿入位置(そのタブの前か後)を決める。
-  const dropSide = (tab: HTMLElement, event: DragEvent) => {
-    const rect = tab.getBoundingClientRect();
-    const end = event.clientX > rect.left + rect.width / 2;
-    return getComputedStyle(tab).direction === "rtl" ? !end : end;
-  };
-
   // 挿入線とペインの枠だけを消す。ドラッグ中の状態(dragging・CodeMirror の無効化)は endDrag で終える。
   function clearDropMarks() {
-    for (const group of leaves()) {
-      delete group.element.dataset.dropTarget;
-      for (const tab of group.tabBar.children) delete (tab as HTMLElement).dataset.drop;
-    }
+    if (!dropMark && !dropTarget) return;
+    const touched = new Set([dropMark?.group, dropTarget].filter((group): group is Group => !!group));
+    dropMark = undefined;
+    dropTarget = undefined;
+    for (const group of touched) renderTabs(group);
   }
 
   // ドロップ後は元のタブが作り直されて dragend が届かないことがあるので、ドロップのたびにここで終わらせる。
   function endDrag() {
+    const was = dragging;
     dragging = undefined;
-    delete root.dataset.tabDragging;
+    dragImage = undefined;
+    workspaceStore.actions.tabDragging(false);
     clearDropMarks();
-    for (const group of leaves()) for (const tab of group.tabBar.children) delete (tab as HTMLElement).dataset.dragging;
+    if (was && groups.has(was.group.id)) renderTabs(was.group);
   }
 
   // ほかの場所(サイドバーなど)に出たら挿入線を消す。受け付けないところへ落としても、ここで終わらせる。
@@ -310,86 +271,99 @@ export function createWorkspace({ root, extensions, rows, mode: initialMode = "o
     save();
   }
 
-  function enableTabDrag(tab: HTMLElement, group: Group, id: string) {
-    tab.draggable = true;
-    tab.addEventListener("dragstart", event => {
-      dragging = { group, id };
-      // ドラッグ画像はこの直後に撮られる。背景のないタブでも透けないよう、撮るあいだだけ不透明にし、薄くするのはそのあと。
-      tab.dataset.dragImage = "true";
-      setTimeout(() => {
-        delete tab.dataset.dragImage;
-        if (dragging?.id !== id || dragging.group !== group) return;
-        tab.dataset.dragging = "true";
-        // ドラッグ中は CodeMirror にイベントを渡さない(挿入やスクロールを起こさせず、ペイン側のドロップだけを働かせる)。
-        root.dataset.tabDragging = "true";
-      });
-      event.dataTransfer!.effectAllowed = "move";
-      // text/plain にすると、落とした先の CodeMirror が本文として挿入してしまう。独自の型にする。
-      event.dataTransfer!.setData(tabMime, id);
-    });
-    tab.addEventListener("dragover", event => {
-      if (!isTabDrag(event)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      event.dataTransfer!.dropEffect = "move";
-      clearDropMarks();
-      if (dragging!.id !== id) tab.dataset.drop = dropSide(tab, event) ? "after" : "before";
-    });
-    tab.addEventListener("drop", event => {
-      if (!isTabDrag(event)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const drag = dragging!;
-      const side = dropSide(tab, event);
-      endDrag();
-      moveTab(drag.group, group, drag.id, id, side);
-    });
-  }
+  const paneOf = (pane: string) => groups.get(pane);
 
+  workspaceHooks.dragStart = (pane, id, event) => {
+    const group = paneOf(pane);
+    if (!group) return;
+    dragging = { group, id };
+    // ドラッグ画像はこの直後に撮られる。背景のないタブでも透けないよう、撮るあいだだけ不透明にし、薄くするのはそのあと。
+    dragImage = { group, id };
+    renderTabs(group);
+    setTimeout(() => {
+      dragImage = undefined;
+      if (dragging?.id !== id || dragging.group !== group) return;
+      renderTabs(group);
+      // ドラッグ中は CodeMirror にイベントを渡さない(挿入やスクロールを起こさせず、ペイン側のドロップだけを働かせる)。
+      workspaceStore.actions.tabDragging(true);
+    });
+    event.dataTransfer!.effectAllowed = "move";
+    // text/plain にすると、落とした先の CodeMirror が本文として挿入してしまう。独自の型にする。
+    event.dataTransfer!.setData(tabMime, id);
+  };
+  workspaceHooks.dragOverTab = (pane, id, after, event) => {
+    const group = paneOf(pane);
+    if (!group || !isTabDrag(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer!.dropEffect = "move";
+    clearDropMarks();
+    if (dragging!.id !== id) {
+      dropMark = { group, id, side: after ? "after" : "before" };
+      renderTabs(group);
+    }
+  };
+  workspaceHooks.dropTab = (pane, id, after, event) => {
+    const group = paneOf(pane);
+    if (!group || !isTabDrag(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const drag = dragging!;
+    endDrag();
+    moveTab(drag.group, group, drag.id, id, after);
+  };
   // ヘッダーの空いたところ(最後のタブの右)に落とすと末尾に入る。ホバー中は最後のタブの右端に挿入線を出す。
-  function enableTabBarDrop(group: Group) {
-    group.header.addEventListener("dragover", event => {
-      if (!isTabDrag(event)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      event.dataTransfer!.dropEffect = "move";
-      clearDropMarks();
-      const last = group.tabBar.lastElementChild as HTMLElement | null;
-      if (last && !(dragging!.group === group && dragging!.id === visibleTabs(group).at(-1))) last.dataset.drop = "after";
-    });
-    group.header.addEventListener("drop", event => {
-      if (!isTabDrag(event)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const drag = dragging!;
-      endDrag();
-      moveTab(drag.group, group, drag.id);
-    });
-  }
-
+  workspaceHooks.dragOverBar = (pane, event) => {
+    const group = paneOf(pane);
+    if (!group || !isTabDrag(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer!.dropEffect = "move";
+    clearDropMarks();
+    const last = visibleTabs(group).at(-1);
+    if (last && !(dragging!.group === group && dragging!.id === last)) {
+      dropMark = { group, id: last, side: "after" };
+      renderTabs(group);
+    }
+  };
+  workspaceHooks.dropBar = (pane, event) => {
+    const group = paneOf(pane);
+    if (!group || !isTabDrag(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const drag = dragging!;
+    endDrag();
+    moveTab(drag.group, group, drag.id);
+  };
   // 別のペインのエディタ部に落とすと、そのペインにタブを移す(自分のペインでは何もしない)。
-  function enableEditorDrop(group: Group) {
-    const accepts = (event: DragEvent) => isTabDrag(event) && dragging!.group !== group;
-    group.element.addEventListener("dragover", event => {
-      clearDropMarks();
-      if (!accepts(event)) return;
-      event.preventDefault();
-      event.dataTransfer!.dropEffect = "move";
-      group.element.dataset.dropTarget = "true";
-    });
-    group.element.addEventListener("dragleave", event => {
-      if (!group.element.contains(event.relatedTarget as Node | null)) delete group.element.dataset.dropTarget;
-    });
-    group.element.addEventListener("drop", event => {
-      if (!accepts(event)) return;
-      event.preventDefault();
-      const drag = dragging!;
-      endDrag();
-      moveTab(drag.group, group, drag.id);
-    });
-  }
+  const accepts = (group: Group, event: DragEvent) => isTabDrag(event) && dragging!.group !== group;
+  workspaceHooks.dragOverPane = (pane, event) => {
+    const group = paneOf(pane);
+    if (!group) return;
+    clearDropMarks();
+    if (!accepts(group, event)) return;
+    event.preventDefault();
+    event.dataTransfer!.dropEffect = "move";
+    dropTarget = group;
+    renderTabs(group);
+  };
+  // 子要素へ移ったときも届くが、続く dragover で印は付け直される。
+  workspaceHooks.dragLeavePane = pane => {
+    const group = paneOf(pane);
+    if (group && dropTarget === group) {
+      dropTarget = undefined;
+      renderTabs(group);
+    }
+  };
+  workspaceHooks.dropPane = (pane, event) => {
+    const group = paneOf(pane);
+    if (!group || !accepts(group, event)) return;
+    event.preventDefault();
+    const drag = dragging!;
+    endDrag();
+    moveTab(drag.group, group, drag.id);
+  };
 
-  const renderAllTabs = () => { for (const group of leaves()) renderTabs(group); };
 
   // タブに残っているか。タブを閉じたあと、隣の文書の読み込み中は表示が残るが、開いているとは数えない。
   const isOpen = (id: string) => leaves().some(group => group.tabs.includes(id));
@@ -413,8 +387,7 @@ export function createWorkspace({ root, extensions, rows, mode: initialMode = "o
   function pin(group: Group, id: string) {
     if (group.preview !== id) return;
     group.preview = undefined;
-    const tab = tabElements.get(group)?.get(id)?.tab;
-    if (tab) tab.dataset.preview = "false";
+    renderTabs(group);
     save();
   }
 
@@ -454,7 +427,6 @@ export function createWorkspace({ root, extensions, rows, mode: initialMode = "o
       view.dispatch({ effects: saved ? saved.scroll : view.scrollSnapshot() });
     }
     group.view.contentDOM.inert = id === emptyDoc;
-    group.element.dataset.empty = String(id === emptyDoc);
     if (source && id !== emptyDoc) {
       // プレビューで開くときは、既存のプレビューを同じ位置で差し替える。
       const change = addTab(group, id, mode);
@@ -478,13 +450,14 @@ export function createWorkspace({ root, extensions, rows, mode: initialMode = "o
     group.tabs = source ? [from.doc] : [];
     group.view.setState(editorState(models.get(from.doc)!, extensions, from.view.state.selection));
     group.view.contentDOM.inert = false;
-    group.element.dataset.empty = "false";
-    tree = splitLeaf(tree, from, group, direction);
-    layout();
+    setTree(splitLeaf(tree(), from.id, group.id, direction));
     renderTabs(group);
-    group.view.dispatch({ effects: scroll });
     setActive(group);
-    group.view.focus();
+    // 本文の置き場ができてから、スクロールとフォーカスを戻す。
+    whenAttached(group, () => {
+      group.view.dispatch({ effects: scroll });
+      group.view.focus();
+    });
     save();
     return true;
   }
@@ -493,104 +466,60 @@ export function createWorkspace({ root, extensions, rows, mode: initialMode = "o
     const all = leaves();
     if (all.length < 2 || !all.includes(group)) return;
     const index = all.indexOf(group);
-    tree = removeLeaf(tree, group);
-    const remaining = leaves();
-    // フォーカスの判定は要素を付け替える前に行い、focus() は layout() の後で呼ぶ。
-    // 先に focus() すると、layout() の replaceChildren で要素が外れてフォーカスが body に落ちる。
+    setTree(removeLeaf(tree(), group.id));
+    const remaining = leaves().filter(other => other !== group);
+    // 閉じるペインにフォーカスがあった(またはどこにもなかった)ときだけ、残るペインへ移す。
     let focusNext: Group | undefined;
     if (active === group) {
       focusNext = remaining[Math.min(index, remaining.length - 1)]!;
       setActive(focusNext);
-      if (!(document.activeElement === document.body || group.element.contains(document.activeElement))) focusNext = undefined;
+      if (!(document.activeElement === document.body || group.view.hasFocus)) focusNext = undefined;
     }
     dispose(group);
-    layout();
     focusNext?.view.focus();
     for (const id of group.tabs) if (!isOpen(id)) source?.closed(id);
   }
 
-  // 木の形に合わせてペインを並べ直す。要素を付け替えるとスクロール位置が失われるので、保存して戻す。
-  function layout() {
-    const groups = leaves();
-    const scrolls = groups.map(group => [group, group.view.scrollSnapshot()] as const);
-    root.replaceChildren(build(tree, "1 1 0"));
-    root.dataset.split = String(groups.length > 1);
-    // エディタ部の上端に接するペインは、見出しを最上段の帯に置く。左上・右上の角のペインは、
-    // サイドバーを閉じたとき、固定された開閉ボタンの分だけ見出しを空ける(desktop.css)。
-    for (const [group, edges] of edgesOf(tree)) {
-      const { classList } = group.element;
-      classList.toggle("edge-top", edges.top);
-      classList.toggle("corner-start", edges.start);
-      classList.toggle("corner-end", edges.end);
-    }
-    for (const [group, scroll] of scrolls) group.view.dispatch({ effects: scroll });
-  }
+  // ---- 境界線 ----
 
-  function build(node: Tree, flex: string): HTMLElement {
-    if ("group" in node) {
-      node.group.element.style.flex = flex;
-      return node.group.element;
+  // ドラッグ中の位置は、エディタ部全体に対する割合から、その境界が分ける領域に対する比率に直す。
+  let draggingDivider: string | undefined;
+  workspaceHooks.dividerDrag = (path, on) => {
+    if (on) draggingDivider = path;
+    else if (draggingDivider === path) {
+      draggingDivider = undefined;
+      save();
     }
-    const box = document.createElement("div");
-    box.className = "editor-split";
-    box.dataset.direction = node.direction;
-    box.style.flex = flex;
-    const flexes = () => [`${node.ratio} 1 0`, `${1 - node.ratio} 1 0`] as const;
-    const [first, second] = node.children.map((child, index) => build(child, flexes()[index]!));
-    const divider = document.createElement("div");
-    divider.className = "editor-divider";
-    divider.setAttribute("role", "separator");
-    divider.setAttribute("aria-orientation", node.direction === "row" ? "vertical" : "horizontal");
-    divider.setAttribute("aria-label", "ペインの境界");
-    divider.tabIndex = 0;
-    divider.title = "ドラッグで大きさを変更（ダブルクリックで均等にする）";
-    const apply = (ratio: number) => {
-      node.ratio = clampRatio(ratio);
-      [first!.style.flex, second!.style.flex] = flexes();
-      divider.setAttribute("aria-valuenow", String(Math.round(node.ratio * 100)));
-    };
-    apply(node.ratio);
-    divider.addEventListener("pointerdown", event => {
-      event.preventDefault();
-      divider.setPointerCapture(event.pointerId);
-      divider.classList.add("dragging");
-    });
-    divider.addEventListener("pointermove", event => {
-      if (!divider.hasPointerCapture(event.pointerId)) return;
-      const box = divider.parentElement!.getBoundingClientRect();
-      apply(node.direction === "row" ? (event.clientX - box.left) / box.width : (event.clientY - box.top) / box.height);
-    });
-    const release = () => {
-      if (!divider.classList.contains("dragging")) return;
-      divider.classList.remove("dragging");
-      save();
-    };
-    divider.addEventListener("pointerup", release);
-    divider.addEventListener("pointercancel", release);
-    divider.addEventListener("lostpointercapture", release);
-    divider.addEventListener("dblclick", () => { apply(0.5); save(); });
-    divider.addEventListener("keydown", event => {
-      const keys = node.direction === "row" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
-      const step = event.key === keys[0] ? -0.05 : event.key === keys[1] ? 0.05 : 0;
-      if (!step) return;
-      event.preventDefault();
-      apply(node.ratio + step);
-      save();
-    });
-    box.append(first!, divider, second!);
-    return box;
-  }
+  };
+  workspaceHooks.dividerMove = (path, x, y) => {
+    const node = splitAt(tree(), path);
+    const area = layoutOf(tree()).dividers.find(item => item.path === path)?.box;
+    if (!node || !area) return;
+    const host = workspaceHooks.hostRect();
+    // box は全体に対する割合(0〜100)。ポインタ位置をその領域の中の比率にする。
+    const ratio = node.direction === "row"
+      ? ((x - host.left) / host.width * 100 - area.x) / area.w
+      : ((y - host.top) / host.height * 100 - area.y) / area.h;
+    setTree(withRatio(tree(), path, clampRatio(ratio)));
+  };
+  workspaceHooks.dividerSet = (path, ratio) => {
+    setTree(withRatio(tree(), path, clampRatio(ratio)));
+    save();
+  };
 
   // ---- 保存と復元 ----
 
   let restoring = false;
   function save() {
     if (restoring || !source) return;
-    const saved = serializeTree(tree, group => ({
-      tabs: group.tabs,
-      doc: group.tabs.includes(group.doc) ? group.doc : undefined,
-      preview: group.preview && group.tabs.includes(group.preview) ? group.preview : undefined,
-    }));
+    const saved = serializeTree(tree(), id => {
+      const group = groups.get(id)!;
+      return {
+        tabs: group.tabs,
+        doc: group.tabs.includes(group.doc) ? group.doc : undefined,
+        preview: group.preview && group.tabs.includes(group.preview) ? group.preview : undefined,
+      };
+    });
     try {
       localStorage.setItem(storageKey, JSON.stringify({ tree: saved, active: leaves().indexOf(active) }));
     } catch {}
@@ -616,10 +545,9 @@ export function createWorkspace({ root, extensions, rows, mode: initialMode = "o
     };
     restoring = true;
     try {
-      tree = mapTree(shape, revive);
-      layout();
-      const groups = leaves();
-      setActive(groups[Number(saved.active)] ?? groups[0]!);
+      setTree(mapTree(shape, leaf => revive(leaf).id));
+      const revived = leaves();
+      setActive(revived[Number(saved.active)] ?? revived[0]!);
       for (const group of previous) dispose(group);
     } finally {
       restoring = false;
@@ -643,9 +571,37 @@ export function createWorkspace({ root, extensions, rows, mode: initialMode = "o
 
   // 最初のペイン。
   const firstGroup = createGroup();
-  tree = { group: firstGroup };
-  layout();
+  setTree({ group: firstGroup.id });
+  workspaceStore.actions.toolbar(toolbar);
   setActive(firstGroup);
+
+  // ペインのスタンザから届く操作。
+  workspaceHooks.attach = (pane, host) => {
+    const group = groups.get(pane);
+    if (!group) return;
+    hosts.set(pane, host);
+    host.append(group.view.dom);
+    group.view.requestMeasure();
+    for (const run of waiting.get(pane) ?? []) run();
+    waiting.delete(pane);
+  };
+  workspaceHooks.activate = pane => { const group = groups.get(pane); if (group) setActive(group); };
+  workspaceHooks.tabClick = (pane, id) => {
+    const group = groups.get(pane);
+    if (!group) return;
+    setActive(group);
+    source?.open(group, id, true);
+  };
+  workspaceHooks.tabPin = (pane, id) => { const group = groups.get(pane); if (group) pin(group, id); };
+  workspaceHooks.tabClose = (pane, id) => { const group = groups.get(pane); if (group) closeTab(group, id); };
+  workspaceHooks.newNote = pane => {
+    const group = groups.get(pane);
+    if (!group) return;
+    setActive(group);
+    source?.newNote();
+  };
+  // クリックで右に分割し、⌥(Alt)を押しながらのクリックで下に分割する。
+  workspaceHooks.split = (pane, down) => { const group = groups.get(pane); if (group) split(down ? "down" : "right", group); };
 
   return {
     activeGroup: () => active,
@@ -676,10 +632,8 @@ export function createWorkspace({ root, extensions, rows, mode: initialMode = "o
     redo: (view: EditorView) => runHistory(view, redo),
     enableTabs(tabSource: TabSource) { source = tabSource; renderAllTabs(); },
     updateTabTitle(id: string, label: string) {
-      for (const group of leaves()) {
-        const title = tabElements.get(group)?.get(id)?.title;
-        if (title) title.textContent = label;
-      }
+      void label;
+      for (const group of leaves()) if (group.tabs.includes(id)) renderTabs(group);
     },
     refreshInert() { for (const group of leaves()) group.view.contentDOM.inert = group.doc === emptyDoc; },
     onActiveChange(listener: (change: "pane" | "document") => void) { activeListeners.add(listener); },

@@ -3,14 +3,16 @@ import test, { type TestContext } from "node:test";
 import { isSupportedWallpaperName, saveWallpaperFile, UnsupportedWallpaperError } from "../src/wallpaper.ts";
 
 function imageDecoder(t: TestContext, decode: () => Promise<void>) {
-  const previous = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "Image");
   let source = "";
-  Object.defineProperty(globalThis, "document", { configurable: true, value: {
-    createElement: () => ({ set src(value: string) { source = value; }, decode }),
-  } });
+  class FakeImage {
+    set src(value: string) { source = value; }
+    decode = decode;
+  }
+  Object.defineProperty(globalThis, "Image", { configurable: true, value: FakeImage });
   t.after(() => {
-    if (previous) Object.defineProperty(globalThis, "document", previous);
-    else Reflect.deleteProperty(globalThis, "document");
+    if (previous) Object.defineProperty(globalThis, "Image", previous);
+    else Reflect.deleteProperty(globalThis, "Image");
   });
   const revoke = URL.revokeObjectURL.bind(URL);
   const revoked: string[] = [];

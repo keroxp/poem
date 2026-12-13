@@ -7,14 +7,12 @@ import { initialStatus } from "@/store/status.ts";
 import { defineDerived, defineState, type ElementHandle } from "poetic";
 import { jsx, type Child } from "poetic/jsx-runtime";
 import { iconMarkup, iconNames, type IconName } from "@/icons.ts";
-import appHtml from "../../../index.html?raw";
 import type { EntryId } from "@/catalog/entries.ts";
 import { settingsTabList } from "@/settings-view.ts";
 
 const parser = new DOMParser();
-let app: Document | undefined;
 
-// 本体の HTML と SVG だけは定義を複製せず、Poetic の JSX ランタイムに渡す。
+// 本体の SVG だけは定義を複製せず、Poetic の JSX ランタイムに渡す。
 function fromApp(item: Node, attributes: (el: Element) => object = () => ({})): Child {
   if (!(item instanceof Element)) return item.nodeType === Node.TEXT_NODE ? item.textContent : null;
   return jsx(item.localName, {
@@ -22,18 +20,6 @@ function fromApp(item: Node, attributes: (el: Element) => object = () => ({})): 
     children: [...item.childNodes].map((child) => fromApp(child, attributes)),
     ...attributes(item),
   });
-}
-
-function source(selector: string) {
-  app ??= parser.parseFromString(appHtml, "text/html");
-  const element = app.querySelector(selector);
-  if (!element) throw new Error(`Catalog source not found: ${selector}`);
-  return element;
-}
-
-function clone(selector: string) {
-  const root = source(selector);
-  return fromApp(root, (el) => (el === root ? { hidden: false } : {}));
 }
 
 function icon(name: IconName, size = 16) {
@@ -53,12 +39,12 @@ function pressed(initial: string) {
 
 function toolbar(inlineOnly = false) {
   const [sample, actions] = defineState({ state: { ...initialToolbar, bold: inlineOnly } }, {
-    run: (s, { name }: { name: Toggle }) => ({ state: { ...s.state, [name]: !s.state[name] } }),
-    heading: (s, _button: ElementHandle) => ({ state: { ...s.state, heading: s.state.heading === "本文" ? "見出し1" : "本文" } }),
+    run: (s, { name }: { name: Toggle; pane: string }) => ({ state: { ...s.state, [name]: !s.state[name] } }),
+    heading: (s, _pane: string, _button: ElementHandle) => ({ state: { ...s.state, heading: s.state.heading === "本文" ? "見出し1" : "本文" } }),
   });
   return inlineOnly
-    ? <FormatButtons state={sample.bind.state} run={actions.run} />
-    : <PaneToolbar state={sample.bind.state} run={actions.run} heading={actions.heading} />;
+    ? <FormatButtons state={sample.bind.state} pane="sample" run={actions.run} />
+    : <PaneToolbar state={sample.bind.state} pane="sample" run={actions.run} heading={actions.heading} />;
 }
 
 function settingsTabs() {
@@ -131,36 +117,37 @@ function menu() {
 
 const label = (text: string) => <span class="specimen-label">{text}</span>;
 function newButton() {
-  const root = source("[data-new-note-list]");
-  return fromApp(root, (el) => (el === root ? { children: icon("plus") } : {}));
+  return <button type="button" class="panel-header-button bar-button" title="新規メモ（⌘N）" aria-label="新規メモ">{icon("plus")}</button>;
 }
 
-function panelHeader(collapse?: ReturnType<typeof panelToggle>["toggle"]) {
+function panelHeader(collapse?: ReturnType<typeof panelToggle>["toggle"], collapsed: ReturnType<typeof panelToggle>["collapsed"] | boolean = false, shared = collapse !== undefined) {
   return (
     <header class="panel-header">
       <h2>
         文書 <span class="panel-count">3</span>
       </h2>
       {newButton()}
-      <button
-        class={
-          collapse ? "tool-collapse panel-header-button bar-button" : "tool-move panel-header-button bar-button"
-        }
-        aria-label="配置メニュー"
-        aria-haspopup="menu"
-        aria-expanded="false"
-        {...(collapse ? { onClick: collapse } : {})}
-      >
-        {icon("more")}
-      </button>
+      <span class="tool-controls" data-shared={shared} data-collapsed={collapsed}>
+        <button
+          class={
+            collapse ? "tool-collapse panel-header-button bar-button" : "tool-move panel-header-button bar-button"
+          }
+          aria-label="配置メニュー"
+          aria-haspopup="menu"
+          aria-expanded="false"
+          {...(collapse ? { onClick: collapse } : {})}
+        >
+          {icon("more")}
+        </button>
+      </span>
     </header>
   );
 }
 
 function panelToggle() {
   const [panel, actions] = defineState({ collapsed: false }, { toggle: (s) => ({ collapsed: !s.collapsed }) });
-  const name = defineDerived(panel, (s) => ({ value: "desktop-tool shared" + (s.collapsed ? " collapsed" : "") }));
-  return { name: name.bind.value, toggle: actions.toggle };
+  const state = defineDerived(panel, (s) => ({ collapsed: s.collapsed }));
+  return { collapsed: state.bind.collapsed, toggle: actions.toggle };
 }
 
 const tab = (title: string, attrs: Record<string, string>) => (
@@ -218,7 +205,7 @@ export const samples: Record<EntryId, () => Child> = {
       <div>
         {label("上端26px")}
         <button class="topbar-button bar-button" aria-label="上端">
-          {clone(".sidebar-toggle svg")}
+          {icon("sidebarLeft")}
         </button>
       </div>
       <div>
@@ -227,13 +214,13 @@ export const samples: Record<EntryId, () => Child> = {
       </div>
       <div>
         {label("設定26px")}
-        <footer class="desktop-sidebar-footer specimen-inline">{clone("[data-open-settings]")}</footer>
+        <footer class="desktop-sidebar-footer specimen-inline"><button type="button" class="bar-button" title="設定（⌘,）" aria-label="設定">{icon("settings")}</button></footer>
       </div>
       <div>
         {label("ステータス24px")}
         <footer class="status">
           <button class="sidebar-toggle bar-button" {...pressed("true")} aria-label="パネル">
-            {clone(".sidebar-toggle svg")}
+            {icon("sidebarLeft")}
           </button>
         </footer>
       </div>
@@ -340,15 +327,15 @@ export const samples: Record<EntryId, () => Child> = {
     const row = rowGroup();
     return (
       <div class="specimen-stack">
-        <section class={panel.name}>
-          {panelHeader(panel.toggle)}
+        <section class="desktop-tool" data-tool="library">
+          {panelHeader(panel.toggle, panel.collapsed)}
           <div class="list-view">
             {row("川沿いで見たもの")}
             {row("次の散歩")}
           </div>
         </section>
-        <section class="desktop-tool shared collapsed">
-          {panelHeader()}
+        <section class="desktop-tool" data-tool="outline">
+          {panelHeader(undefined, true, true)}
           <div>折りたたまれる本文</div>
         </section>
       </div>
@@ -644,7 +631,7 @@ export const samples: Record<EntryId, () => Child> = {
     <dialog id="editor-settings" open class="app-dialog specimen-dialog">
       <header>
         <h2>設定</h2>
-        {clone("[data-close-settings]")}
+        <button type="button" class="panel-header-button bar-button" title="閉じる" aria-label="閉じる">{icon("close")}</button>
       </header>
       {settingsTabs()}
       <div class="settings-layout" data-settings-panel>

@@ -1,33 +1,6 @@
-/** 共通ダイアログの開閉・キャンセル・フォーカス復帰。内容と確定処理は呼び出し側が持つ。 */
-export interface DialogOptions {
-  initialFocus?: () => HTMLElement | null | undefined;
-  restoreFocus?: () => void;
-}
+import { dialogsStore, type DialogItem } from "./store/dialogs.ts";
 
-export function bindDialog(element: HTMLDialogElement, options: DialogOptions = {}) {
-  let previous: HTMLElement | null = null;
-  element.addEventListener("click", event => {
-    if ((event.target as Element).closest("[data-dialog-cancel]")) element.close();
-  });
-  element.addEventListener("close", () => {
-    if (options.restoreFocus) options.restoreFocus();
-    else if (previous?.isConnected) previous.focus();
-    previous = null;
-  });
-  return {
-    element,
-    show() {
-      if (element.open) return;
-      previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      element.returnValue = "";
-      element.showModal();
-      const initial = options.initialFocus?.() ?? element.querySelector<HTMLElement>("[data-dialog-cancel], input, select, textarea, button");
-      initial?.focus();
-    },
-    close(value = "") { element.close(value); },
-  };
-}
-
+/** 共通ダイアログの開閉。表示は Dialogs スタンザが、確定の結果と後処理はここが受け持つ。 */
 export interface MessageDialogOptions {
   title: string;
   message?: string;
@@ -36,58 +9,69 @@ export interface MessageDialogOptions {
   destructive?: boolean;
 }
 
-let nextId = 0;
+export type AttributeOptions =
+  | { kind: "link"; label: string; address: string; save(label: string, url: URL | null): void }
+  | { kind: "ruby"; base: string; reading: string; save(reading: string): void };
 
-/** 初回の遅延読み込み中も、背後の操作を防ぎ Esc で閉じられるようにする。 */
-export function showLazyDialog(
-  element: HTMLDialogElement,
-  load: () => Promise<() => import("poetic").Mounted>,
-  options: DialogOptions = {},
-): Promise<boolean> {
-  const controller = bindDialog(element, options);
-  return new Promise((resolve, reject) => {
-    let mounted: import("poetic").Mounted | undefined;
-    // bindDialogのフォーカス復帰が先に実行され、呼び出し側の継続処理と競合しない。
-    element.addEventListener("close", () => {
-      mounted?.stop();
-      element.remove();
-      resolve(element.returnValue === "confirm");
-    }, { once: true });
-    document.body.append(element);
-    controller.show();
-    load().then(mount => {
-      if (element.open) mounted = mount();
-    }).catch(error => {
-      if (!element.open) return;
-      controller.close();
-      reject(error);
-    });
+interface Pending {
+  resolve(confirmed: boolean): void;
+  restoreFocus?: (() => void) | undefined;
+  previous: Element | null;
+}
+
+let nextId = 0;
+const pending = new Map<number, Pending>();
+
+const blank: Omit<DialogItem, "id" | "kind"> = {
+  title: "", message: "", confirmLabel: "OK", cancelLabel: "", destructive: false, label: "", value: "", editing: false,
+};
+
+function open(item: Omit<DialogItem, "id">, restoreFocus?: () => void) {
+  const id = ++nextId;
+  return new Promise<boolean>(resolve => {
+    pending.set(id, { resolve, restoreFocus, previous: document.activeElement });
+    dialogsStore.actions.add({ ...item, id });
   });
 }
 
+/** ダイアログが閉じた。確定したかどうかを呼び出し側へ返し、フォーカスを戻す。 */
+export function settleDialog(id: number, confirmed: boolean) {
+  const entry = pending.get(id);
+  if (!entry) return;
+  pending.delete(id);
+  dialogsStore.actions.remove(id);
+  if (entry.restoreFocus) entry.restoreFocus();
+  else if (entry.previous instanceof HTMLElement && entry.previous.isConnected) entry.previous.focus();
+  entry.resolve(confirmed);
+}
+
+const attributes = new Map<number, AttributeOptions>();
+
 export function messageDialog(options: MessageDialogOptions): Promise<boolean> {
-  const id = `message-dialog-${++nextId}`;
-  const element = document.createElement("dialog");
-  element.className = "app-dialog";
-  element.setAttribute("role", "alertdialog");
-  const heading = document.createElement("h2");
-  heading.className = "dialog-title";
-  heading.id = `${id}-title`;
-  heading.textContent = options.title;
-  element.setAttribute("aria-labelledby", heading.id);
-  element.append(heading);
-  return showLazyDialog(element, async () => {
-    const { mountMessageDialog } = await import("./stanza/MessageDialog.tsx");
-    return () => {
-      const messageId = options.message ? `${id}-message` : null;
-      const mounted = mountMessageDialog(element, options, messageId, () => element.close("confirm"));
-      if (messageId) element.setAttribute("aria-describedby", messageId);
-      element.querySelector("button")?.focus();
-      return mounted;
-    };
+  return open({
+    ...blank, kind: "message", title: options.title, message: options.message ?? "",
+    confirmLabel: options.confirmLabel ?? "OK", cancelLabel: options.cancelLabel ?? "", destructive: options.destructive ?? false,
   });
 }
 
 export async function alertDialog(options: Omit<MessageDialogOptions, "cancelLabel" | "destructive">): Promise<void> {
   await messageDialog(options);
+}
+
+export function attributeDialog(options: AttributeOptions, restoreFocus?: () => void) {
+  if (dialogsStore.get().items.length || dialogsStore.get().settingsOpen) return;
+  const item = options.kind === "link"
+    ? { ...blank, kind: "link" as const, label: options.label, value: options.address, editing: !!options.address }
+    : { ...blank, kind: "ruby" as const, label: options.base, value: options.reading, editing: !!options.reading };
+  const id = nextId + 1;
+  attributes.set(id, options);
+  return open(item, restoreFocus).finally(() => attributes.delete(id));
+}
+
+/** リンク・ルビのフォームの確定。保存の処理を呼んでから閉じる(閉じるのは呼び出し側のスタンザ)。 */
+export function saveAttribute(id: number, kind: "link" | "ruby", label: string, url: URL | null) {
+  const options = attributes.get(id);
+  if (options?.kind !== kind) return;
+  if (options.kind === "link") options.save(label, url);
+  else options.save(label);
 }

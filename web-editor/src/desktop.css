@@ -258,7 +258,7 @@
   width: var(--divider-width);
   background: transparent;
 }
-.desktop-sidebar-resizer:hover::after, .desktop-sidebar-resizer:focus-visible::after, .desktop-sidebar-resizer.dragging::after {
+.desktop-sidebar-resizer:hover::after, .desktop-sidebar-resizer:focus-visible::after, .desktop-sidebar-resizer[data-dragging="true"]::after {
   background: var(--accent);
 }
 .desktop-sidebar-resizer:focus-visible { outline: 0; }
@@ -339,9 +339,9 @@
   border: 2px solid var(--accent);
   pointer-events: none;
 }
-.desktop-tab[data-drag-image] { background: var(--sidebar); color: var(--text); }
+.desktop-tab[data-drag-image="true"] { background: var(--sidebar); color: var(--text); }
 .desktop-tab[data-dragging="true"] { opacity: 0.5; }
-.desktop-tab[data-drop]::after {
+.desktop-tab:is([data-drop="before"], [data-drop="after"])::after {
   content: "";
   position: absolute;
   top: 0;
@@ -402,7 +402,6 @@
 
 /* 移動できる道具(文書一覧・アウトライン)。置かれた場所ごとに並べ方を変える。 */
 .desktop-right-sidebar > .desktop-tool { flex: 1 1 0; min-height: 0; }
-.desktop-right-sidebar > .desktop-tool + .desktop-tool { margin-block-start: var(--ex-gap); }
 .desktop-tool:not([data-panel="left"]) { margin-block-start: 0; }
 .desktop-bottom-panel { display: flex; gap: 0; padding: 0; }
 .desktop-bottom-panel > .desktop-tool { flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; }
@@ -415,7 +414,6 @@
   margin-inline: var(--ex-pad);
 }
 .desktop-sidebar > .outline-panel { flex: 1; margin-block-start: 0; }
-.desktop-sidebar > .desktop-notes + .outline-panel { margin-block-start: var(--ex-gap); }
 
 .tool-menu {
   position: fixed;
@@ -440,11 +438,16 @@
 .desktop-bottom-panel > .desktop-tool { overflow: hidden; }
 
 /* 同じパネルに2つ置いたときの折りたたみと境目。 */
-.desktop-tool:not(.shared) .tool-collapse { display: none; }
-.desktop-tool.shared .tool-collapse svg { transition: transform 0.12s; }
-.desktop-tool.collapsed .tool-collapse svg { transform: rotate(-90deg); }
-.desktop-tool.collapsed { flex: 0 0 auto !important; }
-.desktop-tool.collapsed > :not(header) { display: none; }
+/* ボタンは見出しの横並びにそのまま加わる。 */
+.tool-controls { display: contents; }
+.tool-collapse svg { transition: transform 0.12s; }
+.tool-controls[data-collapsed="true"] .tool-collapse svg { transform: rotate(-90deg); }
+/* 並びの状態は、見出しの ToolControls(data-shared・data-collapsed)から読む。比率は <html> の --tool-layout-*-grow。 */
+.desktop-tool:has(> header .tool-controls[data-collapsed="true"]) { flex: 0 0 auto !important; }
+.desktop-tool:has(> header .tool-controls[data-collapsed="true"]) > :not(header) { display: none; }
+.desktop-tool[data-tool="library"]:has(> header .tool-controls[data-shared="true"]:not([data-collapsed="true"])) { flex: var(--tool-layout-library-grow, 1) 1 0; }
+.desktop-tool[data-tool="outline"]:has(> header .tool-controls[data-shared="true"]:not([data-collapsed="true"])) { flex: var(--tool-layout-outline-grow, 1) 1 0; }
+.desktop-tool[data-tool="notation"]:has(> header .tool-controls[data-shared="true"]:not([data-collapsed="true"])) { flex: var(--tool-layout-notation-grow, 1) 1 0; }
 
 /* 境界の線幅と、全リサイズ境界で共有する当たり領域を分離する。 */
 .tool-splitter {
@@ -477,14 +480,13 @@
   width: var(--divider-hit-size);
   transform: translateX(-50%);
 }
-.tool-splitter:hover::after, .tool-splitter:focus-visible::after, .tool-splitter.dragging::after { background: var(--accent); }
+.tool-splitter:hover::after, .tool-splitter:focus-visible::after, .tool-splitter[data-dragging="true"]::after { background: var(--accent); }
 .tool-splitter:focus-visible { outline: 0; }
-.desktop-sidebar > .tool-splitter + .desktop-tool { margin-block-start: 0; }
 
 /* 上下の帯は最初・最後の道具の外側で確保し、サイドバー外枠はpadding 0に保つ。
    footerやresizerのDOM順に依存せず、移動後も道具だけを数える。 */
-:is(.desktop-sidebar, .desktop-right-sidebar) > :nth-child(1 of .desktop-tool) { margin-block-start: var(--top-band); }
-:is(.desktop-sidebar, .desktop-right-sidebar) > :nth-last-child(1 of .desktop-tool) { margin-block-end: var(--bottom-band); }
+:is(.desktop-sidebar, .desktop-right-sidebar) > .desktop-tool[data-first] { margin-block-start: var(--top-band); }
+:is(.desktop-sidebar, .desktop-right-sidebar) > .desktop-tool[data-last] { margin-block-end: var(--bottom-band); }
 
 /* 校正の状況の文は、見出しの横の件数に任せて見えなくする(読み上げ用には残す)。 */
 #notation-status {
@@ -513,18 +515,18 @@
 }
 .desktop .editor-group-header .desktop-tabs { margin-inline: 0; }
 .editor-group-header > .editor-split-button { margin-inline-start: auto; }
-.desktop .editor-group.edge-top > .editor-group-header { height: var(--top-band); -webkit-app-region: drag; }
+.desktop .editor-group[data-edge-top] > .editor-group-header { height: var(--top-band); -webkit-app-region: drag; }
 /* サイドバーを閉じたときは、固定したボタンの分だけ角のペインの見出しを空ける。ドラッグ領域にはしない。 */
-.desktop[data-sidebar-open="false"] .editor-group.corner-start > .editor-group-header::before,
-.desktop:not([data-right-open="true"]) .editor-group.corner-end > .editor-group-header::after {
+.desktop[data-sidebar-open="false"] .editor-group[data-corner-start] > .editor-group-header::before,
+.desktop:not([data-right-open="true"]) .editor-group[data-corner-end] > .editor-group-header::after {
   content: "";
   flex: none;
   width: var(--toggle-space);
   -webkit-app-region: no-drag;
 }
 /* 端からボタンまでの余白(信号ボタンの周りなど)はマージンにして、ドラッグできるまま残す。 */
-.desktop[data-sidebar-open="false"] .editor-group.corner-start > .editor-group-header::before { margin-inline-start: var(--left-toggle-x); }
-.desktop:not([data-right-open="true"]) .editor-group.corner-end > .editor-group-header::after { margin-inline-end: var(--right-toggle-x); }
+.desktop[data-sidebar-open="false"] .editor-group[data-corner-start] > .editor-group-header::before { margin-inline-start: var(--left-toggle-x); }
+.desktop:not([data-right-open="true"]) .editor-group[data-corner-end] > .editor-group-header::after { margin-inline-end: var(--right-toggle-x); }
 
 .pane-toolbar { display: none; }
 .desktop .pane-toolbar {
@@ -588,7 +590,12 @@
 .heading-menu > svg { flex: none; width: 12px; height: 12px; color: var(--muted); }
 .heading-menu-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* 操作中でないペインでは、開いているタブの下線を控えめにする。 */
-#editor[data-split="true"] .editor-group:not(.active) .desktop-tab[aria-selected="true"] {
+#editor[data-split="true"] .editor-group:not([data-active]) .desktop-tab[aria-selected="true"] {
   background: transparent;
   box-shadow: inset 0 -2px 0 var(--border);
 }
+
+/* 道具の並び順は、パネルの中の位置(data-order)から決める。境目は先の道具のすぐ後ろ、設定のフッターは最後。 */
+.desktop-tool { order: attr(data-order type(<integer>), 0); }
+.tool-splitter { order: 1; }
+.desktop-sidebar-footer { order: 10; }

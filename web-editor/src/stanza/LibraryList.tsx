@@ -53,7 +53,7 @@ export function createLibraryRows() {
   };
 }
 
-interface LibraryActions {
+export interface LibraryActions {
   register: ReturnType<typeof createLibraryRows>["register"];
   open(id: string, pin: boolean): void;
   select(name: string): void;
@@ -178,12 +178,13 @@ export const LibraryList = (props: Props<LibraryActions>): StanzaDefinition => {
   const groups = defineEach(library, state => state.groups, group => group.name);
   const notes = defineEach(library, state => state.notes, note => note.id);
   const list = defineRef("div");
-  const folder = (event: Event) => (event.target as Element).closest<HTMLElement>("[data-group]")?.dataset.group;
+  // イベントがグループの行の中なら、そのグループの名前。
+  const folder = (use: any, event: Event) => use(groups).keyOf(event) as string | undefined;
   const dragOver = defineHandler<DragEvent>(({ use }, event) => {
     if (!event.dataTransfer?.types.includes(dragType)) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
-    use(library).actions.mark(folder(event) ?? "");
+    use(library).actions.mark(folder(use, event) ?? "");
   });
   const dragLeave = defineHandler<DragEvent>(({ use }, event) => {
     if (event.relatedTarget && !use(list).contains(event.relatedTarget as Node)) use(library).actions.mark();
@@ -194,7 +195,7 @@ export const LibraryList = (props: Props<LibraryActions>): StanzaDefinition => {
     use(library).actions.mark();
     if (!id) return;
     event.preventDefault();
-    use(props).command("move-note", id, folder(event));
+    use(props).command("move-note", id, folder(use, event));
   });
   return {
     view: html(

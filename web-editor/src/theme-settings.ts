@@ -27,14 +27,12 @@ function variable(key: string) {
   return "--editor-" + key.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
 }
 
-let sampler: CanvasRenderingContext2D;
+let sampler: OffscreenCanvasRenderingContext2D;
 
 function hex(cssColor: string, fallback: string) {
   if (/^#[0-9a-f]{6}$/i.test(cssColor)) return cssColor;
   if (!sampler) {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 1;
-    sampler = canvas.getContext("2d", { willReadFrequently: true })!;
+    sampler = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;
   }
   sampler.clearRect(0, 0, 1, 1);
   sampler.fillStyle = fallback;
@@ -55,8 +53,9 @@ export function createThemeSettings(view: Pick<EditorView, "requestMeasure">, de
   let lastRemoved: RemovedUserTheme | null = null;
   let nativeAppearance: { source: string; background: string } | undefined;
 
-  const themeStyle = document.head.appendChild(document.createElement("style"));
-  themeStyle.id = "poem-theme";
+  // テーマの CSS は、要素を作らず文書のスタイルシートとして持つ。
+  const themeSheet = new CSSStyleSheet();
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, themeSheet];
   const root = document.documentElement;
 
   const currentTheme = () => themes.find(theme => theme.id === settings.colorTheme) ?? themes[0]!;
@@ -74,7 +73,7 @@ export function createThemeSettings(view: Pick<EditorView, "requestMeasure">, de
 
   function apply() {
     const theme = currentTheme();
-    themeStyle.textContent = themeCss(theme, customizations(), shapeCustomizations());
+    themeSheet.replaceSync(themeCss(theme, customizations(), shapeCustomizations()));
     for (const [key, field] of Object.entries(typography)) {
       const value = settings[key];
       root.style.setProperty(variable(key), field.type === "number" ? value + "px"

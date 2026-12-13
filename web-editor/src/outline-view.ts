@@ -59,7 +59,10 @@ export function patchHeadings(headings: Heading[], changes: ChangeSet, state: Ed
 }
 
 // current は操作中のエディタ。分割したペインを切り替えたら refresh を呼ぶ。
-export function installOutlineView(editor: () => EditorView, actions: typeof outlineStore.actions) {
+/** 道具の置き場(どのパネルにアウトラインがあるか)は、呼び出し側が渡す。 */
+export interface OutlinePlacement { panel(): "left" | "right" | "bottom"; subscribe(listener: () => void): void }
+
+export function installOutlineView(editor: () => EditorView, actions: typeof outlineStore.actions, placement: OutlinePlacement) {
   const root = document.documentElement;
   // null は「数え直しが必要」。通常の編集では patchHeadings で更新する。
   let headings: Heading[] | null = null;
@@ -69,14 +72,9 @@ export function installOutlineView(editor: () => EditorView, actions: typeof out
   // 再描画を待つ間、押された行は表示時点の見出しを指す。
   let shownChanges: ChangeDesc | undefined;
 
-  const panel = document.querySelector<HTMLElement>(".outline-panel")!;
-  const openKeys: Record<string, string> = { "desktop-sidebar": "sidebarOpen", "desktop-right-sidebar": "rightOpen", "desktop-bottom-panel": "bottomOpen" };
+  const openKeys: Record<"left" | "right" | "bottom", string> = { left: "sidebarOpen", right: "rightOpen", bottom: "bottomOpen" };
   // アウトラインが置かれているパネルが開いているときだけ描画する。
-  const open = () => {
-    const host = panel.closest(Object.keys(openKeys).map(name => "." + name).join(","));
-    const key = host && Object.entries(openKeys).find(([name]) => host.classList.contains(name))?.[1];
-    return key ? root.dataset[key] === "true" : false;
-  };
+  const open = () => root.dataset[openKeys[placement.panel()]] === "true";
 
   function currentIndex() {
     const head = editor().state.selection.main.head;
@@ -109,7 +107,7 @@ export function installOutlineView(editor: () => EditorView, actions: typeof out
     timer = setTimeout(schedule, 200);
   };
   new MutationObserver(schedule).observe(root, { attributes: true, attributeFilter: ["data-sidebar-open", "data-right-open", "data-bottom-open"] });
-  new MutationObserver(schedule).observe(panel, { attributes: true, attributeFilter: ["data-panel"] });
+  placement.subscribe(schedule);
 
   return {
     refresh() {

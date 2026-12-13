@@ -1,5 +1,4 @@
-// 設定ダイアログの本体（SettingsTabs スタンザ）を、初めて開くときに読み込んで載せる。
-import { root } from "./poetic-root.ts";
+// 設定ダイアログ(SettingsDialog スタンザ)に渡す値の型。
 import type { BackgroundSettings } from "./background.ts";
 import type { createBindings } from "./keybindings.ts";
 import type { ThemeSettings } from "./theme-settings.ts";
@@ -11,9 +10,4 @@ export interface SettingsTabsOptions {
   background: BackgroundSettings;
   bindings: ReturnType<typeof createBindings>;
   selected(tab: string): void;
-}
-
-export async function mountSettingsTabs(element: HTMLElement, options: SettingsTabsOptions) {
-  const { SettingsTabs } = await import("./stanza/SettingsTabs.tsx");
-  root.mount(SettingsTabs, element, { props: options });
 }
