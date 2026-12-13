@@ -10,7 +10,7 @@ import { modeOf } from "./note.ts";
 import type { RevivedLeaf, SplitTree } from "./split-tree.ts";
 import { clampRatio, leavesOf, mapTree, removeLeaf, reviveTree, serializeTree, splitLeaf } from "./split-tree.ts";
 import { addTab, neighbourTab, receiveTab, removeTab, reorderTab, tabAt } from "./tabs.ts";
-import { initialPane, workspaceHooks, workspaceStore, type PaneState, type TabRow } from "./store/workspace.ts";
+import { initialPane, workspaceHooks, workspaceStore, type TabRow } from "./store/workspace.ts";
 import { reuseRows } from "./workspace-panes.ts";
 import { layoutOf, splitAt, withRatio } from "./workspace-layout.ts";
 

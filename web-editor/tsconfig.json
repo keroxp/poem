@@ -11,6 +11,7 @@
     "strict": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
+    "noUnusedLocals": true,
     "resolveJsonModule": true,
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,

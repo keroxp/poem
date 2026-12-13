@@ -2,7 +2,6 @@ import { defaultKeymap, simplifySelection, temporarilySetTabFocusMode } from "@c
 import { EditorState, Prec } from "@codemirror/state";
 import type { Extension } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, scrollPastEnd } from "@codemirror/view";
-import type { NoteMode, Row } from "./note.ts";
 import { copiedRows, forgetCopy, pasteRich, rememberCopy, toHtml } from "./clipboard.ts";
 import { searchExtension, searchKeymap } from "./search.ts";
 import { handleLinkClick, noteDecorations } from "./decorations.ts";
@@ -38,7 +37,7 @@ import { WallpaperLayer } from "./stanza/WallpaperLayer.tsx";
 import { workspaceStore } from "./store/workspace.ts";
 import type { PoemDesktop } from "./types.ts";
 import { activeEditor, bindActiveEditor } from "./active-editor.ts";
-import type { Group, SplitDirection } from "./workspace.ts";
+import type { SplitDirection } from "./workspace.ts";
 import { createWorkspace, emptyDoc } from "./workspace.ts";
 import type { PanelLayout } from "./panel-layout.ts";
 import { clampSize, editorMinHeight, editorMinWidth, fitSize, parseLayout } from "./panel-layout.ts";

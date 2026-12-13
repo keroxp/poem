@@ -4,7 +4,7 @@ import type { EditorView } from "@codemirror/view";
 import type { designStore } from "./store/design.ts";
 import { builtinThemes } from "./builtin-themes.ts";
 import { designFields, themeListState } from "./design-view.ts";
-import type { ColorCustomizations, ColorKey, FontKey, ListedTheme, NumberField, RemovedUserTheme, Settings, ShapeCustomizations, TextField } from "./theme.ts";
+import type { ColorCustomizations, ColorKey, FontKey, ListedTheme, NumberField, RemovedUserTheme, ShapeCustomizations, TextField } from "./theme.ts";
 import type { PoemDesktop } from "./types.ts";
 import {
   addUserTheme, colorVariables, fontCss, groups, normalizedTypography,
