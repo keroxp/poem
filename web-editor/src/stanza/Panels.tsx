@@ -52,6 +52,20 @@ function createSidePanel(side: Side) {
     const key = defineHandler<KeyboardEvent>((_, event) => panelsHooks.resizeKey(side, event));
     const context = defineHandler<MouseEvent>((_, event) => panelsHooks.sidebarContextMenu(event));
 
+    const update = defineDerived(panels, ({ update: { phase, version } }) => {
+      const labels = {
+        idle: ["", "", true],
+        available: ["download", `Poem ${version} をダウンロード`, false],
+        downloading: ["busy", `Poem ${version} をダウンロード・検証しています`, true],
+        ready: ["reset", `メモを保存して再起動し、Poem ${version} に更新（次の終了時にも適用）`, false],
+        installing: ["busy", "メモを保存して再起動しています", true],
+        downloadFailed: ["reset", "更新を準備できませんでした。もう一度ダウンロード", false],
+        restartFailed: ["reset", "再起動できませんでした。もう一度再起動", false],
+      } as const satisfies Record<typeof phase, readonly [string, string, boolean]>;
+      const [symbol, title, disabled] = labels[phase];
+      return { symbol, title, disabled, hidden: phase === "idle" };
+    });
+    const updateClick = defineHandler(({ use }) => panelsHooks.update(use(panels).get().update.phase));
     const forward = toolActions(props);
     const content = (
       <>
@@ -61,6 +75,12 @@ function createSidePanel(side: Side) {
         {side === "left" ? (
           <footer class="desktop-sidebar-footer">
             <button type="button" class="bar-button" data-open-settings="" title={panels.bind.settingsTitle} aria-label="設定" onClick={props.openSettings}>{icon("settings")}</button>
+            <button type="button" class="bar-button sidebar-update" hidden={update.bind.hidden} disabled={update.bind.disabled}
+              title={update.bind.title} aria-label={update.bind.title} aria-live="polite" onClick={updateClick}>
+              <span hidden={update.bind.symbol.is("download").not()}>{icon("download")}</span>
+              <span hidden={update.bind.symbol.is("busy").not()} class="update-busy">{icon("reset")}</span>
+              <span hidden={update.bind.symbol.is("reset").not()}>{icon("reset")}</span>
+            </button>
           </footer>
         ) : null}
         <Splitter measure={props.splitMeasure} setRatio={props.splitRatio} release={props.splitRelease} />

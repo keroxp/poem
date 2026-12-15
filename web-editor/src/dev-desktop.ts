@@ -176,6 +176,18 @@ export function installDevDesktop() {
   });
 
   const desktop: PoemDesktop = {
+    // ?update で配布版のボタンを試す。ダウンロードも再起動も行わない。
+    onUpdateStatus(listener) {
+      if (!params.has("update")) return;
+      const version = "0.3.0";
+      listener({ phase: "available", version });
+      desktop.updateAction = phase => {
+        if (phase === "available") {
+          listener({ phase: "downloading", version });
+          setTimeout(() => listener({ phase: "ready", version }), 1500);
+        } else if (phase === "ready") listener({ phase: "idle", version: "" });
+      };
+    },
     wallpaper: devWallpaper,
     platform: /Mac/.test(navigator.platform) ? "darwin" : /Win/.test(navigator.platform) ? "win32" : "linux",
     setOutlineShortcuts() {},

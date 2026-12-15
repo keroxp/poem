@@ -17,6 +17,7 @@ export const paths = {
   chevronLeft: [path("m15 6-6 6 6 6")],
   chevronDown: [path("m6 9 6 6 6-6")],
   arrowUp: [path("M12 20V4m-6 6 6-6 6 6")],
+  download: [path("M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4")],
   arrowDown: [path("M12 4v16m-6-6 6 6 6-6")],
   plus: [path("M12 5v14M5 12h14")],
   splitRight: [{ tag: "rect", attrs: { x: 3, y: 3, width: 18, height: 18, rx: 2 } }, path("M12 3v18")],

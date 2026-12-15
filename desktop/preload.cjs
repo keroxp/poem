@@ -23,6 +23,13 @@ contextBridge.exposeInMainWorld("poemDesktop", {
   showBackdropMenu() {
     ipcRenderer.send("backdrop-menu");
   },
+  onUpdateStatus(listener) {
+    ipcRenderer.on("update-status", (_event, status) => listener(status));
+    ipcRenderer.send("update-status");
+  },
+  updateAction(phase) {
+    ipcRenderer.send("update-action", phase);
+  },
   onEditCommand(listener) {
     ipcRenderer.on("editor-command", (_event, command, id, arg) => listener(command, id, arg));
   },

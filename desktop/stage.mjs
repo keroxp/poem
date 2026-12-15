@@ -21,6 +21,14 @@ export function buildEditor(dev = false) {
 export function stageApp(appDir, buildInfo) {
   mkdirSync(appDir, { recursive: true });
   for (const file of ["main.cjs", "preload.cjs", "notes.cjs", "wallpaper.cjs"]) cpSync(path.join(here, file), path.join(appDir, file));
+  // 配布ツールは別のリポジトリから同期的に stageApp を呼ぶ。
+  // pnpm のリンクを持ち出さず、メインプロセス用の依存だけをまとめる。
+  if (process.platform === "darwin" && !buildInfo.worktreeId) {
+    execFileSync(process.env.npm_execpath || "pnpm", [
+      "exec", "rolldown", "desktop/updater.cjs", "--platform", "node", "--format", "cjs",
+      "--external", "electron", "--file", path.join(appDir, "updater.cjs"),
+    ], { cwd: root, stdio: "inherit" });
+  }
   cpSync(path.join(web, "dist"), path.join(appDir, "renderer"), { recursive: true });
   writeFileSync(path.join(appDir, "package.json"), JSON.stringify({
     name: manifest.name, productName: buildInfo.name, version: manifest.version, description: manifest.description,

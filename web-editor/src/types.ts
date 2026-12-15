@@ -13,7 +13,15 @@ export interface NoteMenuContext { group?: string; groups?: string[] }
 
 export interface ViewMenuState { checked: Record<string, boolean>; shortcuts: Record<string, string> }
 
+export interface UpdateStatus {
+  phase: "idle" | "available" | "downloading" | "ready" | "installing"
+    | "downloadFailed" | "restartFailed";
+  version: string;
+}
+
 export interface PoemDesktop {
+  onUpdateStatus?(listener: (status: UpdateStatus) => void): void;
+  updateAction?(phase: UpdateStatus["phase"]): void;
   platform: string;
   wallpaper?(command: "read" | "save" | "remove", bytes?: Uint8Array, type?: string): Promise<string | null>;
   setAppearance(source: string, background?: string): void;

@@ -98,6 +98,8 @@ if (desktop) {
   document.documentElement.classList.add("desktop");
   document.documentElement.dataset.platform = desktop.platform;
   panelsStore.actions.sync({ desktop: true });
+  desktop.onUpdateStatus?.(status => panelsStore.actions.update(status));
+  panelsHooks.update = phase => desktop.updateAction?.(phase);
   layoutApi = installSidebarLayout();
   toolImpl = installTools(layoutApi);
 }

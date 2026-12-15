@@ -1,4 +1,4 @@
-const { readdirSync } = require("node:fs");
+const { existsSync, readdirSync } = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, shell } = require("electron");
@@ -16,6 +16,7 @@ const mac = process.platform === "darwin";
 const linuxIcon = process.platform === "linux"
   ? path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, "assets"), "poem.png")
   : undefined;
+let updater;
 let editorWindow;
 let closing;
 let closeTimer;
@@ -131,8 +132,12 @@ const flushTimeout = 5000;
 
 function finishClose(action) {
   allowClose = true;
-  if (action === "quit") app.quit();
-  else editorWindow?.close();
+  if (action === "quit" && updater?.installing) updater.quitAndInstall();
+  else if (action === "quit") app.quit();
+  else {
+    updater?.cancelInstall();
+    editorWindow?.close();
+  }
 }
 
 // 保存が終わらなかった(失敗した・レンダラーが応答しない)ときに、終了するかどうかを確かめる。
@@ -150,6 +155,7 @@ async function confirmDiscard(action) {
       cancelId: 0,
     });
     if (response === 1) finishClose(action);
+    else updater?.cancelInstall();
   } finally {
     askingDiscard = false;
   }
@@ -286,6 +292,7 @@ function setMenu() {
       label: app.name,
       submenu: [
         { role: "about", label: `${app.name}について` },
+        ...(updater ? [{ label: "アップデートを確認…", click: () => updater.check() }] : []),
         { type: "separator" },
         edit("設定…", "settings", "CmdOrCtrl+,"),
         { type: "separator" },
@@ -449,6 +456,26 @@ if (!app.requestSingleInstanceLock()) {
     registerOutlineShortcuts();
     registerViewMenu();
     registerNotes();
+    if (mac && app.isPackaged && !build.worktreeId &&
+        existsSync(path.join(process.resourcesPath, "app-update.yml")) &&
+        require("./updater.cjs").hasTeamSignature(process.execPath)) {
+      updater = require("./updater.cjs").createUpdater({
+        notify: status => editorWindow?.webContents.send("update-status", status),
+        install() {
+          if (askingDiscard) updater.cancelInstall();
+          else if (editorWindow) requestClose("quit");
+          else finishClose("quit");
+        },
+        onInstallFailed() { allowClose = false; },
+      });
+      ipcMain.on("update-status", event => {
+        if (fromEditor(event)) event.reply("update-status", updater.status);
+      });
+      ipcMain.on("update-action", (event, phase) => {
+        if (fromEditor(event)) updater.act(phase);
+      });
+      updater.start();
+    }
     setMenu();
     app.setAboutPanelOptions({
       applicationName: build.name,

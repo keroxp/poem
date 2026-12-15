@@ -98,7 +98,7 @@
   pointer-events: none;
 }
 
-/* 左サイドバーの最下段には設定ボタンを置く。 */
+/* 左下の設定ボタンの隣に、更新があるときだけ更新ボタンを置く。 */
 .desktop-sidebar-footer {
   position: absolute;
   inset: auto 0 0 0;
@@ -123,6 +123,13 @@
   color: var(--muted);
   cursor: pointer;
 }
+
+.desktop-sidebar-footer > .sidebar-update[hidden] { display: none; }
+.sidebar-update > span:not([hidden]) { display: grid; }
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar-update .update-busy { animation: update-spin 1.5s linear infinite; }
+}
+@keyframes update-spin { to { transform: rotate(-1turn); } }
 
 /* 一覧の行・見出しの見た目は list.css にまとめてある。ここでは各一覧に固有のものだけを書く。 */
 .desktop-note-icon { display: grid; place-items: center; }

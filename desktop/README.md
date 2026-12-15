@@ -46,3 +46,13 @@ Windowsでは [ICO](assets/poem.ico) を実行ファイルに埋め込みます�
 パッケージにはエディタのHTML、CSS、JavaScriptを同梱します。Electronはこれらをアプリ内のプロトコルで読み込みます。[ElectronのプロトコルAPI](https://www.electronjs.org/docs/latest/api/protocol/)
 
 編集操作とショートカットは [Webエディタの操作一覧](../web-editor/README.md) を参照してください。
+
+## macOS 配布版のアップデート
+
+配布版は起動10秒後と以後6時間ごとに [GitHub Releases](https://github.com/keroxp/poem/releases) を確認します。「Poem」→「アップデートを確認…」からも確認できます。
+
+新しい版があると、左サイドバー下端の設定ボタンのすぐ右にダウンロードアイコンが表示されます。押すと ZIP を取得し、macOS が署名を検証するまで回転矢印で準備中であることを示します。準備が終わってから再起動アイコンを押すとメモの保存処理を経て再起動します。そのまま作業を続けた場合は次の終了時に適用します。更新に失敗した場合は同じ場所から再試行できます。
+
+ブラウザ開発版の URL に `?update` を付けると、ダウンロードや再起動をせずにボタンの表示を試せます。
+
+配布には外部の配布用ビルドが生成する `app-update.yml` が必要です。同じ Developer ID で署名したアプリの ZIP と `latest-mac.yml`、生成された `.zip.blockmap` を同じバージョンの GitHub Release に公開します。更新機能のない旧版からは初回のみ手動で入れ替えてください。通常のローカルビルド、ワークツリー版、配布ツールのアドホック署名版では更新を確認しません。

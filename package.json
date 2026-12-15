@@ -13,7 +13,7 @@
     "build": "tsc -p web-editor && vite build web-editor",
     "build:dev": "tsc -p web-editor && NODE_ENV=development vite build web-editor --mode development",
     "preview": "vite preview web-editor --host 127.0.0.1",
-    "test": "node --test \"web-editor/test/*.test.ts\"",
+    "test": "node --test \"desktop/*.test.cjs\" \"web-editor/test/*.test.ts\"",
     "typecheck": "tsc -p web-editor",
     "dev": "node desktop/dev.mjs",
     "package": "node desktop/package.mjs"
@@ -23,6 +23,7 @@
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.5.0",
     "@codemirror/view": "^6.39.0",
+    "electron-updater": "6.8.11",
     "highlight.js": "^11.12.0",
     "poetic": "github:keroxp/poetic#bee6b1a486430dc02e9118d73bf055983bf2ded0"
   },
@@ -30,6 +31,7 @@
     "@electron/packager": "20.3.1",
     "@types/node": "^26.6.11",
     "electron": "45.5.0",
+    "rolldown": "1.3.4",
     "typescript": "^7.0.2",
     "vite": "^8.0.0"
   }
