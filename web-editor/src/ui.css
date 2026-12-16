@@ -48,6 +48,7 @@
   cursor: pointer;
 }
 .desktop .icon-button { display: grid; }
+.list-row > .icon-button { --control-size-icon: var(--control-size-inline); color: inherit; }
 .icon-button > svg { display: block; vertical-align: baseline; }
 .icon-button > span:not([hidden]) { display: contents; }
 /* 見出し(下に区切り線がある)では、線の分だけ下がった中心を、上端バーの開閉ボタンと同じ高さに戻す。 */

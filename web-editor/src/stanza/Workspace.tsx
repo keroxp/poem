@@ -80,7 +80,10 @@ const Pane = (props: Props<{ pane: PaneState; toolbar: boolean; x: number; y: nu
                 data-dirty={tab.bind.dirty} data-external={tab.bind.external}
                 data-drop={tab.bind.drop} data-dragging={tab.bind.dragging} data-drag-image={tab.bind.dragImage}
                 onDblClick={pin} onAuxClick={aux} onDragStart={dragStart} onDragOver={dragOver} onDrop={drop}>
-                <button type="button" class="desktop-tab-title" title={tab.bind.tooltip} onClick={click}>{tab.bind.title}</button>
+                <button type="button" class="desktop-tab-title" title={tab.bind.tooltip} onClick={click}>
+                  <span>{tab.bind.title}</span>
+                  <span class="desktop-tab-path" hidden={tab.bind.external.not()}><bdi dir="ltr">{tab.bind.tooltip}</bdi></span>
+                </button>
                 <span class="desktop-tab-dirty" aria-hidden="true" hidden={tab.bind.dirty.not()} />
                 <button type="button" class="desktop-tab-close bar-button" aria-label="タブを閉じる" title="タブを閉じる" onClick={close}>{icon("plus")}</button>
               </div>

@@ -72,6 +72,8 @@ export const workspaceHooks = {
   tabClick(_pane: string, _id: string) {},
   tabPin(_pane: string, _id: string) {},
   tabClose(_pane: string, _id: string) {},
+  openExternal(_id: string) {},
+  closeExternal(_id: string) {},
   newNote(_pane: string) {},
   split(_pane: string, _down: boolean) {},
   /** 分割ボタンの上にいるか(over)と、⌥を押しているか。 */

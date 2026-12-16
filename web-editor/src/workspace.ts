@@ -417,23 +417,27 @@ export function createWorkspace({ extensions, rows, mode: initialMode = "outline
     }
   }
 
-  function closeTab(group: Group, id: string) {
-    if (!group.tabs.includes(id)) return;
-    const openCount = leaves().filter(pane => pane.tabs.includes(id)).length;
-    if (openCount === 1 && source?.canClose) {
+  // 文書一覧の × は全ペインが対象。キャンセル時はどのタブも閉じない。
+  function closeTab(group: Group | null, id: string) {
+    const opened = leaves().filter(pane => pane.tabs.includes(id));
+    if (!opened.length || (group && !opened.includes(group))) return;
+    const finish = () => {
+      for (const pane of group ? [group] : opened) finishCloseTab(pane, id);
+    };
+    if ((!group || opened.length === 1) && source?.canClose) {
       if (closingTabs.has(id)) return;
       const decision = source.canClose(id);
       if (decision instanceof Promise) {
         closingTabs.add(id);
         decision.then(ok => {
           closingTabs.delete(id);
-          if (ok) finishCloseTab(group, id);
+          if (ok) finish();
         }).catch(() => { closingTabs.delete(id); });
         return;
       }
       if (!decision) return;
     }
-    finishCloseTab(group, id);
+    finish();
   }
 
   function open(group: Group, id: string, focus: boolean) {
@@ -634,6 +638,11 @@ export function createWorkspace({ extensions, rows, mode: initialMode = "outline
   };
   workspaceHooks.tabPin = (pane, id) => { const group = groups.get(pane); if (group) pin(group, id); };
   workspaceHooks.tabClose = (pane, id) => { const group = groups.get(pane); if (group) closeTab(group, id); };
+  workspaceHooks.openExternal = id => {
+    const group = active.tabs.includes(id) ? active : leaves().find(pane => pane.tabs.includes(id));
+    if (group) workspaceHooks.tabClick(group.id, id);
+  };
+  workspaceHooks.closeExternal = id => { if (source?.temporary?.(id)) closeTab(null, id); };
   workspaceHooks.newNote = pane => {
     const group = groups.get(pane);
     if (!group) return;

@@ -1,5 +1,6 @@
 import { defineDerived, defineEach, defineHandler, defineRef, defineStore, html, type ElementHandle, type InputHandle, type Props, type StanzaDefinition } from "poetic";
 import { libraryStore, type LibraryGroup, type LibraryNote } from "@/store/library.ts";
+import { workspaceHooks, workspaceStore, type TabRow } from "@/store/workspace.ts";
 import { icon } from "./icon.ts";
 
 const dragType = "application/x-poem-note";
@@ -173,6 +174,48 @@ export const GroupRow = (props: Props<LibraryActions & { group: LibraryGroup }>)
   };
 };
 
+const ExternalList = (): StanzaDefinition => {
+  const workspace = defineStore(workspaceStore);
+  const files = defineEach(workspace, state => {
+    const rows = new Map<string, TabRow>();
+    for (const pane of Object.values(state.panes)) {
+      for (const tab of pane.tabs) {
+        if (tab.external && (pane.active || !rows.has(tab.id))) {
+          rows.set(tab.id, { ...tab, selected: pane.active && tab.selected });
+        }
+      }
+    }
+    return Array.from(rows.values(), tab => ({ ...tab, closeLabel: `「${tab.title}」を閉じる` }));
+  }, file => file.id);
+  const open = defineHandler(({ use }, event) => {
+    const id = use(files).keyOf(event);
+    if (id !== undefined) workspaceHooks.openExternal(id);
+  });
+  const close = defineHandler(({ use }, event) => {
+    const id = use(files).keyOf(event);
+    if (id !== undefined) workspaceHooks.closeExternal(id);
+  });
+  return {
+    view: html(
+      <ul class="desktop-external-list list-view" aria-label="一時編集中の Markdown">
+        {files.map(file => (
+          <li class="list-row" aria-current={file.bind.selected}>
+            <button type="button" class="list-row-main" title={file.bind.tooltip} onClick={open}>
+              <span class="desktop-note-icon list-row-icon" aria-hidden="true">{icon("noteFile")}</span>
+              <span class="list-row-label">
+                <span>{file.bind.title}</span>
+                <span class="desktop-tab-path list-row-meta"><bdi dir="ltr">{file.bind.tooltip}</bdi></span>
+              </span>
+              <span class="desktop-tab-dirty" hidden={file.bind.dirty.not()} aria-label="未保存" />
+            </button>
+            <button type="button" class="icon-button bar-button" title={file.bind.closeLabel} aria-label={file.bind.closeLabel} onClick={close}>{icon("close")}</button>
+          </li>
+        ))}
+      </ul>,
+    ),
+  };
+};
+
 export const LibraryList = (props: Props<LibraryActions>): StanzaDefinition => {
   const library = defineStore(libraryStore);
   const groups = defineEach(library, state => state.groups, group => group.name);
@@ -199,6 +242,7 @@ export const LibraryList = (props: Props<LibraryActions>): StanzaDefinition => {
     view: html(
       <div ref={list} class="desktop-library list-view" data-drop-target={library.bind.drop}
         onDragOver={dragOver} onDragLeave={dragLeave} onDragEnd={dragEnd} onDrop={drop}>
+        <ExternalList />
         <div class="library-section">
           {groups.map(group => (
             <GroupRow group={group.value} toggle={props.toggle} select={props.select} add={props.add} {...noteActions(props)} />

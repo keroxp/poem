@@ -207,6 +207,9 @@
 }
 /* グループ(ディレクトリ)。行の下に、字下げした中身が続く。 */
 .library-host, .library-section { display: contents; }
+.desktop-external-list { --list-view-padding: 0; flex: none; }
+.desktop-external-list:empty { display: none; }
+.desktop-external-list .list-row { padding-block: 3px; }
 .desktop-group { display: flex; flex-direction: column; gap: var(--list-row-gap); border-radius: var(--list-row-radius); }
 /* 中身の行の左余白は、右と同じ --list-row-pad(9px)にそろえる。 */
 .desktop-group-items .list-row { padding-inline-start: var(--list-row-pad); }
@@ -369,6 +372,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
+}
+.desktop-tab[data-external="true"] .desktop-tab-title { line-height: 1.25; }
+.desktop-tab-path:not([hidden]) {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.6875rem;
+  /* 長いパスは先頭を省略し、親フォルダとファイル名を優先する。 */
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
 }
 .desktop-tab-dirty {
   flex: none;
