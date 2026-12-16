@@ -6,15 +6,18 @@ export interface MessageDialogOptions {
   message?: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  secondaryLabel?: string;
   destructive?: boolean;
 }
+
+export type DialogResult = "confirm" | "secondary" | "cancel";
 
 export type AttributeOptions =
   | { kind: "link"; label: string; address: string; save(label: string, url: URL | null): void }
   | { kind: "ruby"; base: string; reading: string; save(reading: string): void };
 
 interface Pending {
-  resolve(confirmed: boolean): void;
+  resolve(result: DialogResult): void;
   restoreFocus?: (() => void) | undefined;
   previous: Element | null;
 }
@@ -23,35 +26,44 @@ let nextId = 0;
 const pending = new Map<number, Pending>();
 
 const blank: Omit<DialogItem, "id" | "kind"> = {
-  title: "", message: "", confirmLabel: "OK", cancelLabel: "", destructive: false, label: "", value: "", editing: false,
+  title: "", message: "", confirmLabel: "OK", cancelLabel: "", secondaryLabel: "", destructive: false, label: "", value: "", editing: false,
 };
 
 function open(item: Omit<DialogItem, "id">, restoreFocus?: () => void) {
   const id = ++nextId;
-  return new Promise<boolean>(resolve => {
+  return new Promise<DialogResult>(resolve => {
     pending.set(id, { resolve, restoreFocus, previous: document.activeElement });
     dialogsStore.actions.add({ ...item, id });
   });
 }
 
-/** ダイアログが閉じた。確定したかどうかを呼び出し側へ返し、フォーカスを戻す。 */
-export function settleDialog(id: number, confirmed: boolean) {
+/** ダイアログが閉じた。結果を呼び出し側へ返し、フォーカスを戻す。 */
+export function settleDialog(id: number, outcome: boolean | DialogResult) {
   const entry = pending.get(id);
   if (!entry) return;
   pending.delete(id);
   dialogsStore.actions.remove(id);
   if (entry.restoreFocus) entry.restoreFocus();
   else if (entry.previous instanceof HTMLElement && entry.previous.isConnected) entry.previous.focus();
-  entry.resolve(confirmed);
+  entry.resolve(outcome === true ? "confirm" : outcome === false ? "cancel" : outcome);
 }
 
 const attributes = new Map<number, AttributeOptions>();
 
-export function messageDialog(options: MessageDialogOptions): Promise<boolean> {
+export function choiceDialog(options: MessageDialogOptions): Promise<DialogResult> {
   return open({
     ...blank, kind: "message", title: options.title, message: options.message ?? "",
-    confirmLabel: options.confirmLabel ?? "OK", cancelLabel: options.cancelLabel ?? "", destructive: options.destructive ?? false,
+    confirmLabel: options.confirmLabel ?? "OK", cancelLabel: options.cancelLabel ?? "キャンセル",
+    secondaryLabel: options.secondaryLabel ?? "", destructive: options.destructive ?? false,
   });
+}
+
+export async function messageDialog(options: MessageDialogOptions): Promise<boolean> {
+  return (await open({
+    ...blank, kind: "message", title: options.title, message: options.message ?? "",
+    confirmLabel: options.confirmLabel ?? "OK", cancelLabel: options.cancelLabel ?? "",
+    secondaryLabel: options.secondaryLabel ?? "", destructive: options.destructive ?? false,
+  })) === "confirm";
 }
 
 export async function alertDialog(options: Omit<MessageDialogOptions, "cancelLabel" | "destructive">): Promise<void> {

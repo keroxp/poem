@@ -27,6 +27,21 @@ export interface BackdropMenuContext {
   slideshow: boolean;
 }
 
+export interface ExternalFileEntry {
+  id: string;
+  name: string;
+  path: string;
+  text: string;
+}
+
+export interface ExternalSaveResult {
+  saved?: boolean;
+  conflict?: boolean;
+  canceled?: boolean;
+  name?: string;
+  path?: string;
+}
+
 export interface PoemDesktop {
   onUpdateStatus?(listener: (status: UpdateStatus) => void): void;
   updateAction?(phase: UpdateStatus["phase"]): void;
@@ -41,6 +56,9 @@ export interface PoemDesktop {
   setOutlineShortcuts?(shortcuts: unknown): void;
   setViewMenu?(state: ViewMenuState): void;
   notes?(command: string, ...args: any[]): Promise<any>;
+  externalFiles?(command: string, ...args: any[]): Promise<any>;
+  openDroppedFile?(file: File): Promise<ExternalFileEntry | null>;
+  onOpenExternalEntry?(listener: (entry: ExternalFileEntry) => void): void;
   showNoteMenu(id?: string, context?: NoteMenuContext): void;
   showBackdropMenu?(context?: BackdropMenuContext): void;
   showWallpaperItemMenu?(id: string, context?: { active?: boolean }): void;

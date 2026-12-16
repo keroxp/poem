@@ -3,15 +3,17 @@ import { saveAttribute, settleDialog } from "@/dialog.ts";
 import { linkAddress } from "@/inline.ts";
 import { dialogsStore } from "@/store/dialogs.ts";
 
-type Item = { id: number; title: string; message: string; confirmLabel: string; cancelLabel: string; destructive: boolean; label: string; value: string; editing: boolean };
+type Item = { id: number; title: string; message: string; confirmLabel: string; cancelLabel: string; secondaryLabel: string; destructive: boolean; label: string; value: string; editing: boolean };
 
-const MessageBody = (props: Props<{ id: number; title: string; message: string; confirmLabel: string; cancelLabel: string; destructive: boolean }>): StanzaDefinition => {
+const MessageBody = (props: Props<{ id: number; title: string; message: string; confirmLabel: string; cancelLabel: string; secondaryLabel: string; destructive: boolean }>): StanzaDefinition => {
   const view = defineDerived(props, p => ({
     destructive: p.destructive ? "" : null, hasMessage: p.message !== "", hasCancel: p.cancelLabel !== "",
+    hasSecondary: p.secondaryLabel !== "",
     messageId: `message-dialog-${p.id}-message`, titleId: `message-dialog-${p.id}-title`,
   }));
-  const confirm = defineHandler(({ use }) => settleDialog(use(props).id, true));
-  const cancel = defineHandler(({ use }) => settleDialog(use(props).id, false));
+  const confirm = defineHandler(({ use }) => settleDialog(use(props).id, "confirm"));
+  const secondary = defineHandler(({ use }) => settleDialog(use(props).id, "secondary"));
+  const cancel = defineHandler(({ use }) => settleDialog(use(props).id, "cancel"));
   return {
     view: html(
       <div class="dialog-message">
@@ -20,6 +22,7 @@ const MessageBody = (props: Props<{ id: number; title: string; message: string; 
           <p id={view.bind.messageId}>{props.bind.message}</p>
         </div>
         <div class="dialog-actions">
+          <button type="button" class="dialog-secondary" hidden={view.bind.hasSecondary.not()} onClick={secondary}>{props.bind.secondaryLabel}</button>
           <button type="button" hidden={view.bind.hasCancel.not()} onClick={cancel}>{props.bind.cancelLabel}</button>
           <button type="button" class="dialog-primary" data-destructive={view.bind.destructive} onClick={confirm}>{props.bind.confirmLabel}</button>
         </div>
@@ -126,7 +129,7 @@ const AppDialog = (props: Props<Item & { kind: string }>): StanzaDefinition => {
       <dialog class="app-dialog" ref={dialog} role={view.bind.role} aria-labelledby={view.bind.labelledby}
         aria-describedby={view.bind.describedby} onClose={closed}>
         <MessageBody present={view.bind.message} id={props.bind.id} title={props.bind.title} message={props.bind.message}
-          confirmLabel={props.bind.confirmLabel} cancelLabel={props.bind.cancelLabel} destructive={props.bind.destructive} />
+          confirmLabel={props.bind.confirmLabel} cancelLabel={props.bind.cancelLabel} secondaryLabel={props.bind.secondaryLabel} destructive={props.bind.destructive} />
         <LinkForm present={view.bind.link} id={props.bind.id} label={props.bind.label} value={props.bind.value} editing={props.bind.editing} />
         <RubyForm present={view.bind.ruby} id={props.bind.id} label={props.bind.label} value={props.bind.value} editing={props.bind.editing} />
       </dialog>,
@@ -144,7 +147,7 @@ export const Dialogs = (): StanzaDefinition => {
       <div class="dialogs">
         {rows.map(row => (
           <AppDialog id={row.bind.id} kind={row.bind.kind} title={row.bind.title} message={row.bind.message}
-            confirmLabel={row.bind.confirmLabel} cancelLabel={row.bind.cancelLabel} destructive={row.bind.destructive}
+            confirmLabel={row.bind.confirmLabel} cancelLabel={row.bind.cancelLabel} secondaryLabel={row.bind.secondaryLabel} destructive={row.bind.destructive}
             label={row.bind.label} value={row.bind.value} editing={row.bind.editing} />
         ))}
       </div>,

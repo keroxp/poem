@@ -50,6 +50,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
   }
   function updateSaveStatus() {
     const id = currentDocument();
+    if (id !== emptyDoc && !notes.has(id) && !notice) return;
     const text = pending.has(id) ? "保存待ち" : savedNotes.has(id) ? "保存済み" : "";
     statusStore.actions.sync({ message: notice || text });
   }
@@ -487,21 +488,21 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     event.preventDefault();
     desktop.showNoteMenu(undefined, { groups });
   };
-  desktop.onFlushNotes(async () => {
+  async function flushAll() {
     while (pending.size) if (!await flush(true)) return false;
     return true;
-  });
+  }
   // 別アプリへ移るときは非同期で保存を始め、非表示になったらバックグラウンド遅延を避けて一気に書き切る。
   window.addEventListener("blur", () => { if (pending.size && !workspace.composing()) flush(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden && pending.size && !workspace.composing()) flush(true); });
 
-  workspace.enableTabs({
+  const tabSource = {
     title: tabTitle,
     exists,
-    open: (group, id, focus) => { open(id, undefined, focus, group).catch(report); },
-    closed: id => { discardIfEmpty(id).catch(report); },
-    newNote: () => command("new-note"),
-  });
+    open: (group: Group, id: string, focus: boolean) => { open(id, undefined, focus, group).catch(report); },
+    closed: (id: string) => { discardIfEmpty(id).catch(report); },
+    newNote: () => { command("new-note"); },
+  };
   workspace.onActiveDocumentChange(updateSelection);
   workspace.onActiveDocumentChange(updateSaveStatus);
   workspace.activeView().contentDOM.inert = true;
@@ -509,7 +510,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     const result = await desktop.notes("list") as NoteListResult;
     return result.empty ? await desktop.notes("list", await seeds()) as NoteListResult : result;
   };
-  load().then(async (result: NoteListResult) => {
+  const ready = load().then(async (result: NoteListResult) => {
     skipped = result.skipped;
     for (const { text, ...item } of result.notes) notes.set(item.id, text === undefined ? item : { ...item, preview: textPreview(text) });
     groups.push(...result.groups);
@@ -541,7 +542,8 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
   });
 
   return {
-    ui, command, changed, updateSelection,
+    ui, command, changed, updateSelection, tabSource, flushAll, ready,
+    has: exists,
     openTitle(title: string) {
       const candidate = [...notes.values()].find(item => displayTitle(item) === title);
       if (!candidate) return false;

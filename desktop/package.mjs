@@ -72,7 +72,16 @@ try {
     ...(mac ? {
       icon: prepareMacIcon(staging),
       // 未指定だと macOS が英語として扱うため、システム言語に合わせて標準メニューなどを日本語にする。
-      extendInfo: { CFBundleDevelopmentRegion: "ja", CFBundleLocalizations: ["ja", "en"] },
+      extendInfo: {
+        CFBundleDevelopmentRegion: "ja",
+        CFBundleLocalizations: ["ja", "en"],
+        CFBundleDocumentTypes: [{
+          CFBundleTypeName: "Markdown Document",
+          CFBundleTypeRole: "Editor",
+          LSHandlerRank: "Alternate",
+          CFBundleTypeExtensions: ["md", "markdown"],
+        }],
+      },
       osxSign: {
         identity: "-",
         identityValidation: false,

@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 contextBridge.exposeInMainWorld("poemDesktop", {
   platform: process.platform,
@@ -16,6 +16,19 @@ contextBridge.exposeInMainWorld("poemDesktop", {
   },
   notes(command, ...args) {
     return ipcRenderer.invoke("notes", command, ...args);
+  },
+  externalFiles(command, ...args) {
+    return ipcRenderer.invoke("external-files", command, ...args);
+  },
+  openDroppedFile(file) {
+    let resolved = "";
+    try { resolved = webUtils.getPathForFile(file) || ""; }
+    catch { resolved = ""; }
+    if (!resolved) return Promise.resolve(null);
+    return ipcRenderer.invoke("external-files-drop", resolved);
+  },
+  onOpenExternalEntry(listener) {
+    ipcRenderer.on("open-external-entry", (_event, entry) => listener(entry));
   },
   showNoteMenu(id, context) {
     ipcRenderer.send("note-menu", id, context);
@@ -38,9 +51,9 @@ contextBridge.exposeInMainWorld("poemDesktop", {
   },
   onFlushNotes(listener) {
     ipcRenderer.on("flush-notes", async () => {
-      let success = false;
-      try { success = await listener(); }
-      finally { ipcRenderer.send("notes-flushed", success); }
+      let result = false;
+      try { result = await listener(); }
+      finally { ipcRenderer.send("notes-flushed", result); }
     });
   },
 });

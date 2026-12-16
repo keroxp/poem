@@ -20,7 +20,7 @@ export function buildEditor(dev = false) {
 // main.cjs が読む build-info.json を含むアプリのソースを appDir に置く。
 export function stageApp(appDir, buildInfo) {
   mkdirSync(appDir, { recursive: true });
-  for (const file of ["main.cjs", "preload.cjs", "notes.cjs", "wallpaper.cjs"]) cpSync(path.join(here, file), path.join(appDir, file));
+  for (const file of ["main.cjs", "preload.cjs", "notes.cjs", "wallpaper.cjs", "external-files.cjs"]) cpSync(path.join(here, file), path.join(appDir, file));
   // 配布ツールは別のリポジトリから同期的に stageApp を呼ぶ。
   // pnpm のリンクを持ち出さず、メインプロセス用の依存だけをまとめる。
   if (process.platform === "darwin" && !buildInfo.worktreeId) {

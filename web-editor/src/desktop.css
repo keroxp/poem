@@ -63,6 +63,15 @@
 .desktop .status .sidebar-toggle { width: var(--control-size-inline); height: var(--control-size-inline); min-height: var(--control-size-inline); }
 .desktop .status .status-button { width: var(--control-size-inline); height: var(--control-size-inline); min-height: var(--control-size-inline); }
 .desktop .status .status-button[hidden] { display: none; }
+.status-mode {
+  padding: 1px 6px;
+  border: var(--divider-width) solid var(--border);
+  border-radius: var(--theme-control-radius);
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+.status-mode[hidden] { display: none; }
 
 .desktop-sidebar {
   grid-column: 1;
@@ -361,6 +370,15 @@
   white-space: nowrap;
   cursor: pointer;
 }
+.desktop-tab-dirty {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-inline-end: 2px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.desktop-tab-dirty[hidden] { display: none; }
 .desktop-tab-close {
   display: grid;
   place-items: center;

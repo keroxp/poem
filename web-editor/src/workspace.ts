@@ -30,7 +30,7 @@ export interface Group {
   saved: Map<string, Saved>;
 }
 
-/** タブの表示と操作を文書一覧(library.ts)に任せるための口。 */
+/** タブの表示と操作を文書一覧(library.ts)や一時文書(external-docs.ts)に任せるための口。 */
 export interface TabSource {
   title(id: string): string;
   exists(id: string): boolean;
@@ -39,6 +39,14 @@ export interface TabSource {
   /** どのペインのタブにも残っていない文書になったとき。 */
   closed(id: string): void;
   newNote(): void;
+  /** 一時タブ(再起動時に復元しない外部ファイルなど)か。 */
+  temporary?(id: string): boolean;
+  /** 未保存の変更があるか(タブの未保存マーク用)。 */
+  dirty?(id: string): boolean;
+  /** タブのツールチップ文字列(フルパスなど)。 */
+  tooltip?(id: string): string | undefined;
+  /** 最後のタブを閉じる前の確認(未保存確認など)。false を返すと閉じない。 */
+  canClose?(id: string): Promise<boolean> | boolean;
 }
 
 interface Options {
@@ -60,6 +68,7 @@ const storageKey = "poem-editor-layout";
 
 export function createWorkspace({ extensions, rows, mode: initialMode = "outline", splitTitle, toolbar = false }: Options) {
   const models = new Map<string, EditorState>();
+  const closingTabs = new Set<string>();
   const activeListeners = new Set<(change: "pane" | "document") => void>();
   const documentListeners = new Set<() => void>();
   const groups = new Map<string, Group>();
@@ -196,12 +205,17 @@ export function createWorkspace({ extensions, rows, mode: initialMode = "outline
   let dropMark: { group: Group; id: string; side: "before" | "after" } | undefined;
   let dropTarget: Group | undefined;
 
-  const tabRows = (group: Group): TabRow[] => visibleTabs(group).map(id => ({
-    id, title: source!.title(id), selected: group.doc === id, preview: group.preview === id,
-    drop: dropMark && dropMark.group === group && dropMark.id === id ? dropMark.side : "",
-    dragging: !!dragging && dragging.group === group && dragging.id === id && !dragImage,
-    dragImage: !!dragImage && dragImage.group === group && dragImage.id === id,
-  }));
+  const tabRows = (group: Group): TabRow[] => visibleTabs(group).map(id => {
+    const title = source!.title(id);
+    return {
+      id, title, tooltip: source!.tooltip?.(id) ?? title,
+      selected: group.doc === id, preview: group.preview === id,
+      dirty: Boolean(source!.dirty?.(id)), external: Boolean(source!.temporary?.(id)),
+      drop: dropMark && dropMark.group === group && dropMark.id === id ? dropMark.side : "",
+      dragging: !!dragging && dragging.group === group && dragging.id === id && !dragImage,
+      dragImage: !!dragImage && dragImage.group === group && dragImage.id === id,
+    };
+  });
 
   /** ペインのタブ・空かどうか・ドロップ先の印を、表示の状態へ写す。 */
   function renderTabs(group: Group) {
@@ -393,11 +407,33 @@ export function createWorkspace({ extensions, rows, mode: initialMode = "outline
     save();
   }
 
-  function closeTab(group: Group, id: string) {
-    if (!group.tabs.includes(id)) return;
+  function finishCloseTab(group: Group, id: string) {
+    if (!leaves().includes(group) || !group.tabs.includes(id)) return;
     leave(group, id);
     save();
-    if (!isOpen(id)) source?.closed(id);
+    if (!isOpen(id)) {
+      if (source?.temporary?.(id)) models.delete(id);
+      source?.closed(id);
+    }
+  }
+
+  function closeTab(group: Group, id: string) {
+    if (!group.tabs.includes(id)) return;
+    const openCount = leaves().filter(pane => pane.tabs.includes(id)).length;
+    if (openCount === 1 && source?.canClose) {
+      if (closingTabs.has(id)) return;
+      const decision = source.canClose(id);
+      if (decision instanceof Promise) {
+        closingTabs.add(id);
+        decision.then(ok => {
+          closingTabs.delete(id);
+          if (ok) finishCloseTab(group, id);
+        }).catch(() => { closingTabs.delete(id); });
+        return;
+      }
+      if (!decision) return;
+    }
+    finishCloseTab(group, id);
   }
 
   function open(group: Group, id: string, focus: boolean) {
@@ -516,10 +552,12 @@ export function createWorkspace({ extensions, rows, mode: initialMode = "outline
     if (restoring || !source) return;
     const saved = serializeTree(tree(), id => {
       const group = groups.get(id)!;
+      // 一時タブ(外部 Markdown など)は再起動後に復元しない。
+      const tabs = group.tabs.filter(tab => !source!.temporary?.(tab));
       return {
-        tabs: group.tabs,
-        doc: group.tabs.includes(group.doc) ? group.doc : undefined,
-        preview: group.preview && group.tabs.includes(group.preview) ? group.preview : undefined,
+        tabs,
+        doc: tabs.includes(group.doc) ? group.doc : tabs[0],
+        preview: group.preview && tabs.includes(group.preview) ? group.preview : undefined,
       };
     });
     try {
@@ -633,6 +671,7 @@ export function createWorkspace({ extensions, rows, mode: initialMode = "outline
     undo: (view: EditorView) => runHistory(view, undo),
     redo: (view: EditorView) => runHistory(view, redo),
     enableTabs(tabSource: TabSource) { source = tabSource; renderAllTabs(); },
+    refreshTabs: renderAllTabs,
     updateTabTitle(id: string, label: string) {
       void label;
       for (const group of leaves()) if (group.tabs.includes(id)) renderTabs(group);

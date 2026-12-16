@@ -19,6 +19,7 @@ import "./list.css";
 import "./dialog.css";
 import { attributeDialog } from "./attribute-dialog.ts";
 import { installEditorSettings } from "./settings.ts";
+import { installExternalDocs, type ExternalDocs } from "./external-docs.ts";
 import { installLibrary } from "./library.ts";
 import { wordMouseSelection } from "./words.ts";
 import { outlineStore } from "./store/outline.ts";
@@ -245,6 +246,7 @@ function installSidebarLayout() {
 
 let outlineView: ReturnType<typeof installOutlineView> | null | undefined;
 let library: ReturnType<typeof installLibrary> | undefined;
+let externalDocs: ExternalDocs | undefined;
 
 function updateStatusTitles() {
   function title(label: string, id: string) {
@@ -262,7 +264,8 @@ function updateStatus(view: EditorView) {
   const { doc, selection } = view.state;
   const head = selection.main.head;
   const line = doc.lineAt(head);
-  statusStore.actions.sync(cursorStatus(line.number, head - line.from + 1, doc.lines, modeOf(view.state) === "outline"));
+  const md = Boolean(externalDocs?.has(workspace.activeGroup().doc));
+  statusStore.actions.sync(cursorStatus(line.number, head - line.from + 1, doc.lines, modeOf(view.state) === "outline", md));
 }
 
 const toolbars = new WeakMap<EditorView, ReturnType<typeof createToolbarStore>>();
@@ -583,10 +586,13 @@ bindings.subscribe(updateStatusTitles);
 
 // 本文の変更は文書ごとに1回だけ届く(同じ文書を複数のペインで開いていても)。
 workspace.onModelChange((id, state, tr) => {
-  if (library) {
-    const before = tr.startState.field(note), current = state.field(note);
-    if (tr.docChanged || before.rows !== current.rows || before.inline !== current.inline || modeOf(tr.startState) !== modeOf(state)) library.changed(id, state);
+  const before = tr.startState.field(note), current = state.field(note);
+  const edited = tr.docChanged || before.rows !== current.rows || before.inline !== current.inline;
+  if (externalDocs?.has(id)) {
+    if (edited) externalDocs.changed(id, state);
+    return;
   }
+  if (library && (edited || modeOf(tr.startState) !== modeOf(state))) library.changed(id, state);
 });
 
 // 操作中のペイン、またはそのペインで表示する文書が変わったとき。
@@ -619,10 +625,44 @@ const settings = desktop ? installEditorSettings(workspace, desktop, bindings, {
     layoutApi?.setBackdropChecked(active);
   },
 }) : null;
+if (desktop?.externalFiles) {
+  externalDocs = installExternalDocs({
+    desktop: desktop as PoemDesktop & Required<Pick<PoemDesktop, "externalFiles">>, workspace,
+  });
+}
 if (desktop?.notes) {
   library = installLibrary({
     desktop: desktop as PoemDesktop & Required<Pick<PoemDesktop, "notes">>, workspace,
     seeds: async () => import.meta.env.DEV ? (await import("./sample.ts")).sampleNotes() : [blankNote],
+  });
+  const libTabs = library.tabSource;
+  workspace.enableTabs({
+    title: id => externalDocs?.has(id) ? externalDocs.title(id) : libTabs.title(id),
+    exists: id => Boolean(externalDocs?.has(id) || libTabs.exists(id)),
+    open: (group, id, focus) => {
+      if (externalDocs?.has(id)) externalDocs.openTab(group, id, focus);
+      else libTabs.open(group, id, focus);
+    },
+    closed: id => {
+      if (externalDocs?.has(id)) externalDocs.closed(id);
+      else libTabs.closed(id);
+    },
+    newNote: () => libTabs.newNote(),
+    temporary: id => Boolean(externalDocs?.has(id)),
+    dirty: id => Boolean(externalDocs?.dirty(id)),
+    tooltip: id => externalDocs?.has(id) ? externalDocs.tooltip(id) : libTabs.title(id),
+    canClose: id => externalDocs?.has(id) ? externalDocs.canClose(id) : true,
+  });
+  desktop.onFlushNotes(async () => {
+    const flushed = await library!.flushAll();
+    if (!flushed) return false;
+    if (externalDocs && !await externalDocs.confirmBeforeQuit()) return "canceled";
+    return true;
+  });
+  desktop.onOpenExternalEntry?.(entry => {
+    void (library?.ready ?? Promise.resolve()).then(() => {
+      if (!modalOpen()) externalDocs?.openEntry(entry);
+    });
   });
 }
 
@@ -722,6 +762,29 @@ desktop?.onEditCommand((command, id, arg) => {
   if (command.startsWith("view:")) {
     layoutApi?.toggleView(command.slice("view:".length));
     return;
+  }
+  if (command === "open-markdown") {
+    void externalDocs?.openPicker();
+    return;
+  }
+  if (command === "save-as-markdown") {
+    const activeDoc = workspace.activeGroup().doc;
+    if (!modalOpen() && externalDocs?.has(activeDoc)) void externalDocs.saveAs(activeDoc);
+    return;
+  }
+  if (command === "save-notes") {
+    const activeDoc = workspace.activeGroup().doc;
+    if (externalDocs?.has(activeDoc)) {
+      if (!modalOpen()) void externalDocs.save(activeDoc);
+      return;
+    }
+  }
+  if (command === "reveal-note") {
+    const target = id ?? workspace.activeGroup().doc;
+    if (externalDocs?.has(target)) {
+      if (!modalOpen()) void externalDocs.reveal(target);
+      return;
+    }
   }
   if (library?.command(command, id, arg)) return;
   if (command.startsWith("copy-body:")) {

@@ -8,6 +8,7 @@ export interface DialogItem {
   message: string;
   confirmLabel: string;
   cancelLabel: string;
+  secondaryLabel: string;
   destructive: boolean;
   /** link: 表示する文字、ruby: 対象の文字。 */
   label: string;

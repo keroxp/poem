@@ -6,8 +6,11 @@ import { initialToolbar, type ToolbarState } from "./toolbar.ts";
 export interface TabRow {
   id: string;
   title: string;
+  tooltip: string;
   selected: boolean;
   preview: boolean;
+  dirty: boolean;
+  external: boolean;
   /** ドロップの挿入線。タブの前か後ろ。 */
   drop: "" | "before" | "after";
   dragging: boolean;

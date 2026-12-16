@@ -24,7 +24,7 @@ test("Markdown に変換する", () => {
     "",
     "平文と**太**字と*斜*体",
     "",
-    "<ruby>漢字<rt>かんじ</rt></ruby>と<span style=\"text-emphasis: filled\">傍点</span>",
+    "漢字《かんじ》と<span style=\"text-emphasis: filled\">傍点</span>",
     "",
     "> 引用",
     "",
@@ -75,7 +75,7 @@ test("前後の空白は記号の外へ出す", () => {
 
 test("ルビとリンクは装飾の境目で分けない", () => {
   const ruby = [row("t"), row("漢字", undefined, [span("ruby", 0, 2, "かんじ"), span("bold", 0, 1)])];
-  assert.equal(toMarkdown(ruby), "# t\n\n<ruby>**漢**字<rt>かんじ</rt></ruby>\n");
+  assert.equal(toMarkdown(ruby), "# t\n\n｜**漢**字《かんじ》\n");
   assert.equal(toScrapbox(ruby), "t\n｜[* 漢]字《かんじ》\n");
   const link = [row("t"), row("リンク", undefined, [span("link", 0, 3, "https://e.com"), span("bold", 0, 1)])];
   assert.equal(toMarkdown(link), "# t\n\n[**リ**ンク](https://e.com)\n");

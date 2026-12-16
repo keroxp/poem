@@ -60,7 +60,9 @@ const numberText = (style: NonNullable<Row["style"]>) => style.number !== undefi
 const codeLines = (rows: Row[], i: number) => {
   const style = rows[i]!.style!;
   const lines = [rows[i]!.text];
-  while (i + 1 < rows.length && rows[i + 1]!.style?.kind === "code" && rows[i + 1]!.style?.depth === style.depth) lines.push(rows[++i]!.text);
+  while (i + 1 < rows.length && rows[i + 1]!.style?.kind === "code" && rows[i + 1]!.style?.depth === style.depth && rows[i + 1]!.style?.lang === style.lang) {
+    lines.push(rows[++i]!.text);
+  }
   return { lines, last: i };
 };
 
@@ -79,14 +81,14 @@ const codeSpan = (text: string) => {
 };
 
 function markdownInline(row: Row): string {
-  const open: Open = (mark, value, inner) => {
+  const open: Open = (mark, value, inner, before) => {
     switch (mark) {
       case "bold": return padded(inner, core => `**${core}**`);
       case "italic": return padded(inner, core => `*${core}*`);
       case "strike": return padded(inner, core => `~~${core}~~`);
       case "underline": return `<u>${inner}</u>`;
       case "emphasis": return `<span style="text-emphasis: filled">${inner}</span>`;
-      case "ruby": return typeof value === "string" ? `<ruby>${inner}<rt>${escapeHtml(value)}</rt></ruby>` : inner;
+      case "ruby": return typeof value === "string" ? rubyText(inner, value, before) : inner;
       // メモ間のリンク(poem://)は、貼り付け先では開けないので、文字だけにする。
       case "link": return typeof value === "string" && !value.startsWith("poem:") ? `\u0001[${inner}](${markdownUrl(value)})` : inner;
       default: return inner;
@@ -98,7 +100,6 @@ function markdownInline(row: Row): string {
   return out.replace(/!\u0001/g, "\\!").replace(/\u0001/g, "");
 }
 
-const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const markdownUrl = (url: string) => /[\s()<>]/.test(url) ? `<${url.replace(/[<>]/g, encodeURIComponent)}>` : url;
 
 // 行頭に来ると記法として読まれる文字を、逃がす。

@@ -3,6 +3,7 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, shell } = require("electron");
 
+const { ExternalFiles, isMarkdownPath } = require("./external-files.cjs");
 const { Notes } = require("./notes.cjs");
 const { Wallpaper } = require("./wallpaper.cjs");
 
@@ -18,6 +19,9 @@ const linuxIcon = process.platform === "linux"
   : undefined;
 let updater;
 let editorWindow;
+let rendererReady = false;
+const pendingOpenFiles = [];
+const externalFiles = new ExternalFiles();
 let closing;
 let closeTimer;
 let askingDiscard = false;
@@ -324,12 +328,16 @@ function registerNotes() {
     template.push({ label: "削除", click: send("wallpaper:remove") });
     Menu.buildFromTemplate(template).popup({ window: editorWindow });
   });
-  ipcMain.on("notes-flushed", async (event, success) => {
+  ipcMain.on("notes-flushed", async (event, result) => {
     if (!fromEditor(event) || !closing) return;
     const action = closing;
     closing = undefined;
     clearTimeout(closeTimer);
-    if (success !== true) {
+    if (result === "canceled") {
+      updater?.cancelInstall();
+      return;
+    }
+    if (result !== true) {
       await confirmDiscard(action);
       return;
     }
@@ -342,6 +350,82 @@ function registerNotes() {
       requestClose("quit");
     }
   });
+}
+
+function registerExternalFiles() {
+  const operations = {
+    async pick() {
+      if (!editorWindow) return null;
+      const { canceled, filePaths } = await dialog.showOpenDialog(editorWindow, {
+        title: "Markdown を開く",
+        properties: ["openFile", "multiSelections"],
+        filters: [{ name: "Markdown", extensions: ["md", "markdown"] }],
+      });
+      if (canceled || !filePaths.length) return null;
+      const opened = [];
+      for (const filePath of filePaths) {
+        if (isMarkdownPath(filePath)) opened.push(await externalFiles.openPath(filePath));
+      }
+      return opened;
+    },
+    save: (id, text, force = false) => externalFiles.save(id, text, Boolean(force)),
+    async saveAs(id, text) {
+      if (!editorWindow || !externalFiles.has(id)) return { canceled: true };
+      const { canceled, filePath } = await dialog.showSaveDialog(editorWindow, {
+        title: "別名で保存",
+        defaultPath: externalFiles.path(id),
+        filters: [{ name: "Markdown", extensions: ["md", "markdown"] }],
+      });
+      if (canceled || !filePath) return { canceled: true };
+      const target = isMarkdownPath(filePath) ? filePath : `${filePath}.md`;
+      return externalFiles.saveAs(id, target, text);
+    },
+    reveal: id => {
+      const target = externalFiles.path(id);
+      if (target) shell.showItemInFolder(target);
+    },
+    close: id => externalFiles.close(id),
+    pauseClose: () => {
+      clearTimeout(closeTimer);
+    },
+  };
+  ipcMain.handle("external-files", (event, command, ...args) => {
+    if (!fromEditor(event) || !Object.hasOwn(operations, command)) throw new Error("Invalid external file operation");
+    if (command === "pauseClose") return operations.pauseClose();
+    return externalFiles.run(() => operations[command](...args));
+  });
+  // ドラッグ&ドロップは preload 内の webUtils.getPathForFile 経由の専用口だけ許可する。
+  ipcMain.handle("external-files-drop", (event, filePath) => {
+    if (!fromEditor(event) || !isMarkdownPath(filePath)) throw new Error("Invalid dropped file");
+    return externalFiles.run(() => externalFiles.openPath(filePath));
+  });
+}
+
+function sendOpenedFile(filePath) {
+  if (!editorWindow || !rendererReady || editorWindow.webContents.isDestroyed()) return;
+  externalFiles.run(() => externalFiles.openPath(filePath)).then(entry => {
+    if (editorWindow && rendererReady && !editorWindow.webContents.isDestroyed()) {
+      editorWindow.webContents.send("open-external-entry", entry);
+    }
+  }).catch(error => console.error("Could not open Markdown file", error));
+}
+
+function queueOpenFile(filePath) {
+  if (!isMarkdownPath(filePath)) return;
+  if (editorWindow && rendererReady && !editorWindow.webContents.isDestroyed()) {
+    sendOpenedFile(filePath);
+    if (editorWindow.isMinimized()) editorWindow.restore();
+    editorWindow.focus();
+  } else {
+    pendingOpenFiles.push(filePath);
+  }
+}
+
+function flushOpenFiles() {
+  if (!editorWindow || !rendererReady || editorWindow.webContents.isDestroyed()) return;
+  while (pendingOpenFiles.length) {
+    sendOpenedFile(pendingOpenFiles.shift());
+  }
 }
 
 function setMenu() {
@@ -377,7 +461,10 @@ function setMenu() {
       label: "ファイル",
       submenu: [
         edit("新規メモ", "new-note", "CmdOrCtrl+N"),
+        edit("Markdown を開く…", "open-markdown", "CmdOrCtrl+O"),
+        { type: "separator" },
         edit("保存", "save-notes", "CmdOrCtrl+S"),
+        edit("別名で保存…", "save-as-markdown"),
         edit("タブを閉じる", "close-tab", "CmdOrCtrl+W"),
         { type: "separator" },
         edit("ファイルを表示", "reveal-note"),
@@ -473,7 +560,18 @@ function createWindow(background = false) {
     },
   });
   editorWindow = window;
+  rendererReady = false;
   allowClose = false;
+  window.webContents.on("did-start-navigation", (_event, _url, isInPlace, isMainFrame) => {
+    if (isMainFrame && !isInPlace) {
+      rendererReady = false;
+      externalFiles.clear();
+    }
+  });
+  window.webContents.on("did-finish-load", () => {
+    rendererReady = true;
+    flushOpenFiles();
+  });
   window.on("close", event => {
     if (allowClose || window.webContents.isCrashed()) return;
     event.preventDefault();
@@ -481,8 +579,10 @@ function createWindow(background = false) {
   });
   window.on("closed", () => {
     editorWindow = undefined;
+    rendererReady = false;
     closing = undefined;
     clearTimeout(closeTimer);
+    externalFiles.clear();
   });
   window.on("page-title-updated", event => event.preventDefault());
   // 開発時はViteのフルリロード(同じオリジンへの再読み込み)だけ許す。
@@ -510,7 +610,21 @@ function createWindow(background = false) {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
+  for (const arg of process.argv.slice(1)) {
+    if (!arg.startsWith("-") && isMarkdownPath(arg) && existsSync(arg)) pendingOpenFiles.push(path.resolve(arg));
+  }
+  app.on("open-file", (event, filePath) => {
+    event.preventDefault();
+    queueOpenFile(filePath);
+    if (app.isReady() && !editorWindow) createWindow();
+  });
+  app.on("second-instance", (_event, argv, workingDirectory) => {
+    const base = workingDirectory || process.cwd();
+    for (const arg of argv.slice(1)) {
+      if (arg.startsWith("-") || !isMarkdownPath(arg)) continue;
+      const resolved = path.resolve(base, arg);
+      if (existsSync(resolved)) queueOpenFile(resolved);
+    }
     if (!editorWindow) createWindow();
     else {
       if (editorWindow.isMinimized()) editorWindow.restore();
@@ -524,6 +638,7 @@ if (!app.requestSingleInstanceLock()) {
     registerOutlineShortcuts();
     registerViewMenu();
     registerNotes();
+    registerExternalFiles();
     if (mac && app.isPackaged && !build.worktreeId &&
         existsSync(path.join(process.resourcesPath, "app-update.yml")) &&
         require("./updater.cjs").hasTeamSignature(process.execPath)) {

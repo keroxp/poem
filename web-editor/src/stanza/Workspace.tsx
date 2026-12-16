@@ -77,9 +77,11 @@ const Pane = (props: Props<{ pane: PaneState; toolbar: boolean; x: number; y: nu
           <div class="desktop-tabs" role="tablist" aria-label="開いている文書" hidden={view.bind.tabsHidden}>
             {tabs.map(tab => (
               <div class="desktop-tab" role="tab" draggable="true" aria-selected={tab.bind.selected} data-preview={tab.bind.preview}
+                data-dirty={tab.bind.dirty} data-external={tab.bind.external}
                 data-drop={tab.bind.drop} data-dragging={tab.bind.dragging} data-drag-image={tab.bind.dragImage}
                 onDblClick={pin} onAuxClick={aux} onDragStart={dragStart} onDragOver={dragOver} onDrop={drop}>
-                <button type="button" class="desktop-tab-title" onClick={click}>{tab.bind.title}</button>
+                <button type="button" class="desktop-tab-title" title={tab.bind.tooltip} onClick={click}>{tab.bind.title}</button>
+                <span class="desktop-tab-dirty" aria-hidden="true" hidden={tab.bind.dirty.not()} />
                 <button type="button" class="desktop-tab-close bar-button" aria-label="タブを閉じる" title="タブを閉じる" onClick={close}>{icon("plus")}</button>
               </div>
             ))}

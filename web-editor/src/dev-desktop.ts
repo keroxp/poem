@@ -157,7 +157,7 @@ export function installDevDesktop() {
       ["Finderで表示", "reveal-note"], null, ["ゴミ箱に入れる", "trash-note"],
     ] : context.group !== undefined ? [
       ["新規メモ", "new-note-in-group"], ["名前を変更…", "rename-group"], null, ["グループを削除…", "delete-group"],
-    ] : [["新規グループ", "new-group"], ["Finderで表示", "reveal-library"]];
+    ] : [["新規グループ", "new-group"], ["Markdown を開く…", "open-markdown"], ["Finderで表示", "reveal-library"]];
     popupMenu(rootItems, item => emit(item[1], id ?? context.group, item[2]), moveItems);
   }
 
@@ -217,12 +217,94 @@ export function installDevDesktop() {
   addEventListener("keydown", event => {
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.defaultPrevented) return;
     const inSidebar = event.composedPath().some(node => node instanceof Element && node.classList.contains("desktop-sidebar"));
-    const command = ({ ",": "settings", s: "save-notes", n: "new-note" } as Record<string, string>)[event.key.toLowerCase()]
-      ?? (inSidebar && event.key.toLowerCase() === "z" ? (event.shiftKey ? "redo" : "undo") : undefined);
+    const key = event.key.toLowerCase();
+    const command = ({ ",": "settings", s: "save-notes", n: "new-note", o: "open-markdown" } as Record<string, string>)[key]
+      ?? (inSidebar && key === "z" ? (event.shiftKey ? "redo" : "undo") : undefined);
     if (!command || (event.shiftKey && command !== "redo")) return;
     event.preventDefault();
     emit(command);
   });
+
+  // ブラウザ確認用の外部 Markdown ファイルモック。
+  const sampleMarkdown = [
+    "---",
+    "title: 一時編集サンプル",
+    "draft: true",
+    "---",
+    "",
+    "# Markdown 一時編集のサンプル",
+    "",
+    "Poem のテーマと文字組みのまま、生の `.md` ファイルを**一時タブ**で編集できます。",
+    "*斜体*、~~取り消し線~~、`インラインコード`、[リンク](https://example.com) に対応します。",
+    "",
+    "## リストと引用",
+    "",
+    "- サイドバーのライブラリには追加されません",
+    "- Frontmatter やテーブルも変換ロスなしで保持します",
+    "  - [ ] タスクリストもそのまま編集可能",
+    "",
+    "> 思いついたことを書き留め、必要なところだけ手早く整えて保存できます。",
+    "",
+    "### コードブロック",
+    "",
+    "```ts",
+    "const greeting = (name: string) => `Hello, ${name}!`;",
+    "```",
+    "",
+    "| 項目 | 状態 |",
+    "| --- | --- |",
+    "| Frontmatter | 保持 |",
+    "| テーブル | 保持 |",
+    "",
+  ].join("\n");
+  const extFiles = new Map<string, { id: string; name: string; path: string; text: string }>();
+  const openEntryListeners: ((entry: { id: string; name: string; path: string; text: string }) => void)[] = [];
+  const openTextMock = (name: string, text: string) => {
+    const id = `md:${crypto.randomUUID()}`;
+    const entry = { id, name, path: `/mock/${name}`, text };
+    extFiles.set(id, entry);
+    return entry;
+  };
+  const externalFiles: Record<string, (...args: any[]) => unknown> = {
+    pick() {
+      return new Promise(resolve => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = ".md,.markdown,text/markdown";
+        input.multiple = true;
+        input.onchange = async () => {
+          const files = Array.from(input.files ?? []);
+          if (!files.length) { resolve(null); return; }
+          const opened = [];
+          for (const file of files) opened.push(openTextMock(file.name, await file.text()));
+          resolve(opened);
+        };
+        input.oncancel = () => resolve(null);
+        input.click();
+      });
+    },
+    openText: (name: string, text: string) => openTextMock(name, text),
+    save(id: string, text: string) {
+      const entry = extFiles.get(id);
+      if (!entry) throw new Error("Unknown external file");
+      entry.text = text;
+      console.info(`[dev-desktop] externalFiles.save: ${entry.path} (${text.length} chars)`);
+      return { saved: true, name: entry.name, path: entry.path };
+    },
+    saveAs(id: string, text: string) {
+      const entry = extFiles.get(id);
+      if (!entry) return { canceled: true };
+      entry.text = text;
+      console.info(`[dev-desktop] externalFiles.saveAs: ${entry.path}`);
+      return { saved: true, name: entry.name, path: entry.path };
+    },
+    reveal(id: string) {
+      const entry = extFiles.get(id);
+      console.info(`[dev-desktop] reveal external: ${entry?.path ?? id}`);
+    },
+    close(id: string) { extFiles.delete(id); return true; },
+    pauseClose() {},
+  };
 
   const desktop: PoemDesktop = {
     // ?update で配布版のボタンを試す。ダウンロードも再起動も行わない。
@@ -243,6 +325,9 @@ export function installDevDesktop() {
     setViewMenu() {},
     setAppearance(source: string, background?: string) { console.debug("[dev-desktop] setAppearance", source, background); },
     notes: async (command: string, ...args: unknown[]) => notes[command]!(...args),
+    externalFiles: async (command: string, ...args: unknown[]) => externalFiles[command]!(...args),
+    openDroppedFile: async (file: File) => openTextMock(file.name, await file.text()),
+    onOpenExternalEntry: listener => { openEntryListeners.push(listener); },
     showNoteMenu,
     showBackdropMenu,
     showWallpaperItemMenu,
@@ -252,5 +337,11 @@ export function installDevDesktop() {
   window.poemDesktop = desktop;
   root.mount(DevMenu, document.body);
   document.title = `${document.title} (dev)`;
-  console.info("[dev-desktop] OS連携をモックして起動しました。無効化: ?desktop=off");
+  if (params.has("md")) {
+    setTimeout(() => {
+      const entry = openTextMock("sample.md", sampleMarkdown);
+      openEntryListeners.forEach(listener => listener(entry));
+    }, 50);
+  }
+  console.info("[dev-desktop] OS連携をモックして起動しました。無効化: ?desktop=off / 一時MDサンプル: ?md");
 }
