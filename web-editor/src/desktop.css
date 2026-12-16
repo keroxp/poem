@@ -520,6 +520,8 @@
   background: var(--paper);
 }
 .desktop .editor-group-header .desktop-tabs { margin-inline: 0; }
+/* タブ同士・端とタブの間は詰めたまま、追加ボタンだけ最後のタブから離す(タブ列が見えているときのみ)。 */
+.desktop .editor-group-header > .desktop-tabs:not([hidden]) + [data-new-note] { margin-inline-start: 6px; }
 .editor-group-header > .editor-split-button { margin-inline-start: auto; }
 .desktop .editor-group[data-edge-top] > .editor-group-header { height: var(--top-band); -webkit-app-region: drag; }
 /* サイドバーを閉じたときは、固定したボタンの分だけ角のペインの見出しを空ける。ドラッグ領域にはしない。 */
