@@ -245,8 +245,28 @@ export function readRow(state: EditorState, number: number): Required<Row> {
   return { text, style: lineStyle(rows, from), spans };
 }
 
-export function readRows(state: EditorState, from: number, to: number) {
-  return Array.from({ length: to - from }, (_, index) => readRow(state, from + index));
+// 行ごとに範囲の集合を引き直さず、各集合を1回だけたどって行へ振り分ける(長い文書の保存で使う)。
+export function readRows(state: EditorState, from: number, to: number): Required<Row>[] {
+  if (to <= from) return [];
+  const { doc } = state;
+  const { rows, inline } = state.field(note);
+  const start = doc.line(from).from, end = doc.line(to - 1).to;
+  const styles = new Map<number, RowStyle>();
+  rows.between(start, end, (at, _end, value) => { styles.set(at, value.style); });
+  const spans: Span[][] = Array.from({ length: to - from }, () => []);
+  for (const mark of marks) {
+    inline[mark].between(start, end, (a, b, value) => {
+      for (let line = doc.lineAt(Math.max(a, start)); ; line = doc.line(line.number + 1)) {
+        const x = Math.max(a, line.from), y = Math.min(b, line.to);
+        if (x < y) spans[line.number - from]!.push({ mark, from: x - line.from, to: y - line.from, value: value.value });
+        if (line.number >= to - 1 || b <= line.to + 1) break;
+      }
+    });
+  }
+  return spans.map((list, index) => {
+    const line = doc.line(from + index);
+    return { text: line.text, style: line.from === 0 ? plain : styles.get(line.from) ?? plain, spans: list };
+  });
 }
 
 export function sliceRow<T extends Row>(row: T, from: number, to = row.text.length): T {

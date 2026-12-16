@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Row } from "../src/note.ts";
-import { NoteFormatError, parseNote, serializeNote } from "../src/note-format.ts";
+import { NoteFormatError, parseNote, serializeInline, serializeNote } from "../src/note-format.ts";
 
 const head = "<!-- poem 1\nmode: outline\n-->\n";
 const doc = (title: string, rows: Row[]) => ({ header: [["mode", "outline"]] as [string, string][], title, rows });
@@ -263,4 +263,22 @@ test("lines starting with # that are not headings read as text, and a trailing s
   assert.throws(() => parseNote(head + "# 題\n## \n"), (error: unknown) => error instanceof NoteFormatError && error.line === 5);
   assert.throws(() => serializeNote(doc("題", [{ text: "x", style: { kind: "heading", depth: 1, level: 1 } }])), /Invalid heading/);
   assert.throws(() => serializeNote(doc("題", [{ text: "x", style: { kind: "heading", depth: 0, level: 4 } }])), /Invalid heading/);
+});
+
+test("rows without marks are written the same as through the slow path", () => {
+  const alphabet = [..."ab1.)-_#> \t\\*`{[<~+=!]|}あ漢😀 "];
+  let seed = 7;
+  const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let n = 0; n < 5000; n++) {
+    const text = Array.from({ length: Math.floor(random() * 8) }, () => alphabet[Math.floor(random() * alphabet.length)]).join("");
+    // 値が偽の装飾は書き出されないが、遅い経路を通らせる。
+    const slow = serializeInline({ text, spans: [{ mark: "bold", from: 0, to: 0, value: false }] });
+    assert.equal(serializeInline({ text }), slow, JSON.stringify(text));
+    assert.equal(serializeInline({ text, spans: [] }), slow, JSON.stringify(text));
+  }
+  for (const broken of ["a\nb", "a\rb", "\n", "\r", "a\r\nb"]) {
+    assert.throws(() => serializeInline({ text: broken }), /line breaks/);
+    assert.throws(() => serializeInline({ text: broken, spans: [] }), /line breaks/);
+    assert.throws(() => serializeNote(doc("題", [{ text: broken }])), /line breaks/);
+  }
 });

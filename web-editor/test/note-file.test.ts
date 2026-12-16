@@ -9,7 +9,8 @@ import storage from "../../desktop/notes.cjs";
 import type { Row } from "../src/note.ts";
 import type { NoteMode } from "../src/note.ts";
 import { createNote, noteMode, readRows } from "../src/note.ts";
-import { blankNote, bodyPreview, decodeNote, decodeNoteFile, encodeNote, noteIsEmpty, textNoteIsEmpty, textPreview } from "../src/note-file.ts";
+import { blankNote, bodyPreview, decodeNote, decodeNoteFile, encodeNote, encodeNoteAsync, noteIsEmpty, textNoteIsEmpty, textPreview } from "../src/note-file.ts";
+import { makeLongSample } from "../src/sample.ts";
 
 const makeState = (rows: Row[], mode: NoteMode = "outline") => {
   const { doc, extension } = createNote(rows);
@@ -251,4 +252,62 @@ test("saving takes the mode from the editor text and keeps the other header keys
   assert.equal(storage.compose("<!-- poem 1\n-->\n# 題\nトピック\n", id).text, `<!-- poem 1\nid: ${id}\n-->\n# 題\nトピック\n`);
   assert.throws(() => storage.compose("<!-- poem 1\nmode: bad\n-->\n# 題\n", id), /Invalid note mode/);
   assert.equal(storage.compose("<!-- poem 1\nmode: prose\n-->\n# 題\n本文\n", id).text, `<!-- poem 1\nid: ${id}\nmode: prose\n-->\n# 題\n本文\n`);
+});
+
+test("encodeNoteAsync matches encodeNote across chunked code blocks, abort, and urgent completion", async () => {
+  const rows: Row[] = [
+    { text: "チャンク検証" },
+    { text: "段落1" },
+    { text: "code-1", style: { kind: "code", depth: 0, lang: "js" } },
+    { text: "code-2 ```", style: { kind: "code", depth: 0, lang: "js" } },
+    { text: "code-3", style: { kind: "code", depth: 0, lang: "js" } },
+    { text: "段落2", spans: [{ mark: "bold", from: 0, to: 2, value: true }] },
+    { text: "項目", style: { kind: "text", depth: 1 } },
+    { text: "code-b1", style: { kind: "code", depth: 1 } },
+    { text: "code-b2", style: { kind: "code", depth: 1 } },
+    { text: "段落3" },
+    { text: "段落4" },
+  ];
+  const state = makeState(rows, "prose");
+  let yields = 0;
+  const asyncText = await encodeNoteAsync(state, {
+    chunkLines: 2,
+    yieldToMain: async () => { yields++; },
+  });
+  assert.equal(asyncText, encodeNote(state));
+  assert.ok(yields >= 2);
+
+  // タイトルのみの文書でも一致する。
+  const titleOnly = makeState([{ text: "題だけ" }]);
+  assert.equal(await encodeNoteAsync(titleOnly, { chunkLines: 2 }), encodeNote(titleOnly));
+
+  // 途中で中断されたら undefined を返し、残りのチャンクは処理しない。
+  let steps = 0;
+  const aborted = await encodeNoteAsync(state, {
+    chunkLines: 2,
+    shouldAbort: () => steps >= 1,
+    yieldToMain: async () => { steps++; },
+  });
+  assert.equal(aborted, undefined);
+  assert.equal(steps, 1);
+
+  // shouldYield が false になったら以降の譲りを省いて一気に完了する。
+  let urgentYields = 0;
+  const completed = await encodeNoteAsync(state, {
+    chunkLines: 2,
+    shouldYield: () => urgentYields === 0,
+    yieldToMain: async () => { urgentYields++; },
+  });
+  assert.equal(completed, encodeNote(state));
+  assert.equal(urgentYields, 1);
+
+  // 10万行サンプルでも encodeNote と完全一致する。
+  const longState = makeState(makeLongSample(), "outline");
+  let longYields = 0;
+  const longResult = await encodeNoteAsync(longState, {
+    chunkLines: 1500,
+    yieldToMain: async () => { longYields++; },
+  });
+  assert.equal(longResult, encodeNote(longState));
+  assert.ok(longYields > 50);
 });

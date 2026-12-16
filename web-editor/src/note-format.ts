@@ -113,6 +113,12 @@ function escapeUrl(url: string) {
 function inlineUnits(row: Row): Unit[] {
   const { text } = row;
   if (/[\r\n]/.test(text)) throw new Error("Row text cannot contain line breaks");
+  // 装飾のない行(大半)は、1文字ずつ集合を作らず逃がしだけを決める。
+  if (!row.spans?.length) {
+    const units: Unit[] = [];
+    for (const char of text) units.push({ text: char, literal: "\\*`{[<".includes(char) ? "\\" + char : char });
+    return units;
+  }
   const byMark = mergeSpans(row.spans ?? [], text.length);
   const active = (position: number) => new Set(toggles.filter(mark =>
     (byMark.get(mark) ?? []).some(span => span.from <= position && position < span.to)));
@@ -181,7 +187,11 @@ function renderUnits(units: Unit[]) {
   return out.join("");
 }
 
+// 逃がしが要らない行: 装飾がなく、記号・改行と先頭の空白・数字を含まない。
+const plainLine = /^(?:[^\\*`{[<~+=!\d\-_#> \t\r\n][^\\*`{[<~+=!\r\n]*)?$/u;
+
 export function serializeInline(row: Row) {
+  if (!row.spans?.length && plainLine.test(row.text)) return row.text;
   return renderUnits(inlineUnits(row));
 }
 
@@ -191,7 +201,8 @@ function checkNumber(number: number | undefined) {
   return number;
 }
 
-export function serializeNote({ header, title, rows }: NoteDocument, eol: "\n" | "\r\n" = "\n") {
+/** ヘッダーとタイトル行を書き出す。 */
+export function serializeHeader(header: Header, title: string): string[] {
   const lines = [formatLine];
   const seen = new Set<string>();
   for (const [key, value] of header) {
@@ -205,6 +216,12 @@ export function serializeNote({ header, title, rows }: NoteDocument, eol: "\n" |
   lines.push(headerEnd);
   const cleanTitle = title.replace(/[\r\n]+/g, " ");
   lines.push(cleanTitle ? `# ${cleanTitle}` : "#");
+  return lines;
+}
+
+/** 本文の行の列をファイル行の配列へ書き出す。コードブロックは途中で切らずに渡す。 */
+export function serializeRows(rows: readonly Row[]): string[] {
+  const lines: string[] = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]!;
     const style: RowStyle = row.style ?? { kind: "text", depth: 0 };
@@ -214,7 +231,11 @@ export function serializeNote({ header, title, rows }: NoteDocument, eol: "\n" |
       const block = [row.text];
       while (i + 1 < rows.length && rows[i + 1]!.style?.kind === "code" && rows[i + 1]!.style!.depth === depth) block.push(rows[++i]!.text);
       if (block.some(text => /[\r\n]/.test(text))) throw new Error("Row text cannot contain line breaks");
-      const longest = Math.max(0, ...block.flatMap(text => (text.match(/`+/g) ?? []).map(run => run.length)));
+      let longest = 0;
+      for (const text of block) {
+        const matches = text.match(/`+/g);
+        if (matches) for (const run of matches) if (run.length > longest) longest = run.length;
+      }
       const fence = "`".repeat(Math.max(3, longest + 1));
       const indent = " ".repeat(4 * depth);
       const lang = style.lang ?? "";
@@ -239,7 +260,11 @@ export function serializeNote({ header, title, rows }: NoteDocument, eol: "\n" |
       lines.push(" ".repeat(4 * (depth - 1)) + marker + (body ? " " + body : ""));
     }
   }
-  return lines.join(eol) + eol;
+  return lines;
+}
+
+export function serializeNote({ header, title, rows }: NoteDocument, eol: "\n" | "\r\n" = "\n") {
+  return [...serializeHeader(header, title), ...serializeRows(rows)].join(eol) + eol;
 }
 
 // ---------------------------------------------------------------- 読み込み

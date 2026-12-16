@@ -1,7 +1,7 @@
 import type { EditorState, Text } from "@codemirror/state";
 import type { NoteMode, Row } from "./note.ts";
-import { modeOf, readRows } from "./note.ts";
-import { modeHeader, parseNote, serializeNote } from "./note-format.ts";
+import { modeOf, readRows, styleAt } from "./note.ts";
+import { modeHeader, parseNote, serializeHeader, serializeNote, serializeRows } from "./note-format.ts";
 
 const previewOf = (texts: Iterable<string>) => {
   for (const text of texts) {
@@ -28,6 +28,41 @@ export function noteIsEmpty(doc: Text) {
 export function encodeNote(state: EditorState): string {
   const [title, ...rows] = readRows(state, 1, state.doc.lines + 1);
   return serializeNote({ header: modeHeader(modeOf(state)), title: title!.text, rows });
+}
+
+export interface EncodeNoteAsyncOptions {
+  /** 1回の処理でまとめる行数の目安。 */
+  chunkLines?: number;
+  /** true を返すと中断して undefined を返す。 */
+  shouldAbort?: () => boolean;
+  /** false を返すと以降の譲りを省いて最後まで一気に処理する。 */
+  shouldYield?: () => boolean;
+  /** メインスレッドへ制御を譲る関数。 */
+  yieldToMain?: () => Promise<void>;
+}
+
+const nextTick = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+
+/**
+ * エディタの状態を、メインスレッドを長く止めないようチャンクごとに分けて保存ファイルの文字列にする。
+ * 途中で中断されたときは undefined を返す。結果は encodeNote(state) と一致する。
+ */
+export async function encodeNoteAsync(state: EditorState, options: EncodeNoteAsyncOptions = {}): Promise<string | undefined> {
+  const { chunkLines = 1500, shouldAbort, shouldYield, yieldToMain = nextTick } = options;
+  const { doc } = state;
+  const parts = [serializeHeader(modeHeader(modeOf(state)), doc.line(1).text).join("\n")];
+  let line = 2;
+  while (line <= doc.lines) {
+    if (shouldAbort?.()) return undefined;
+    let end = Math.min(doc.lines, line + chunkLines - 1);
+    // コードブロックの途中で切るとフェンスが割れるため、ブロックの末尾まで進める。
+    while (end < doc.lines && styleAt(state, end + 1).kind === "code") end++;
+    parts.push(serializeRows(readRows(state, line, end + 1)).join("\n"));
+    line = end + 1;
+    if (line <= doc.lines && shouldYield?.() !== false) await yieldToMain();
+  }
+  if (shouldAbort?.()) return undefined;
+  return parts.join("\n") + "\n";
 }
 
 /** ファイルの文字列を、タイトルを1行目とした行の列と、文書の種類にする。 */

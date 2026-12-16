@@ -5,7 +5,7 @@ import { libraryStore } from "./store/library.ts";
 import type { EditorState } from "@codemirror/state";
 import { modalOpen } from "./store/dialogs.ts";
 import { confirmDialog } from "./confirm-dialog.ts";
-import { bodyPreview, decodeNoteFile, encodeNote, noteIsEmpty, textNoteIsEmpty, textPreview } from "./note-file.ts";
+import { bodyPreview, decodeNoteFile, encodeNote, encodeNoteAsync, noteIsEmpty, textNoteIsEmpty, textPreview } from "./note-file.ts";
 import { NoteFormatError } from "./note-format.ts";
 import type { NoteFile, NoteListResult, NoteSummary, PoemDesktop } from "./types.ts";
 import type { Group, NoteContent, Workspace } from "./workspace.ts";
@@ -39,6 +39,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
   const takeGroup = (token: string) => { const group = trashed.get(token) ?? ""; trashed.delete(token); return group; };
   let timer: ReturnType<typeof setTimeout> | undefined;
   let saving = Promise.resolve(true);
+  let urgentCount = 0;
   let skipped = 0;
 
   // 操作エラー・競合は文書を切り替えても残す。通常の保存表示は操作中の文書に限る。
@@ -138,33 +139,51 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     return true;
   }
 
-  function flush() {
+  function flush(immediate = false) {
     clearTimeout(timer);
+    if (immediate) urgentCount++;
     saving = saving.then(async () => {
-      let success = true;
-      let conflictTitle: string | undefined;
-      for (const [id, state] of [...pending]) {
-        if (!notes.has(id)) continue;
-        try {
-          const saved = await desktop.notes("save", id, encodeNote(state)) as { conflict?: boolean } | undefined;
-          // 外部で書き換えられていたファイルは上書きせず、別のファイルに保存している。
-          if (saved?.conflict) conflictTitle ??= displayTitle(notes.get(id)!);
-          if (pending.get(id) === state) {
-            pending.delete(id);
-            savedNotes.add(id);
-            // 後続の文書の保存が終わる前に、操作中の文書の結果を反映する。
-            if (!saved?.conflict && id === currentDocument()) updateSaveStatus();
+      try {
+        let attempted = false;
+        let success = true;
+        let conflictTitle: string | undefined;
+        for (const [id, state] of [...pending]) {
+          if (!notes.has(id) || pending.get(id) !== state) continue;
+          try {
+            // 通常の自動保存はチャンク分割してメインスレッドを止めず、編集中に次の入力が来たら中断する。
+            // 終了時・明示保存・ゴミ箱移動前(immediate)やウィンドウ非表示時は譲らず一気に書き切る。
+            const text = urgentCount > 0 || document.hidden
+              ? encodeNote(state)
+              : await encodeNoteAsync(state, {
+                shouldAbort: () => pending.get(id) !== state,
+                shouldYield: () => urgentCount === 0 && !document.hidden,
+              });
+            if (text === undefined) continue;
+            attempted = true;
+            const saved = await desktop.notes("save", id, text) as { conflict?: boolean } | undefined;
+            // 外部で書き換えられていたファイルは上書きせず、別のファイルに保存している。
+            if (saved?.conflict) conflictTitle ??= displayTitle(notes.get(id)!);
+            if (pending.get(id) === state) {
+              pending.delete(id);
+              savedNotes.add(id);
+              // 後続の文書の保存が終わる前に、操作中の文書の結果を反映する。
+              if (!saved?.conflict && id === currentDocument()) updateSaveStatus();
+            }
+          } catch (error) {
+            console.error(error);
+            attempted = true;
+            success = false;
           }
-        } catch (error) {
-          console.error(error);
-          success = false;
         }
+        // 共通通知は後続の保存中に入力があっても消えないよう、実際に保存を試みた回だけ更新する。
+        // 連続した空の flush(blur → visibilitychange 等)で直前の競合・失敗通知を消さない。
+        if (!success) message("保存できませんでした。⌘S で再試行");
+        else if (conflictTitle) message(`「${conflictTitle}」は外部で変更されていたため、別のファイル(競合)に保存しました`);
+        else if (attempted && !pending.size) message(skipped ? `${skipped}件のファイルを開けませんでした` : "");
+        return success;
+      } finally {
+        if (immediate) urgentCount--;
       }
-      // 共通通知は後続の保存中に入力があっても消えないよう、全件の結果が揃ってから出す。
-      if (!success) message("保存できませんでした。⌘S で再試行");
-      else if (conflictTitle) message(`「${conflictTitle}」は外部で変更されていたため、別のファイル(競合)に保存しました`);
-      else if (!pending.size) message(skipped ? `${skipped}件のファイルを開けませんでした` : "");
-      return success;
     });
     return saving;
   }
@@ -173,7 +192,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (workspace.composing()) scheduleSave();
-      else flush();
+      else if (pending.size) flush();
     }, 700);
   }
 
@@ -245,7 +264,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
       const view = workspace.activeView();
       const first = view.state.doc.line(1);
       view.dispatch({ changes: { from: first.from, to: first.to, insert: title } });
-      await flush();
+      await flush(true);
     }, () => rows.focus("note", id));
   }
 
@@ -339,7 +358,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     // 保存とゴミ箱への移動が終わるまで、このメモを開いているペインでは入力させない。
     for (const view of workspace.viewsOf(id)) view.contentDOM.inert = true;
     try {
-      if (!await flush() || pending.has(id)) return;
+      if (!await flush(true) || pending.has(id)) return;
       const token = await desktop.notes("trash", id);
       trashed.set(token, notes.get(id)?.group ?? "");
       notes.delete(id);
@@ -420,7 +439,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     "move-note-new-group": moveToNewGroup,
     "save-notes": async id => {
       // 変更のない文書でも、明示的な保存には結果を表示する。
-      if (await flush() && notes.has(id) && !pending.has(id)) {
+      if (await flush(true) && notes.has(id) && !pending.has(id)) {
         savedNotes.add(id);
         updateSaveStatus();
       }
@@ -469,9 +488,12 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
     desktop.showNoteMenu(undefined, { groups });
   };
   desktop.onFlushNotes(async () => {
-    while (pending.size) if (!await flush()) return false;
+    while (pending.size) if (!await flush(true)) return false;
     return true;
   });
+  // 別アプリへ移るときは非同期で保存を始め、非表示になったらバックグラウンド遅延を避けて一気に書き切る。
+  window.addEventListener("blur", () => { if (pending.size && !workspace.composing()) flush(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && pending.size && !workspace.composing()) flush(true); });
 
   workspace.enableTabs({
     title: tabTitle,

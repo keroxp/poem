@@ -6,7 +6,7 @@ import { DevMenu } from "./stanza/DevMenu.tsx";
 // メモはlocalStorageに保存する。URLに ?desktop=off を付けるとWeb単体の表示になる。
 import type { BackdropMenuContext, NoteFile, NoteListEntry, NoteMenuContext, PoemDesktop } from "./types.ts";
 import { devWallpaper } from "./dev-wallpaper.ts";
-import { parseNote } from "./note-format.ts";
+import { parseHead } from "./note-format.ts";
 
 // text はファイルの中身(NOTE_FORMAT.md)。ブラウザ確認ではヘッダーと改行コードはそのまま保存する。
 interface StoredNote { id: string; text: string; modified: number; group?: string }
@@ -27,7 +27,27 @@ export function installDevDesktop() {
   };
   const store = load();
   const persist = () => localStorage.setItem(storeKey, JSON.stringify(store));
-  const titleOf = (text: string) => { try { return parseNote(text).title; } catch { return ""; } };
+  const headOf = (text: string) => {
+    const first = text.indexOf("\n");
+    if (first < 0) throw new Error("Missing line break");
+    const eol = first > 0 && text[first - 1] === "\r" ? "\r\n" : "\n";
+    if (!text.endsWith(eol)) throw new Error("The last line must end with a line break");
+    const lines: string[] = [];
+    let start = 0;
+    let closed = false;
+    while (start < text.length) {
+      const next = text.indexOf(eol, start);
+      const line = next < 0 ? text.slice(start) : text.slice(start, next);
+      if (eol === "\n" ? line.includes("\r") : /[\r\n]/.test(line)) throw new Error("Mixed or stray line break");
+      lines.push(line);
+      if (closed) break;
+      if (line === "-->") closed = true;
+      if (next < 0) break;
+      start = next + eol.length;
+    }
+    return parseHead(lines);
+  };
+  const titleOf = (text: string) => { try { return headOf(text).title; } catch { return ""; } };
   const entry = ({ id, text, modified, group }: StoredNote): NoteListEntry => {
     const title = titleOf(text);
     return { id, title, modified, group: group ?? "", ...(title.trim() ? {} : { text }) };
@@ -65,13 +85,13 @@ export function installDevDesktop() {
       return file(item);
     },
     save(id: string, text: string) {
-      parseNote(text);
+      const { title } = headOf(text);
       const item = store.notes[id];
       if (!item) throw new Error("Note not found");
-      store.notes[id] = { ...item, text, modified: Date.now() };
+      const modified = Date.now();
+      store.notes[id] = { ...item, text, modified };
       persist();
-      const { text: _, ...summary } = entry(store.notes[id]!);
-      return summary;
+      return { id, title, modified, group: item.group ?? "" };
     },
     trash(id: string) {
       const token = crypto.randomUUID();
