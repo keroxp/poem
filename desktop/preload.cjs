@@ -2,8 +2,8 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("poemDesktop", {
   platform: process.platform,
-  wallpaper(command, bytes, type) {
-    return ipcRenderer.invoke("wallpaper", command, bytes, type);
+  wallpaper(command, ...args) {
+    return ipcRenderer.invoke("wallpaper", command, ...args);
   },
   setAppearance(source, background) {
     ipcRenderer.send("set-appearance", source, background);
@@ -20,8 +20,11 @@ contextBridge.exposeInMainWorld("poemDesktop", {
   showNoteMenu(id, context) {
     ipcRenderer.send("note-menu", id, context);
   },
-  showBackdropMenu() {
-    ipcRenderer.send("backdrop-menu");
+  showBackdropMenu(context) {
+    ipcRenderer.send("backdrop-menu", context);
+  },
+  showWallpaperItemMenu(id, context) {
+    ipcRenderer.send("wallpaper-item-menu", id, context);
   },
   onUpdateStatus(listener) {
     ipcRenderer.on("update-status", (_event, status) => listener(status));

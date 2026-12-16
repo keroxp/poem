@@ -1,13 +1,19 @@
-import type { PoemDesktop } from "./types.ts";
+import type { BackdropMenuContext, PoemDesktop, WallpaperCollection, WallpaperItem } from "./types.ts";
 import type { windowStore } from "./store/window.ts";
-import { wallpaperControls } from "./window-view.ts";
+import {
+  clampSlideshowInterval, defaultLayout, intervalBounds, normalizeLayout, normalizeSlideshow,
+  pickSlideshowNext, reorderWallpaperIds, slideshowIntervalMs, stepWallpaperId, wallpaperControls, wallpaperLabel,
+  type SlideshowConfig, type SlideshowOrder, type SlideshowUnit, type WallpaperFit, type WallpaperLayout,
+} from "./window-view.ts";
 import type { wallpaperLayerAccess, wallpaperLayerStore } from "./store/wallpaper-layer.ts";
 
 /** 壁紙のレイヤー(WallpaperLayer スタンザ)の状態と、寸法の読み取り。テストで poetic を読み込まないよう、呼び出し側から渡す。 */
 export interface WallpaperLayer { store: typeof wallpaperLayerStore.actions; access: typeof wallpaperLayerAccess }
 
-const layoutKey = "poem-wallpaper-layout";
+const legacyLayoutKey = "poem-wallpaper-layout";
+const layoutsKey = "poem-wallpaper-layouts-v1";
 const enabledKey = "poem-wallpaper-enabled";
+const slideshowKey = "poem-wallpaper-slideshow-v1";
 
 // ブラウザが <img> で描画できる形式。選択ダイアログの絞り込みと、保存前の拡張子の判定に使う。
 export const wallpaperExtensions = ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp"];
@@ -22,39 +28,121 @@ export function isSupportedWallpaperName(name: string) {
 }
 
 // 保存を確定する前に拡張子とブラウザでのデコードを検証し、壊れたファイルや未対応の形式で旧壁紙を失わないようにする。
-export async function saveWallpaperFile(file: File, save: (bytes: Uint8Array, type: string) => Promise<string | null>) {
+export async function saveWallpaperFile<T>(file: File, save: (bytes: Uint8Array, type: string, name: string) => Promise<T>): Promise<T> {
   if (!isSupportedWallpaperName(file.name)) throw new UnsupportedWallpaperError(file.name);
   const url = URL.createObjectURL(file);
   try {
     const image = new Image();
     image.src = url;
     await image.decode();
-    return await save(new Uint8Array(await file.arrayBuffer()), file.type);
+    return await save(new Uint8Array(await file.arrayBuffer()), file.type, file.name);
   } finally {
     URL.revokeObjectURL(url);
   }
 }
 
+function readLegacyLayout(): WallpaperLayout | null {
+  try {
+    const raw = localStorage.getItem(legacyLayoutKey);
+    return raw ? normalizeLayout(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+function readLayouts(): Record<string, WallpaperLayout> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(layoutsKey) ?? "null");
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    const result: Record<string, WallpaperLayout> = {};
+    for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+      result[id] = normalizeLayout(value);
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function readSlideshow(): SlideshowConfig {
+  try {
+    return normalizeSlideshow(JSON.parse(localStorage.getItem(slideshowKey) ?? "null"));
+  } catch {
+    return normalizeSlideshow(null);
+  }
+}
+
+function reducedMotion() {
+  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 export function installWallpaper(panel: typeof windowStore.actions, desktop: PoemDesktop, layerParts: WallpaperLayer, onChange: () => void = () => {}) {
   const root = document.documentElement;
   let enabled = true;
-  let hasImage = false;
   try { enabled = localStorage.getItem(enabledKey) !== "false"; } catch { /* 初期値を使う。 */ }
-  let layout = { fit: "cover", x: 50, y: 50 };
-  try {
-    const saved = JSON.parse(localStorage.getItem(layoutKey) ?? "null");
-    if (saved) layout = {
-      fit: saved.fit === "contain" ? "contain" : "cover",
-      x: typeof saved.x === "number" && Number.isFinite(saved.x) ? Math.max(0, Math.min(100, saved.x)) : 50,
-      y: typeof saved.y === "number" && Number.isFinite(saved.y) ? Math.max(0, Math.min(100, saved.y)) : 50,
-    };
-  } catch { /* 保存内容が壊れているときは中央・全画面に戻す。 */ }
-  // 大きな data URL は CSS の値の上限に触れるため、img として表示する。
-  const setHidden = (hidden: boolean) => layerParts.store.hidden(hidden);
+  const layouts = readLayouts();
+  let legacyLayout = readLegacyLayout();
+  let slideshow = readSlideshow();
+
+  let items: WallpaperItem[] = [];
+  let activeId: string | null = null;
   let loading = false;
-  let previewSrc: string | null = null;
+
+  // 2層ダブルバッファ。画像切替時に背面(旧画像)と前面(新画像)を重ねてクロスフェードする。
+  let frontSlot: 0 | 1 = 0;
+  let displayedUrl: string | null = null;
+  let isVisible = false;
+  let visibilityRevision = 0;
+  let switchRevision = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const activeItem = () => items.find(item => item.id === activeId) ?? null;
+  const activeIndex = () => activeId ? items.findIndex(item => item.id === activeId) : -1;
+  const currentLayout = () => (activeId && layouts[activeId]) ? layouts[activeId]! : defaultLayout;
+
+  function applySlotStyle(slot: 0 | 1, layout: WallpaperLayout) {
+    root.style.setProperty(`--wallpaper-slot${slot}-fit`, layout.fit);
+    root.style.setProperty(`--wallpaper-slot${slot}-position`, `${layout.x}% ${layout.y}%`);
+  }
+
+  function applyPreviewStyle(layout: WallpaperLayout) {
+    root.style.setProperty("--wallpaper-fit", layout.fit);
+    root.style.setProperty("--wallpaper-position", `${layout.x}% ${layout.y}%`);
+  }
+
+  function syncLayers(patch: Partial<{
+    front: 0 | 1;
+    slot0Src: string | null; slot0Hidden: boolean; slot0Front: boolean; slot0Fading: boolean;
+    slot1Src: string | null; slot1Hidden: boolean; slot1Front: boolean; slot1Fading: boolean;
+  }>) {
+    layerParts.store.sync(patch);
+  }
+
+  function setFrontHidden(hidden: boolean) {
+    if (frontSlot === 0) {
+      syncLayers({ slot0Hidden: hidden, slot0Front: true, slot0Fading: false, slot1Hidden: true, slot1Front: false, slot1Fading: false });
+    } else {
+      syncLayers({ slot1Hidden: hidden, slot1Front: true, slot1Fading: false, slot0Hidden: true, slot0Front: false, slot0Fading: false });
+    }
+  }
+
+  function message(text: string, failed = false) {
+    panel.sync({ status: text, statusHidden: !text, failed });
+  }
+
+  function saveLayouts() {
+    try { localStorage.setItem(layoutsKey, JSON.stringify(layouts)); }
+    catch { message("壁紙の表示設定を保存できませんでした。この起動中だけ有効です。", true); }
+  }
+
+  function saveSlideshow() {
+    try { localStorage.setItem(slideshowKey, JSON.stringify(slideshow)); }
+    catch { message("スライドショーの設定を保存できませんでした。この起動中だけ有効です。", true); }
+  }
 
   function syncControls() {
+    const hasImage = items.length > 0 && activeId !== null;
+    const layout = currentLayout();
     const layer = layerParts.access.measure();
     const { width, height } = layer;
     if (width > 0 && height > 0) root.style.setProperty("--wallpaper-preview-ratio", `${width} / ${height}`);
@@ -62,39 +150,76 @@ export function installWallpaper(panel: typeof windowStore.actions, desktop: Poe
     // contain は余白、cover は切り抜きが生じる方向だけ位置を変えられる。
     const scale = measurable ? Math[layout.fit === "contain" ? "min" : "max"](
       width / layer.naturalWidth, height / layer.naturalHeight) : 0;
+    const current = activeItem();
+    const index = activeIndex();
+    const bounds = intervalBounds(slideshow.unit);
     panel.sync({
       ...wallpaperControls({
-        loading, hasImage, enabled, measurable,
+        loading, hasImage, count: items.length, enabled, slideshowEnabled: slideshow.enabled, measurable,
         movableX: Math.abs(width - layer.naturalWidth * scale) >= 0.5,
         movableY: Math.abs(height - layer.naturalHeight * scale) >= 0.5,
       }),
-      previewSrc,
+      items: items.map((item, idx) => ({
+        id: item.id,
+        label: wallpaperLabel(item.name, idx),
+        src: item.url,
+        current: item.id === activeId ? "true" : null,
+        dragging: false,
+        drop: null,
+      })),
+      countText: items.length > 0 ? `${items.length}枚` : "",
+      activeLabel: current && index >= 0 ? `${index + 1} / ${items.length} · ${wallpaperLabel(current.name, index)}` : "",
+      previewSrc: current?.url ?? null,
       xText: `${layout.x}%`, yText: `${layout.y}%`,
       enabled, fit: layout.fit, x: layout.x, y: layout.y,
       naturalWidth: layer.naturalWidth, naturalHeight: layer.naturalHeight,
+      slideshowEnabled: slideshow.enabled,
+      slideshowInterval: slideshow.interval,
+      slideshowUnit: slideshow.unit,
+      slideshowOrder: slideshow.order,
+      slideshowIntervalMin: bounds.min,
+      slideshowIntervalMax: bounds.max,
     });
   }
   window.addEventListener("resize", syncControls);
 
-  function message(text: string, failed = false) {
-    panel.sync({ status: text, statusHidden: !text, failed });
+  function clearTimer() {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
   }
-  let visibilityRevision = 0;
+
+  function syncTimer() {
+    clearTimer();
+    if (!slideshow.enabled || !enabled || items.length < 2 || loading || document.hidden) return;
+    timer = setTimeout(() => {
+      timer = undefined;
+      if (!slideshow.enabled || !enabled || items.length < 2 || loading || document.hidden) return;
+      const next = pickSlideshowNext(items.map(item => item.id), activeId, slideshow.order);
+      if (!next) return;
+      void select(next, { crossfade: true }).catch(console.error);
+    }, slideshowIntervalMs(slideshow));
+  }
+  document.addEventListener("visibilitychange", syncTimer);
 
   function applyVisibility(animate = false) {
     const revision = ++visibilityRevision;
+    const hasImage = items.length > 0 && activeId !== null;
     const visible = hasImage && enabled;
+    isVisible = visible;
     if (animate) {
       root.setAttribute("data-backdrop-fading", "");
       // 開始色を確定してから切り替える。反転時も現在の色から連続して変化する。
       void getComputedStyle(document.body).backgroundColor;
-      if (visible) setHidden(false);
+      if (visible) setFrontHidden(false);
     } else {
       root.removeAttribute("data-backdrop-fading");
-      setHidden(!visible);
+      setFrontHidden(!visible);
     }
     root.toggleAttribute("data-wallpaper", visible);
     syncControls();
+    syncTimer();
     onChange();
     if (!animate) return;
 
@@ -106,83 +231,336 @@ export function installWallpaper(panel: typeof windowStore.actions, desktop: Poe
       && animation.effect instanceof KeyframeEffect && animation.effect.target?.matches(surfaces));
     void Promise.all(transitions.map(animation => animation.finished.catch(() => {}))).then(() => {
       if (revision !== visibilityRevision) return;
-      setHidden(!visible);
+      setFrontHidden(!visible);
       root.removeAttribute("data-backdrop-fading");
     });
   }
+
+  async function renderActive(crossfade = false) {
+    const revision = ++switchRevision;
+    const current = activeItem();
+    if (!current) {
+      displayedUrl = null;
+      isVisible = false;
+      syncLayers({
+        front: 0,
+        slot0Src: null, slot0Hidden: true, slot0Front: true, slot0Fading: false,
+        slot1Src: null, slot1Hidden: true, slot1Front: false, slot1Fading: false,
+      });
+      frontSlot = 0;
+      applyPreviewStyle(defaultLayout);
+      applyVisibility(false);
+      return;
+    }
+
+    // 描画できる画像が用意できるまで、現在の壁紙と表示状態を維持する。
+    const nextImage = new Image();
+    nextImage.src = current.url;
+    await nextImage.decode();
+    if (revision !== switchRevision) return;
+
+    const layout = currentLayout();
+    applyPreviewStyle(layout);
+
+    const visible = enabled;
+    const canCrossfade = crossfade && visible && isVisible && displayedUrl !== null && displayedUrl !== current.url && !reducedMotion();
+    displayedUrl = current.url;
+
+    if (canCrossfade) {
+      const nextSlot: 0 | 1 = frontSlot === 0 ? 1 : 0;
+      frontSlot = nextSlot;
+      isVisible = true;
+      applySlotStyle(nextSlot, layout);
+      root.removeAttribute("data-backdrop-fading");
+      root.toggleAttribute("data-wallpaper", true);
+      if (nextSlot === 0) {
+        syncLayers({
+          front: 0,
+          slot0Src: current.url, slot0Hidden: false, slot0Front: true, slot0Fading: true,
+          slot1Hidden: false, slot1Front: false, slot1Fading: false,
+        });
+      } else {
+        syncLayers({
+          front: 1,
+          slot1Src: current.url, slot1Hidden: false, slot1Front: true, slot1Fading: true,
+          slot0Hidden: false, slot0Front: false, slot0Fading: false,
+        });
+      }
+      syncControls();
+      syncTimer();
+      onChange();
+
+      // 前面レイヤーのクロスフェード完了後に背面レイヤーを隠す。
+      void getComputedStyle(document.body).backgroundColor;
+      const animations = document.getAnimations().filter(animation =>
+        animation.effect instanceof KeyframeEffect
+        && animation.effect.target?.matches('.wallpaper-layer[data-fading="true"]'));
+      void Promise.all(animations.map(animation => animation.finished.catch(() => {}))).then(() => {
+        if (revision !== switchRevision) return;
+        if (nextSlot === 0) {
+          syncLayers({ slot0Fading: false, slot1Hidden: true, slot1Front: false, slot1Fading: false });
+        } else {
+          syncLayers({ slot1Fading: false, slot0Hidden: true, slot0Front: false, slot0Fading: false });
+        }
+      });
+      return;
+    }
+
+    // クロスフェードなし（初回読み込み・非表示時・視差効果を減らす設定）。
+    applySlotStyle(frontSlot, layout);
+    if (frontSlot === 0) {
+      syncLayers({
+        front: 0,
+        slot0Src: current.url, slot0Hidden: !visible, slot0Front: true, slot0Fading: false,
+        slot1Hidden: true, slot1Front: false, slot1Fading: false,
+      });
+    } else {
+      syncLayers({
+        front: 1,
+        slot1Src: current.url, slot1Hidden: !visible, slot1Front: true, slot1Fading: false,
+        slot0Hidden: true, slot0Front: false, slot0Fading: false,
+      });
+    }
+    applyVisibility(false);
+  }
+
   function setEnabled(value: boolean) {
     enabled = value;
     applyVisibility(true);
     try { localStorage.setItem(enabledKey, String(enabled)); }
     catch { message("壁紙の表示設定を保存できませんでした。この起動中だけ有効です。", true); }
   }
-  function applyLayout() {
-    root.style.setProperty("--wallpaper-fit", layout.fit);
-    root.style.setProperty("--wallpaper-position", `${layout.x}% ${layout.y}%`);
+
+  function updateLayout(patch: Partial<WallpaperLayout>, commit: boolean) {
+    if (!activeId) return;
+    const next = normalizeLayout({ ...currentLayout(), ...patch });
+    layouts[activeId] = next;
+    applySlotStyle(frontSlot, next);
+    applyPreviewStyle(next);
     syncControls();
+    if (commit) saveLayouts();
   }
-  function saveLayout() {
-    applyLayout();
-    try { localStorage.setItem(layoutKey, JSON.stringify(layout)); }
-    catch { message("壁紙の表示設定を保存できませんでした。この起動中だけ有効です。", true); }
-  }
-  applyLayout();
-  async function apply(url: string | null) {
-    if (url) {
-      // 描画できる画像が用意できるまで、現在の壁紙と表示状態を維持する。
-      const next = new Image();
-      next.src = url;
-      await next.decode();
-    }
-    layerParts.store.src(url);
-    hasImage = !!url;
-    previewSrc = url;
-    applyVisibility();
-  }
+
   function busy(value: boolean) {
     loading = value;
     syncControls();
+    syncTimer();
     onChange();
   }
-  async function choose(file: File) {
-    if (!desktop.wallpaper || loading) return;
+
+  async function addFiles(files: File[]) {
+    if (!desktop.wallpaper || loading || !files.length) return;
     busy(true);
     message("");
+    let addedCount = 0;
+    let unsupported = false;
+    let failedCount = 0;
     try {
-      await apply(await saveWallpaperFile(file, (bytes, type) => desktop.wallpaper!("save", bytes, type)));
-      setEnabled(true);
-    } catch (error) {
-      message(error instanceof UnsupportedWallpaperError
-        ? `対応していない形式です。${wallpaperExtensions.join("・")} の画像を選んでください。`
-        : "壁紙を読み込めないか、保存できませんでした。", true);
+      for (const file of files) {
+        try {
+          const item = await saveWallpaperFile(file, (bytes, type, name) => desktop.wallpaper!("add", bytes, type, name));
+          items = [...items, item];
+          activeId = item.id;
+          if (!layouts[item.id]) layouts[item.id] = { ...defaultLayout };
+          addedCount++;
+        } catch (error) {
+          failedCount++;
+          if (error instanceof UnsupportedWallpaperError) unsupported = true;
+        }
+      }
+      if (addedCount > 0) {
+        saveLayouts();
+        const wasEnabled = enabled;
+        enabled = true;
+        try { localStorage.setItem(enabledKey, "true"); } catch {}
+        await renderActive(wasEnabled && items.length > 1);
+      }
+      if (failedCount > 0) {
+        const reason = unsupported
+          ? `対応していない形式が含まれています。${wallpaperExtensions.join("・")} の画像を選んでください。`
+          : "一部の壁紙を読み込めないか、保存できませんでした。";
+        message(addedCount > 0 ? `${addedCount}枚追加しました。${reason}` : (
+          unsupported
+            ? `対応していない形式です。${wallpaperExtensions.join("・")} の画像を選んでください。`
+            : "壁紙を読み込めないか、保存できませんでした。"
+        ), true);
+      }
+    } finally {
+      busy(false);
     }
-    finally { busy(false); }
   }
-  async function remove() {
+
+  async function select(id: string, { activate = false, crossfade = true }: { activate?: boolean; crossfade?: boolean } = {}) {
+    if (!desktop.wallpaper || loading) return;
+    if (!items.some(item => item.id === id)) return;
+    const same = activeId === id;
+    if (same) {
+      if (activate && !enabled) setEnabled(true);
+      else syncTimer();
+      return;
+    }
+    const previous = activeId;
+    activeId = id;
+    if (activate && !enabled) {
+      enabled = true;
+      try { localStorage.setItem(enabledKey, "true"); } catch {}
+    }
+    try {
+      await desktop.wallpaper("select", id);
+      await renderActive(crossfade);
+    } catch {
+      activeId = previous;
+      message("壁紙を切り替えられませんでした。", true);
+      syncControls();
+      syncTimer();
+    }
+  }
+
+  async function step(delta: 1 | -1) {
+    const next = stepWallpaperId(items.map(item => item.id), activeId, delta);
+    if (!next) return;
+    await select(next, { activate: true, crossfade: true });
+  }
+
+  async function reorder(sourceId: string, targetId: string, after: boolean) {
+    if (!desktop.wallpaper || loading) return;
+    const nextIds = reorderWallpaperIds(items.map(item => item.id), sourceId, targetId, after);
+    if (!nextIds) return;
+    const previous = items;
+    const byId = new Map(items.map(item => [item.id, item]));
+    items = nextIds.map(id => byId.get(id)!);
+    syncControls();
+    syncTimer();
+    try {
+      await desktop.wallpaper("reorder", nextIds);
+    } catch {
+      items = previous;
+      message("壁紙の順番を保存できませんでした。", true);
+      syncControls();
+      syncTimer();
+    }
+  }
+
+  function openItemMenu(id: string) {
+    if (loading || !items.some(item => item.id === id)) return;
+    desktop.showWallpaperItemMenu?.(id, { active: id === activeId });
+  }
+
+  async function remove(id?: string) {
+    if (!desktop.wallpaper || loading) return;
+    const target = id ?? activeId;
+    if (!target) return;
     busy(true);
-    try { await apply(await desktop.wallpaper!("remove")); message(""); }
-    catch { message("壁紙を削除できませんでした。", true); }
-    finally { busy(false); }
+    try {
+      const result = await desktop.wallpaper("remove", target);
+      items = items.filter(item => item.id !== target);
+      delete layouts[target];
+      saveLayouts();
+      activeId = result.active && items.some(item => item.id === result.active)
+        ? result.active
+        : (items[0]?.id ?? null);
+      await renderActive(items.length > 0);
+      message("");
+    } catch {
+      message("壁紙を削除できませんでした。", true);
+    } finally {
+      busy(false);
+    }
   }
+
+  function updateSlideshow(patch: Partial<SlideshowConfig>) {
+    const nextUnit = patch.unit ?? slideshow.unit;
+    const nextInterval = patch.interval !== undefined
+      ? clampSlideshowInterval(patch.interval, nextUnit)
+      : (patch.unit && patch.unit !== slideshow.unit
+        ? clampSlideshowInterval(slideshow.interval, nextUnit)
+        : slideshow.interval);
+    slideshow = {
+      enabled: patch.enabled ?? slideshow.enabled,
+      unit: nextUnit,
+      interval: nextInterval,
+      order: patch.order ?? slideshow.order,
+    };
+    saveSlideshow();
+    syncControls();
+    syncTimer();
+  }
+
+  function toggleSlideshow() {
+    if (items.length < 2 || loading) return;
+    updateSlideshow({ enabled: !slideshow.enabled });
+  }
+
+  applySlotStyle(0, defaultLayout);
+  applySlotStyle(1, defaultLayout);
+  applyPreviewStyle(defaultLayout);
+
   busy(true);
-  void desktop.wallpaper?.("read").then(apply).catch(() => {
+  void desktop.wallpaper?.("list").then(async (collection: WallpaperCollection) => {
+    items = Array.isArray(collection?.items) ? collection.items : [];
+    activeId = collection?.active && items.some(item => item.id === collection.active)
+      ? collection.active
+      : (items[0]?.id ?? null);
+    // 旧単一レイアウト設定があり、個別レイアウトがまだ無ければ最初の1枚へ引き継ぐ。
+    if (legacyLayout && activeId && !layouts[activeId] && Object.keys(layouts).length === 0) {
+      layouts[activeId] = legacyLayout;
+      legacyLayout = null;
+      saveLayouts();
+    }
+    // すでに消えた壁紙IDのレイアウト設定を掃除する。
+    const valid = new Set(items.map(item => item.id));
+    let cleaned = false;
+    for (const id of Object.keys(layouts)) {
+      if (!valid.has(id)) {
+        delete layouts[id];
+        cleaned = true;
+      }
+    }
+    if (cleaned) saveLayouts();
+    await renderActive(false);
+  }).catch(() => {
     message("保存した壁紙を読み込めませんでした。画像を選び直してください。", true);
   }).finally(() => busy(false));
-  if (!desktop.wallpaper) { panel.sync({ chooseDisabled: true }); message("この環境では壁紙を選択できません。"); }
+
+  if (!desktop.wallpaper) {
+    panel.sync({ chooseDisabled: true });
+    message("この環境では壁紙を選択できません。");
+  }
+
   return {
     get loading() { return loading; },
-    get hasImage() { return hasImage; },
-    get visible() { return hasImage && enabled; },
+    get hasImage() { return items.length > 0 && activeId !== null; },
+    get count() { return items.length; },
+    get visible() { return items.length > 0 && activeId !== null && enabled; },
     setEnabled,
-    choose,
+    choose: (file: File) => addFiles([file]),
+    addFiles,
+    select: (id: string) => select(id, { crossfade: true }),
+    selectAndShow: (id: string) => select(id, { activate: true, crossfade: true }),
+    next: () => step(1),
+    prev: () => step(-1),
+    reorder,
+    openItemMenu,
     remove,
-    setFit(fit: string) { layout.fit = fit === "contain" ? "contain" : "cover"; saveLayout(); },
-    setX(x: number) { layout.x = x; saveLayout(); },
-    setY(y: number) { layout.y = y; saveLayout(); },
-    center() { layout.x = layout.y = 50; saveLayout(); },
+    setFit(fit: string) { updateLayout({ fit: fit === "contain" ? "contain" : "cover" as WallpaperFit }, true); },
+    setX(x: number) { updateLayout({ x }, true); },
+    setY(y: number) { updateLayout({ y }, true); },
+    center() { updateLayout({ x: 50, y: 50 }, true); },
     /** ドラッグ中の位置。保存は commitPosition で行う。 */
-    previewPosition(x: number, y: number) { layout.x = x; layout.y = y; applyLayout(); },
-    commitPosition() { saveLayout(); },
+    previewPosition(x: number, y: number) { updateLayout({ x, y }, false); },
+    commitPosition() { saveLayouts(); },
+    setSlideshowEnabled(value: boolean) { updateSlideshow({ enabled: value }); },
+    setSlideshowInterval(value: number) { updateSlideshow({ interval: value }); },
+    setSlideshowUnit(unit: SlideshowUnit) { updateSlideshow({ unit }); },
+    setSlideshowOrder(order: SlideshowOrder) { updateSlideshow({ order }); },
+    toggleSlideshow,
+    menuContext(): BackdropMenuContext {
+      return {
+        items: items.map((item, idx) => ({ id: item.id, label: wallpaperLabel(item.name, idx) })),
+        active: activeId,
+        slideshow: slideshow.enabled,
+      };
+    },
   };
 }
 

@@ -19,17 +19,31 @@ export interface UpdateStatus {
   version: string;
 }
 
+export interface WallpaperItem { id: string; name: string; url: string }
+export interface WallpaperCollection { items: WallpaperItem[]; active: string | null }
+export interface BackdropMenuContext {
+  items: { id: string; label: string }[];
+  active: string | null;
+  slideshow: boolean;
+}
+
 export interface PoemDesktop {
   onUpdateStatus?(listener: (status: UpdateStatus) => void): void;
   updateAction?(phase: UpdateStatus["phase"]): void;
   platform: string;
-  wallpaper?(command: "read" | "save" | "remove", bytes?: Uint8Array, type?: string): Promise<string | null>;
+  wallpaper?(command: "list"): Promise<WallpaperCollection>;
+  wallpaper?(command: "add", bytes: Uint8Array, type: string, name: string): Promise<WallpaperItem>;
+  wallpaper?(command: "select", id: string): Promise<string | null>;
+  wallpaper?(command: "reorder", ids: string[]): Promise<string[]>;
+  wallpaper?(command: "remove", id?: string): Promise<{ active: string | null }>;
+  wallpaper?(command: "list" | "add" | "select" | "reorder" | "remove", ...args: unknown[]): Promise<unknown>;
   setAppearance(source: string, background?: string): void;
   setOutlineShortcuts?(shortcuts: unknown): void;
   setViewMenu?(state: ViewMenuState): void;
   notes?(command: string, ...args: any[]): Promise<any>;
   showNoteMenu(id?: string, context?: NoteMenuContext): void;
-  showBackdropMenu?(): void;
+  showBackdropMenu?(context?: BackdropMenuContext): void;
+  showWallpaperItemMenu?(id: string, context?: { active?: boolean }): void;
   onEditCommand(listener: (command: string, id?: string, arg?: string) => void): void;
   onFlushNotes(listener: () => unknown): void;
 }

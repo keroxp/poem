@@ -4,7 +4,7 @@ import { DevMenu } from "./stanza/DevMenu.tsx";
 // Electronなしのブラウザ確認用に、preloadが公開する window.poemDesktop を代替する。
 // 開発サーバー(import.meta.env.DEV)だけで読み込まれ、本番ビルドには含まれない。
 // メモはlocalStorageに保存する。URLに ?desktop=off を付けるとWeb単体の表示になる。
-import type { NoteFile, NoteListEntry, NoteMenuContext, PoemDesktop } from "./types.ts";
+import type { BackdropMenuContext, NoteFile, NoteListEntry, NoteMenuContext, PoemDesktop } from "./types.ts";
 import { devWallpaper } from "./dev-wallpaper.ts";
 import { parseNote } from "./note-format.ts";
 
@@ -141,8 +141,37 @@ export function installDevDesktop() {
     popupMenu(rootItems, item => emit(item[1], id ?? context.group, item[2]), moveItems);
   }
 
-  function showBackdropMenu() {
-    popupMenu([["背景の設定…", "settings", "window"]], item => emit(item[1], undefined, item[2]));
+  function showBackdropMenu(context: BackdropMenuContext = { items: [], active: null, slideshow: false }) {
+    const items = context.items ?? [];
+    const rootItems: MenuItem[] = [];
+    if (items.length >= 2) {
+      rootItems.push(["次の背景", "view:backdrop-next"], ["前の背景", "view:backdrop-prev"], null);
+    }
+    const subItems: MenuItem[] = [];
+    if (items.length >= 1) {
+      rootItems.push(["壁紙を選択", "drill"]);
+      subItems.push(["戻る", "back"], null, ...items.map((item): MenuItem => [
+        item.id === context.active ? `✓ ${item.label}` : item.label,
+        "view:backdrop-select",
+        item.id,
+      ]));
+    }
+    if (items.length >= 2) {
+      rootItems.push([context.slideshow ? "✓ スライドショー" : "スライドショー", "view:backdrop-slideshow"]);
+    }
+    if (rootItems.length) rootItems.push(null);
+    rootItems.push(["背景の設定…", "settings", "window"]);
+    popupMenu(rootItems, item => {
+      if (item[1] === "view:backdrop-select") emit(item[1], item[2]);
+      else emit(item[1], undefined, item[2]);
+    }, subItems);
+  }
+
+  function showWallpaperItemMenu(id: string, context: { active?: boolean } = {}) {
+    const items: MenuItem[] = context.active
+      ? [["削除", "wallpaper:remove"]]
+      : [["この壁紙を表示", "wallpaper:select"], null, ["削除", "wallpaper:remove"]];
+    popupMenu(items, item => emit(item[1], id));
   }
 
   // ネイティブのコンテキストメニューの代替。表示は DevMenu スタンザ。
@@ -196,6 +225,7 @@ export function installDevDesktop() {
     notes: async (command: string, ...args: unknown[]) => notes[command]!(...args),
     showNoteMenu,
     showBackdropMenu,
+    showWallpaperItemMenu,
     onEditCommand: listener => { editListeners.push(listener); },
     onFlushNotes(listener) { addEventListener("pagehide", () => listener()); },
   };

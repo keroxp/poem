@@ -30,6 +30,9 @@ export const designCommands = {
 };
 
 export const windowCommands = {
+  select: createCommand<{ id: string }>("window-select"),
+  prev: createCommand("window-prev"),
+  next: createCommand("window-next"),
   remove: createCommand("window-remove"),
   center: createCommand("window-center"),
 };

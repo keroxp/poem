@@ -45,6 +45,8 @@ export const commands: Command[] = [
   { id: "split-down", group: "表示", label: "エディタを下に分割", keys: ["Mod-Shift-\\"] },
   { id: "format-bar", group: "表示", label: "文字装飾バーを開閉", keys: [] },
   { id: "backdrop", group: "表示", label: "背景を切り替える", keys: ["Mod-Alt-b"] },
+  { id: "backdrop-next", group: "表示", label: "次の背景に切り替える", keys: [] },
+  { id: "backdrop-prev", group: "表示", label: "前の背景に切り替える", keys: [] },
 ];
 
 export const groupNames = [...new Set(commands.map(command => command.group))];

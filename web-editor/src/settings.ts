@@ -61,12 +61,38 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
       open("window");
     }
   }
+  function nextBackdrop() {
+    if (wallpaper.loading || wallpaper.count < 2) return;
+    void wallpaper.next().catch(console.error);
+  }
+  function prevBackdrop() {
+    if (wallpaper.loading || wallpaper.count < 2) return;
+    void wallpaper.prev().catch(console.error);
+  }
+  function selectBackdrop(id: string) {
+    if (wallpaper.loading) return;
+    void wallpaper.selectAndShow(id).catch(console.error);
+  }
+  function selectBackdropInSettings(id: string) {
+    if (wallpaper.loading) return;
+    void wallpaper.select(id).catch(console.error);
+  }
+  function removeBackdrop(id: string) {
+    if (wallpaper.loading) return;
+    void wallpaper.remove(id).catch(console.error);
+  }
+  function toggleSlideshow() {
+    wallpaper.toggleSlideshow();
+  }
   window.addEventListener("keydown", event => {
     if (event.isComposing || modalOpen()) return;
-    if (bindings.match(event) !== "backdrop") return;
+    const id = bindings.match(event);
+    if (id !== "backdrop" && id !== "backdrop-next" && id !== "backdrop-prev") return;
     event.preventDefault();
     event.stopPropagation();
-    toggleBackdrop();
+    if (id === "backdrop") toggleBackdrop();
+    else if (id === "backdrop-next") nextBackdrop();
+    else prevBackdrop();
   }, true);
 
   function open(tab = lastTab) {
@@ -79,6 +105,13 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
 
   return {
     toggleBackdrop,
+    nextBackdrop,
+    prevBackdrop,
+    selectBackdrop,
+    selectBackdropInSettings,
+    removeBackdrop,
+    toggleSlideshow,
+    backdropMenuContext: () => wallpaper.menuContext(),
     open: (tab?: string) => open(tabNames.includes(tab!) ? tab : undefined),
   };
 }

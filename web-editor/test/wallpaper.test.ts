@@ -37,10 +37,11 @@ test("画像のデコードが終わるまで保存せず、元のバイト列�
   const decoder = imageDecoder(t, () => pending);
   const file = new File(["original image bytes"], "wallpaper.webp", { type: "image/webp" });
   let writes = 0;
-  const result = saveWallpaperFile(file, async (bytes, type) => {
+  const result = saveWallpaperFile(file, async (bytes, type, name) => {
     writes++;
     assert.deepEqual(bytes, new TextEncoder().encode("original image bytes"));
     assert.equal(type, "image/webp");
+    assert.equal(name, "wallpaper.webp");
     return "saved image";
   });
   assert.equal(writes, 0);

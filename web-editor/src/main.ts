@@ -607,7 +607,7 @@ poeticRoot.mount(StatusBar, document.body, {
     toggleBackdrop: () => settings?.toggleBackdrop(),
     openWindow: () => settings?.open("window"),
     backdropMenu() {
-      if (desktop?.showBackdropMenu) desktop.showBackdropMenu();
+      if (desktop?.showBackdropMenu) desktop.showBackdropMenu(settings?.backdropMenuContext());
       else settings?.open("window");
     },
   },
@@ -693,6 +693,30 @@ desktop?.onEditCommand((command, id, arg) => {
   }
   if (command === "view:backdrop") {
     if (!modalOpen()) settings?.toggleBackdrop();
+    return;
+  }
+  if (command === "view:backdrop-next") {
+    if (!modalOpen()) settings?.nextBackdrop();
+    return;
+  }
+  if (command === "view:backdrop-prev") {
+    if (!modalOpen()) settings?.prevBackdrop();
+    return;
+  }
+  if (command === "view:backdrop-select") {
+    if (!modalOpen() && id) settings?.selectBackdrop(id);
+    return;
+  }
+  if (command === "view:backdrop-slideshow") {
+    if (!modalOpen()) settings?.toggleSlideshow();
+    return;
+  }
+  if (command === "wallpaper:select") {
+    if (id) settings?.selectBackdropInSettings(id);
+    return;
+  }
+  if (command === "wallpaper:remove") {
+    if (id) settings?.removeBackdrop(id);
     return;
   }
   if (command.startsWith("view:")) {

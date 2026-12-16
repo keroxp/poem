@@ -7,17 +7,41 @@
 .desktop { background: var(--paper); --background-opacity: 100%; }
 .desktop body { isolation: isolate; background: var(--paper); }
 .desktop[data-wallpaper] { --background-opacity: var(--panel-background-opacity, 80%); }
-.wallpaper-layer {
+.wallpaper-layers {
   position: fixed;
   inset: 0;
   z-index: -1;
+  pointer-events: none;
+}
+.wallpaper-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
   pointer-events: none;
   width: 100%;
   height: 100%;
   object-fit: var(--wallpaper-fit, cover);
   object-position: var(--wallpaper-position, center);
 }
+.wallpaper-layer[data-layer="0"] {
+  object-fit: var(--wallpaper-slot0-fit, cover);
+  object-position: var(--wallpaper-slot0-position, center);
+}
+.wallpaper-layer[data-layer="1"] {
+  object-fit: var(--wallpaper-slot1-fit, cover);
+  object-position: var(--wallpaper-slot1-position, center);
+}
+.wallpaper-layer[data-front="true"] { z-index: 1; }
 .wallpaper-layer[hidden] { display: none; }
+@keyframes wallpaper-crossfade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wallpaper-layer[data-fading="true"] {
+    animation: wallpaper-crossfade var(--wallpaper-crossfade-duration, 600ms) ease;
+  }
+}
 .desktop #editor { background: transparent; }
 .desktop .editor-group-body,
 .desktop .editor-group-header,
@@ -39,11 +63,137 @@
 }
 .settings-fields .wallpaper-toggle { display: flex; }
 .settings-fields .wallpaper-toggle input { width: auto; min-height: auto; margin: 0; }
-.wallpaper-settings p { font-size: 12px; color: var(--muted); margin: 6px 0; }
-.wallpaper-options { display: grid; gap: 7px; }
+.wallpaper-settings p, .slideshow-settings p { font-size: 12px; color: var(--muted); margin: 2px 0; }
+.wallpaper-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wallpaper-count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.wallpaper-count[hidden], .wallpaper-hint[hidden] { display: none; }
+.wallpaper-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 8px;
+  padding: 2px;
+  border-radius: var(--theme-control-radius);
+}
+.wallpaper-items { display: contents; }
+.wallpaper-list[data-file-drop="true"] {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+}
+.settings-fields .wallpaper-thumb {
+  position: relative;
+  display: block;
+  justify-self: stretch;
+  width: 100%;
+  min-height: 0;
+  aspect-ratio: 16 / 10;
+  padding: 0;
+  border: var(--theme-border-width) solid var(--border);
+  border-radius: var(--theme-control-radius);
+  background: var(--surface);
+  cursor: grab;
+}
+.settings-fields .wallpaper-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  pointer-events: none;
+}
+.settings-fields .wallpaper-thumb[aria-current="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.settings-fields .wallpaper-thumb[data-dragging="true"] { opacity: 0.45; cursor: grabbing; }
+.settings-fields .wallpaper-thumb[data-drop]::after {
+  content: "";
+  position: absolute;
+  inset-block: -2px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.settings-fields .wallpaper-thumb[data-drop="before"]::after { inset-inline-start: -6px; }
+.settings-fields .wallpaper-thumb[data-drop="after"]::after { inset-inline-end: -6px; }
+.settings-fields label.wallpaper-add {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  min-height: 0;
+  aspect-ratio: 16 / 10;
+  padding: 6px;
+  border: var(--theme-border-width) dashed var(--border);
+  border-radius: var(--theme-control-radius);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+}
+.settings-fields label.wallpaper-add[data-empty="true"] {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  gap: 6px;
+  aspect-ratio: auto;
+  min-height: 56px;
+  padding: 12px 14px;
+  font-size: 0.8125rem;
+}
+.settings-fields label.wallpaper-add input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.settings-fields label.wallpaper-add svg { width: var(--icon-size); height: var(--icon-size); flex-shrink: 0; }
+.settings-fields label.wallpaper-add:has(:enabled):hover {
+  border-color: var(--accent);
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.settings-fields label.wallpaper-add:has(:focus-visible) {
+  outline: var(--control-focus-width) solid var(--accent);
+  outline-offset: var(--control-focus-offset);
+}
+.settings-fields label.wallpaper-add:has(:disabled) { opacity: var(--control-disabled-opacity); cursor: default; }
+.wallpaper-options {
+  display: grid;
+  gap: 7px;
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: var(--divider-width) solid var(--border);
+}
+.slideshow-hint[hidden] { display: none; }
+.slideshow-interval {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+.settings-fields .slideshow-interval select { width: auto; min-width: 56px; }
 .wallpaper-position-preview { position: sticky; top: 18px; min-width: 0; }
 .wallpaper-position-preview:has(.wallpaper-preview[hidden]) { display: none; }
 .wallpaper-preview { display: block; width: 100%; height: auto; aspect-ratio: var(--wallpaper-preview-ratio, 16 / 10); object-fit: var(--wallpaper-fit, cover); object-position: var(--wallpaper-position, center); border-radius: var(--theme-control-radius); outline: 1px solid var(--border); background: var(--paper); touch-action: none; user-select: none; }
+.wallpaper-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+.wallpaper-preview-bar[hidden] { display: none; }
+.wallpaper-preview-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.wallpaper-preview-nav { display: flex; align-items: center; gap: 4px; flex: none; }
+.wallpaper-remove-button:enabled:hover { color: var(--error); }
 .wallpaper-position-preview p { margin: 8px 0; color: var(--muted); font-size: 12px; }
 .wallpaper-preview[data-movable="true"] { cursor: grab; }
 .wallpaper-preview[data-dragging="true"] { cursor: grabbing; }

@@ -115,13 +115,35 @@ function registerAppearance() {
 function registerWallpaper() {
   const wallpaper = new Wallpaper(app.getPath("userData"));
   let pending = Promise.resolve();
-  ipcMain.handle("wallpaper", (event, command, bytes, type = "") => {
+  ipcMain.handle("wallpaper", (event, command, ...args) => {
     if (!fromEditor(event)) throw new Error("Invalid wallpaper request");
     const operation = pending.then(async () => {
-      if (command === "read") return wallpaper.read();
-      if (command === "remove") return wallpaper.remove();
-      if (command !== "save" || !(bytes instanceof Uint8Array) || typeof type !== "string") throw new Error("Invalid wallpaper request");
-      return wallpaper.save(Buffer.from(bytes), type);
+      if (command === "list") return wallpaper.list();
+      if (command === "add") {
+        const [bytes, type = "", name = ""] = args;
+        if (!(bytes instanceof Uint8Array) || typeof type !== "string" || typeof name !== "string") {
+          throw new Error("Invalid wallpaper request");
+        }
+        return wallpaper.add(Buffer.from(bytes), type, name);
+      }
+      if (command === "select") {
+        const [id] = args;
+        if (typeof id !== "string") throw new Error("Invalid wallpaper request");
+        return wallpaper.select(id);
+      }
+      if (command === "reorder") {
+        const [ids] = args;
+        if (!Array.isArray(ids) || ids.some(id => typeof id !== "string")) {
+          throw new Error("Invalid wallpaper request");
+        }
+        return wallpaper.reorder(ids);
+      }
+      if (command === "remove") {
+        const [id] = args;
+        if (id !== undefined && typeof id !== "string") throw new Error("Invalid wallpaper request");
+        return wallpaper.remove(id);
+      }
+      throw new Error("Invalid wallpaper request");
     });
     pending = operation.catch(() => {});
     return operation;
@@ -250,11 +272,57 @@ function registerNotes() {
     ]).popup({ window: editorWindow });
   });
   // 下部バーの壁紙ボタンのメニュー。
-  ipcMain.on("backdrop-menu", event => {
+  ipcMain.on("backdrop-menu", (event, context = {}) => {
     if (!fromEditor(event)) return;
-    Menu.buildFromTemplate([
-      { label: "背景の設定…", click: () => editorWindow?.webContents.send("editor-command", "settings", undefined, "window") },
-    ]).popup({ window: editorWindow });
+    const rawItems = Array.isArray(context?.items) ? context.items : [];
+    const items = rawItems
+      .filter(item => item && typeof item.id === "string" && typeof item.label === "string")
+      .slice(0, 100);
+    const active = typeof context?.active === "string" ? context.active : null;
+    const slideshow = context?.slideshow === true;
+    const send = (action, id, arg) => () => editorWindow?.webContents.send("editor-command", action, id, arg);
+    const template = [];
+    if (items.length >= 2) {
+      template.push(
+        { label: "次の背景", click: send("view:backdrop-next") },
+        { label: "前の背景", click: send("view:backdrop-prev") },
+        { type: "separator" },
+      );
+    }
+    if (items.length >= 1) {
+      template.push({
+        label: "壁紙を選択",
+        submenu: items.map(item => ({
+          label: item.label,
+          type: "radio",
+          checked: item.id === active,
+          click: send("view:backdrop-select", item.id),
+        })),
+      });
+    }
+    if (items.length >= 2) {
+      template.push({
+        label: "スライドショー",
+        type: "checkbox",
+        checked: slideshow,
+        click: send("view:backdrop-slideshow"),
+      });
+    }
+    if (template.length) template.push({ type: "separator" });
+    template.push({ label: "背景の設定…", click: send("settings", undefined, "window") });
+    Menu.buildFromTemplate(template).popup({ window: editorWindow });
+  });
+  // 設定画面の壁紙サムネイル右クリックメニュー。
+  ipcMain.on("wallpaper-item-menu", (event, id, context = {}) => {
+    if (!fromEditor(event) || typeof id !== "string") return;
+    const active = context?.active === true;
+    const send = (action) => () => editorWindow?.webContents.send("editor-command", action, id);
+    const template = [];
+    if (!active) {
+      template.push({ label: "この壁紙を表示", click: send("wallpaper:select") }, { type: "separator" });
+    }
+    template.push({ label: "削除", click: send("wallpaper:remove") });
+    Menu.buildFromTemplate(template).popup({ window: editorWindow });
   });
   ipcMain.on("notes-flushed", async (event, success) => {
     if (!fromEditor(event) || !closing) return;
