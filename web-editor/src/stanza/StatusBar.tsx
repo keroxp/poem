@@ -21,12 +21,12 @@ export const StatusBar = (props: Props<{
     view: html(
       <footer class="status">
         <span class="status-left">
-          <button type="button" class="sidebar-toggle bar-button" data-side="bottom" title={state.bottomTitle}
+          <button type="button" class="icon-button sidebar-toggle bar-button" data-side="bottom" title={state.bottomTitle}
             aria-label="下部パネルを開閉" aria-pressed={state.bottom} onClick={props.toggleBottom}>{icon("bottomPanel")}</button>
-          <button type="button" class="topbar-button bar-button status-button" data-toggle-backdrop=""
+          <button type="button" class="icon-button topbar-button bar-button status-button" data-toggle-backdrop=""
             title={state.backdropTitle} aria-label="背景" aria-pressed={state.backdrop} hidden={state.desktop.not()}
             onClick={backdrop} onContextMenu={props.backdropMenu.on({ prevent: true })}>{icon("backdrop")}</button>
-          <button type="button" class="topbar-button bar-button status-button" data-toggle-outline=""
+          <button type="button" class="icon-button topbar-button bar-button status-button" data-toggle-outline=""
             title={state.outlineTitle} aria-label="アウトラインモード" aria-pressed={state.outline} hidden={state.desktop.not()}
             onMouseDown={preserveSelection} onClick={props.toggleOutline}>{icon("outlineMode")}</button>
           <span id="position">{state.position}</span>

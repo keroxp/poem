@@ -26,6 +26,33 @@
   vertical-align: middle;
 }
 
+/*
+ * アイコンボタン(.icon-button): アイコン1つだけを置く正方形のボタン。上端・見出し・ステータスの開閉や新規メモ、分割など。
+ * アイコンは必ずボタンの直下に置く(切り替えるアイコンは span で包んでよいが、表示中の span は display: contents になる)。
+ * 包みや行高さでアイコンが中心からずれないよう、寸法と中央寄せはここだけで決める。
+ */
+.icon-button {
+  display: none;
+  place-items: center;
+  flex: none;
+  align-self: center;
+  width: var(--control-size-icon);
+  height: var(--control-size-icon);
+  min-height: var(--control-size-icon);
+  padding: 0;
+  border: var(--theme-border-width) solid transparent;
+  border-radius: var(--theme-control-radius);
+  background: transparent;
+  color: var(--muted);
+  line-height: 0;
+  cursor: pointer;
+}
+.desktop .icon-button { display: grid; }
+.icon-button > svg { display: block; vertical-align: baseline; }
+.icon-button > span:not([hidden]) { display: contents; }
+/* 見出し(下に区切り線がある)では、線の分だけ下がった中心を、上端バーの開閉ボタンと同じ高さに戻す。 */
+.editor-group-header > .icon-button { margin-block-start: var(--divider-width); -webkit-app-region: no-drag; }
+
 button, .file-button { min-height: var(--control-height-normal); }
 button:enabled:hover, .file-button:has(:enabled):hover, .editor-actions summary:hover { border-color: var(--markup); }
 .bar-button:enabled:hover, .bar-button[aria-haspopup][aria-expanded="true"] {

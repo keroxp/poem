@@ -84,10 +84,10 @@ const Pane = (props: Props<{ pane: PaneState; toolbar: boolean; x: number; y: nu
               </div>
             ))}
           </div>
-          <button type="button" class="topbar-button bar-button" data-new-note="" ref={newNoteButton} aria-label="新規メモ" title={props.bind.pane.bind.newNoteTitle} onClick={newNote}>
+          <button type="button" class="icon-button topbar-button bar-button" data-new-note="" ref={newNoteButton} aria-label="新規メモ" title={props.bind.pane.bind.newNoteTitle} onClick={newNote}>
             {icon("plus")}
           </button>
-          <button type="button" class="topbar-button bar-button editor-split-button" aria-label={view.bind.splitLabel} title={view.bind.splitTitle}
+          <button type="button" class="icon-button topbar-button bar-button editor-split-button" aria-label={view.bind.splitLabel} title={view.bind.splitTitle}
             onClick={split} onPointerEnter={hover} onPointerMove={hover} onPointerLeave={leave}>
             <span hidden={view.bind.right.not()}>{icon("splitRight")}</span>
             <span hidden={view.bind.down.not()}>{icon("splitDown")}</span>

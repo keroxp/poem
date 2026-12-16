@@ -289,22 +289,8 @@
 /* ボタンの下をドラッグ領域にしない(Electron では、重ねたボタンの下のドラッグ領域がクリックを奪う)。 */
 .desktop-sidebar::before { inset-inline-start: calc(var(--left-toggle-x) + var(--toggle-space)); }
 .desktop-right-sidebar::before { inset-inline-end: calc(var(--right-toggle-x) + var(--toggle-space)); }
-.desktop .editor-group-header > .topbar-button { align-self: center; flex: none; -webkit-app-region: no-drag; }
 
-.sidebar-toggle, .topbar-button {
-  display: none;
-  place-items: center;
-  width: var(--control-size-icon);
-  height: var(--control-size-icon);
-  min-height: var(--control-size-icon);
-  padding: 0;
-  border: var(--theme-border-width) solid transparent;
-  border-radius: var(--theme-control-radius);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-.desktop .sidebar-toggle, .desktop .topbar-button { display: grid; }
+/* アイコンボタンの共通定義は ui.css の .icon-button。ここでは置き場所ごとの差だけを書く。 */
 
 /* タブは必要な幅だけ取り、新規メモのボタンを最後のタブのすぐ横に置く。 */
 .desktop-tabs {

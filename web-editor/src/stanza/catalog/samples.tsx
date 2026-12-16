@@ -204,7 +204,7 @@ export const samples: Record<EntryId, () => Child> = {
     <div class="specimen-row">
       <div>
         {label("上端26px")}
-        <button class="topbar-button bar-button" aria-label="上端">
+        <button class="icon-button topbar-button bar-button" aria-label="上端">
           {icon("sidebarLeft")}
         </button>
       </div>
@@ -219,7 +219,7 @@ export const samples: Record<EntryId, () => Child> = {
       <div>
         {label("ステータス24px")}
         <footer class="status">
-          <button class="sidebar-toggle bar-button" {...pressed("true")} aria-label="パネル">
+          <button class="icon-button sidebar-toggle bar-button" {...pressed("true")} aria-label="パネル">
             {icon("sidebarLeft")}
           </button>
         </footer>
