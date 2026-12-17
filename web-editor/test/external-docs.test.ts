@@ -60,6 +60,10 @@ test("external-docs は dirty 判定・保存中追加入力のレース・閉�
       onEditCommand() {},
       onFlushNotes() {},
       externalFiles(cmd: string, ...args: any[]) {
+        if (cmd === "pick") return Promise.resolve([
+          { id: "bad", name: "bad.poem", path: "/tmp/bad.poem", text: "<!-- poem 1\nmode:bad\n-->\n# 題\n" },
+          { id: "ok", name: "ok.poem", path: "/tmp/ok.poem", text: "<!-- poem 1\nmode: prose\n-->\n# 題\n" },
+        ]);
         if (cmd === "save") {
           savedText = args[1];
           return new Promise(resolve => { releaseSave = resolve; });
@@ -102,6 +106,13 @@ test("external-docs は dirty 判定・保存中追加入力のレース・閉�
     const discardPromise = ext.canClose("md:1");
     settleDialog(dialogsStore.get().items[0].id, "secondary");
     assert.equal(await discardPromise, true);
+
+    // 複数選択の途中で失敗しても、後続を開き、エラーの位置を残す。
+    await ext.openPicker();
+    assert.equal(ext.has("bad"), false);
+    assert.equal(activeDoc, "ok");
+    assert.equal(models.get("ok").doc.toString(), "題");
+    assert.match(statusStore.get().message, /bad\.poem.*2行6桁目/);
   } finally {
     (globalThis as any).window = origWindow;
     (globalThis as any).document = origDocument;

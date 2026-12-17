@@ -3,7 +3,7 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, shell } = require("electron");
 
-const { ExternalFiles, isMarkdownPath } = require("./external-files.cjs");
+const { ExternalFiles, externalFormat } = require("./external-files.cjs");
 const { Notes } = require("./notes.cjs");
 const { Wallpaper } = require("./wallpaper.cjs");
 
@@ -255,6 +255,7 @@ function registerNotes() {
     if (id === undefined) {
       Menu.buildFromTemplate([
         command("新規グループ", "new-group"),
+        command("開く…", "open-file"),
         command("Finderで表示", "reveal-library"),
       ]).popup({ window: editorWindow });
       return;
@@ -353,31 +354,36 @@ function registerNotes() {
 }
 
 function registerExternalFiles() {
+  const filters = {
+    poem: { name: "Poem", extensions: ["poem"] },
+    markdown: { name: "Markdown", extensions: ["md", "markdown"] },
+  };
   const operations = {
     async pick() {
       if (!editorWindow) return null;
       const { canceled, filePaths } = await dialog.showOpenDialog(editorWindow, {
-        title: "Markdown を開く",
+        title: "開く",
         properties: ["openFile", "multiSelections"],
-        filters: [{ name: "Markdown", extensions: ["md", "markdown"] }],
+        filters: [{ name: "Poem / Markdown", extensions: ["poem", "md", "markdown"] }, filters.poem, filters.markdown],
       });
       if (canceled || !filePaths.length) return null;
       const opened = [];
       for (const filePath of filePaths) {
-        if (isMarkdownPath(filePath)) opened.push(await externalFiles.openPath(filePath));
+        if (externalFormat(filePath)) opened.push(await externalFiles.openPath(filePath));
       }
       return opened;
     },
     save: (id, text, force = false) => externalFiles.save(id, text, Boolean(force)),
     async saveAs(id, text) {
       if (!editorWindow || !externalFiles.has(id)) return { canceled: true };
+      const format = externalFormat(externalFiles.path(id));
       const { canceled, filePath } = await dialog.showSaveDialog(editorWindow, {
         title: "別名で保存",
         defaultPath: externalFiles.path(id),
-        filters: [{ name: "Markdown", extensions: ["md", "markdown"] }],
+        filters: [filters[format]],
       });
       if (canceled || !filePath) return { canceled: true };
-      const target = isMarkdownPath(filePath) ? filePath : `${filePath}.md`;
+      const target = externalFormat(filePath) === format ? filePath : `${filePath}.${filters[format].extensions[0]}`;
       return externalFiles.saveAs(id, target, text);
     },
     reveal: id => {
@@ -396,7 +402,7 @@ function registerExternalFiles() {
   });
   // ドラッグ&ドロップは preload 内の webUtils.getPathForFile 経由の専用口だけ許可する。
   ipcMain.handle("external-files-drop", (event, filePath) => {
-    if (!fromEditor(event) || !isMarkdownPath(filePath)) throw new Error("Invalid dropped file");
+    if (!fromEditor(event) || !externalFormat(filePath)) throw new Error("Invalid dropped file");
     return externalFiles.run(() => externalFiles.openPath(filePath));
   });
 }
@@ -407,11 +413,11 @@ function sendOpenedFile(filePath) {
     if (editorWindow && rendererReady && !editorWindow.webContents.isDestroyed()) {
       editorWindow.webContents.send("open-external-entry", entry);
     }
-  }).catch(error => console.error("Could not open Markdown file", error));
+  }).catch(error => console.error("Could not open external file", error));
 }
 
 function queueOpenFile(filePath) {
-  if (!isMarkdownPath(filePath)) return;
+  if (!externalFormat(filePath)) return;
   if (editorWindow && rendererReady && !editorWindow.webContents.isDestroyed()) {
     sendOpenedFile(filePath);
     if (editorWindow.isMinimized()) editorWindow.restore();
@@ -461,10 +467,10 @@ function setMenu() {
       label: "ファイル",
       submenu: [
         edit("新規メモ", "new-note", "CmdOrCtrl+N"),
-        edit("Markdown を開く…", "open-markdown", "CmdOrCtrl+O"),
+        edit("開く…", "open-file", "CmdOrCtrl+O"),
         { type: "separator" },
         edit("保存", "save-notes", "CmdOrCtrl+S"),
-        edit("別名で保存…", "save-as-markdown"),
+        edit("別名で保存…", "save-as-file"),
         edit("タブを閉じる", "close-tab", "CmdOrCtrl+W"),
         { type: "separator" },
         edit("ファイルを表示", "reveal-note"),
@@ -611,7 +617,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   for (const arg of process.argv.slice(1)) {
-    if (!arg.startsWith("-") && isMarkdownPath(arg) && existsSync(arg)) pendingOpenFiles.push(path.resolve(arg));
+    if (!arg.startsWith("-") && externalFormat(arg) && existsSync(arg)) pendingOpenFiles.push(path.resolve(arg));
   }
   app.on("open-file", (event, filePath) => {
     event.preventDefault();
@@ -621,7 +627,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on("second-instance", (_event, argv, workingDirectory) => {
     const base = workingDirectory || process.cwd();
     for (const arg of argv.slice(1)) {
-      if (arg.startsWith("-") || !isMarkdownPath(arg)) continue;
+      if (arg.startsWith("-") || !externalFormat(arg)) continue;
       const resolved = path.resolve(base, arg);
       if (existsSync(resolved)) queueOpenFile(resolved);
     }

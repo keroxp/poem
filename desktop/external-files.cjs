@@ -2,7 +2,6 @@ const { createHash, randomUUID } = require("node:crypto");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 
-const markdownExtension = /\.(?:md|markdown)$/i;
 const maxFileBytes = 20 * 1024 * 1024; // 20MB
 
 const sha256 = buffer => createHash("sha256").update(buffer).digest("hex");
@@ -20,12 +19,14 @@ function applyEol(text, eol) {
   return eol === "\r\n" ? text.replace(/\r?\n/g, "\r\n") : text.replace(/\r\n/g, "\n");
 }
 
-function isMarkdownPath(filePath) {
-  return typeof filePath === "string" && markdownExtension.test(filePath);
+function externalFormat(filePath) {
+  if (typeof filePath !== "string") return null;
+  if (/\.poem$/i.test(filePath)) return "poem";
+  return /\.(?:md|markdown)$/i.test(filePath) ? "markdown" : null;
 }
 
 /**
- * ユーザーが明示的に開いた外部 Markdown ファイルのセッション管理。
+ * ユーザーが明示的に開いた外部ファイルのセッション管理。
  * レンダラーへはセッション限定の ID だけを渡し、任意パスの読み書きを許さない。
  */
 class ExternalFiles {
@@ -55,9 +56,9 @@ class ExternalFiles {
   }
 
   async openPath(filePath) {
-    if (!isMarkdownPath(filePath)) throw new Error("Only Markdown files (.md, .markdown) are supported");
+    if (!externalFormat(filePath)) throw new Error("Unsupported or mismatched file format");
     const canonical = await fs.realpath(filePath);
-    if (!isMarkdownPath(canonical)) throw new Error("Only Markdown files (.md, .markdown) are supported");
+    if (externalFormat(canonical) !== externalFormat(filePath)) throw new Error("Unsupported or mismatched file format");
     const stat = await fs.stat(canonical);
     if (!stat.isFile()) throw new Error("Not a regular file");
     if (stat.size > maxFileBytes) throw new Error("File is too large");
@@ -76,8 +77,9 @@ class ExternalFiles {
     const raw = await fs.readFile(canonical);
     const decoded = raw.toString("utf8");
     const eol = detectEol(decoded);
-    const text = normalizeText(decoded);
-    const id = `md:${randomUUID()}`;
+    // Poem は混在した改行コードをパーサーで検出するため、そのまま渡す。
+    const text = externalFormat(canonical) === "poem" ? decoded : normalizeText(decoded);
+    const id = `external:${randomUUID()}`;
     const name = path.basename(canonical);
     const entry = { id, filePath: canonical, name, eol, hash: sha256(raw), lastText: text };
     this.entries.set(id, entry);
@@ -87,7 +89,7 @@ class ExternalFiles {
 
   async writeAtomic(filePath, buffer) {
     const dir = path.dirname(filePath);
-    const tmp = path.join(dir, `.poem-md-${randomUUID()}.tmp`);
+    const tmp = path.join(dir, `.poem-external-${randomUUID()}.tmp`);
     let mode;
     try {
       mode = (await fs.stat(filePath)).mode;
@@ -125,10 +127,10 @@ class ExternalFiles {
   async saveAs(id, targetPath, text) {
     const entry = this.entries.get(id);
     if (!entry) throw new Error("Unknown external file");
-    if (!isMarkdownPath(targetPath)) throw new Error("Only Markdown files (.md, .markdown) are supported");
+    if (externalFormat(targetPath) !== externalFormat(entry.filePath)) throw new Error("Unsupported or mismatched file format");
     if (typeof text !== "string") throw new Error("Invalid text");
 
-    // 既存ファイルまたはシンボリックリンクが保存先の場合、実体も Markdown 拡張子かつ別タブ未開放であることを確認する。
+    // 既存ファイルまたはシンボリックリンクが保存先の場合、実体も同じ形式かつ別タブ未開放であることを確認する。
     let resolvedTarget;
     try {
       resolvedTarget = await fs.realpath(targetPath);
@@ -137,7 +139,7 @@ class ExternalFiles {
       const resolvedDir = await fs.realpath(path.dirname(targetPath));
       resolvedTarget = path.join(resolvedDir, path.basename(targetPath));
     }
-    if (!isMarkdownPath(resolvedTarget)) throw new Error("Only Markdown files (.md, .markdown) are supported");
+    if (externalFormat(resolvedTarget) !== externalFormat(entry.filePath)) throw new Error("Unsupported or mismatched file format");
     const existingOwner = this.byPath.get(resolvedTarget);
     if (existingOwner && existingOwner !== id && this.entries.has(existingOwner)) {
       throw new Error("Target file is already open in another tab");
@@ -164,4 +166,4 @@ class ExternalFiles {
   }
 }
 
-module.exports = { ExternalFiles, isMarkdownPath };
+module.exports = { ExternalFiles, externalFormat };

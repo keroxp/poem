@@ -197,16 +197,16 @@ const ExternalList = (): StanzaDefinition => {
   });
   return {
     view: html(
-      <ul class="desktop-external-list list-view" aria-label="一時編集中の Markdown">
+      <ul class="desktop-external-list list-view" aria-label="一時編集中のファイル">
         {files.map(file => (
-          <li class="list-row" aria-current={file.bind.selected}>
+          <li class="list-row" aria-current={file.bind.selected} data-dirty={file.bind.dirty}>
             <button type="button" class="list-row-main" title={file.bind.tooltip} onClick={open}>
               <span class="desktop-note-icon list-row-icon" aria-hidden="true">{icon("noteFile")}</span>
               <span class="list-row-label">
                 <span>{file.bind.title}</span>
                 <span class="desktop-tab-path list-row-meta"><bdi dir="ltr">{file.bind.tooltip}</bdi></span>
               </span>
-              <span class="desktop-tab-dirty" hidden={file.bind.dirty.not()} aria-label="未保存" />
+              <span class="desktop-tab-dirty" aria-label="未保存" />
             </button>
             <button type="button" class="icon-button bar-button" title={file.bind.closeLabel} aria-label={file.bind.closeLabel} onClick={close}>{icon("close")}</button>
           </li>
