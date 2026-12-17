@@ -76,6 +76,11 @@ try {
         CFBundleDevelopmentRegion: "ja",
         CFBundleLocalizations: ["ja", "en"],
         CFBundleDocumentTypes: [{
+          CFBundleTypeName: "Poem Document",
+          CFBundleTypeRole: "Editor",
+          LSHandlerRank: "Alternate",
+          CFBundleTypeExtensions: ["poem"],
+        }, {
           CFBundleTypeName: "Markdown Document",
           CFBundleTypeRole: "Editor",
           LSHandlerRank: "Alternate",

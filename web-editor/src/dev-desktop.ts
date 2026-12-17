@@ -157,7 +157,7 @@ export function installDevDesktop() {
       ["Finderで表示", "reveal-note"], null, ["ゴミ箱に入れる", "trash-note"],
     ] : context.group !== undefined ? [
       ["新規メモ", "new-note-in-group"], ["名前を変更…", "rename-group"], null, ["グループを削除…", "delete-group"],
-    ] : [["新規グループ", "new-group"], ["Markdown を開く…", "open-markdown"], ["Finderで表示", "reveal-library"]];
+    ] : [["新規グループ", "new-group"], ["開く…", "open-file"], ["Finderで表示", "reveal-library"]];
     popupMenu(rootItems, item => emit(item[1], id ?? context.group, item[2]), moveItems);
   }
 
@@ -218,14 +218,14 @@ export function installDevDesktop() {
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.defaultPrevented) return;
     const inSidebar = event.composedPath().some(node => node instanceof Element && node.classList.contains("desktop-sidebar"));
     const key = event.key.toLowerCase();
-    const command = ({ ",": "settings", s: "save-notes", n: "new-note", o: "open-markdown" } as Record<string, string>)[key]
+    const command = ({ ",": "settings", s: "save-notes", n: "new-note", o: "open-file" } as Record<string, string>)[key]
       ?? (inSidebar && key === "z" ? (event.shiftKey ? "redo" : "undo") : undefined);
     if (!command || (event.shiftKey && command !== "redo")) return;
     event.preventDefault();
     emit(command);
   });
 
-  // ブラウザ確認用の外部 Markdown ファイルモック。
+  // ブラウザ確認用の外部ファイルモック。
   const sampleMarkdown = [
     "---",
     "title: 一時編集サンプル",
@@ -260,7 +260,7 @@ export function installDevDesktop() {
   const extFiles = new Map<string, { id: string; name: string; path: string; text: string }>();
   const openEntryListeners: ((entry: { id: string; name: string; path: string; text: string }) => void)[] = [];
   const openTextMock = (name: string, text: string) => {
-    const id = `md:${crypto.randomUUID()}`;
+    const id = `external:${crypto.randomUUID()}`;
     const entry = { id, name, path: `/mock/${name}`, text };
     extFiles.set(id, entry);
     return entry;
@@ -270,7 +270,7 @@ export function installDevDesktop() {
       return new Promise(resolve => {
         const input = document.createElement("input");
         input.type = "file";
-        input.accept = ".md,.markdown,text/markdown";
+        input.accept = ".poem,.md,.markdown,text/markdown";
         input.multiple = true;
         input.onchange = async () => {
           const files = Array.from(input.files ?? []);

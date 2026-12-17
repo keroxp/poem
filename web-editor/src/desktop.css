@@ -385,6 +385,8 @@
   text-overflow: ellipsis;
 }
 .desktop-tab-dirty {
+  /* 保存済みでも丸の幅を確保し、パスの省略位置を固定する。 */
+  visibility: hidden;
   flex: none;
   width: 7px;
   height: 7px;
@@ -392,7 +394,7 @@
   border-radius: 50%;
   background: var(--accent);
 }
-.desktop-tab-dirty[hidden] { display: none; }
+[data-dirty="true"] .desktop-tab-dirty { visibility: visible; }
 .desktop-tab-close {
   display: grid;
   place-items: center;

@@ -29,7 +29,7 @@ export const StatusBar = (props: Props<{
           <button type="button" class="icon-button topbar-button bar-button status-button" data-toggle-outline=""
             title={state.outlineTitle} aria-label="アウトラインモード" aria-pressed={state.outline} hidden={state.desktop.not()}
             onMouseDown={preserveSelection} onClick={props.toggleOutline}>{icon("outlineMode")}</button>
-          <span class="status-mode" hidden={state.markdown.not()}>Markdown</span>
+          <span class="status-mode" hidden={state.format.not()}>{state.format}</span>
           <span id="position">{state.position}</span>
         </span>
         <span id="save-status" role="status">{state.message}</span>

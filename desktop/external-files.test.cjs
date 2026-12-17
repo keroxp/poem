@@ -75,7 +75,7 @@ test("別名保存で保存先を更新し、close 後はアクセスを拒否�
   }
 });
 
-test("Markdown 以外の拡張子やディレクトリは開けない", async () => {
+test("非対応の拡張子やディレクトリは開けない", async () => {
   const dir = await tempDir();
   try {
     const txt = path.join(dir, "plain.txt");
@@ -88,7 +88,7 @@ test("Markdown 以外の拡張子やディレクトリは開けない", async ()
   }
 });
 
-test("非 Markdown 実体を指すシンボリックリンクは openPath / saveAs ともに拒否する", async () => {
+test("非対応の実体を指すシンボリックリンクは openPath / saveAs ともに拒否する", async () => {
   const dir = await tempDir();
   try {
     const secret = path.join(dir, "secret.txt");
@@ -129,6 +129,40 @@ test("別タブで開いているパスへの saveAs を拒否し、clear() 後�
     const reopened = await ext.openPath(a);
     assert.notEqual(reopened.id, openedA.id);
     assert.equal(reopened.text, "# A updated on disk\n");
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("Poem の実ファイルを開き、同じ形式で保存・別名保存できる", async () => {
+  const dir = await tempDir();
+  try {
+    const ext = new ExternalFiles();
+    const file = path.join(dir, "sample.POEM");
+    const copy = path.join(dir, "copy.poem");
+    const source = "<!-- poem 1\r\nmode: prose\r\n-->\r\n# 題\r\n本文\r\n";
+    await fs.writeFile(file, source);
+    const opened = await ext.openPath(file);
+    assert.equal(opened.text, source);
+    assert.equal((await ext.openPath(file)).id, opened.id);
+    const edited = source.replace("本文", "更新");
+    await ext.save(opened.id, edited);
+    assert.equal(await fs.readFile(file, "utf8"), edited);
+    await ext.saveAs(opened.id, copy, source);
+    assert.equal(await fs.readFile(copy, "utf8"), source);
+    assert.equal(ext.path(opened.id), await fs.realpath(copy));
+
+    const md = path.join(dir, "other.md");
+    await fs.writeFile(md, "# Markdown\n");
+    const link = path.join(dir, "link.poem");
+    await fs.symlink(md, link);
+    await assert.rejects(ext.openPath(link));
+    await assert.rejects(ext.saveAs(opened.id, link, source));
+    await assert.rejects(ext.saveAs(opened.id, md, source));
+    const markdown = await ext.openPath(md);
+    await assert.rejects(ext.saveAs(markdown.id, file, "# Markdown\n"));
+    assert.equal(await fs.readFile(md, "utf8"), "# Markdown\n");
+    assert.equal(await fs.readFile(file, "utf8"), edited);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

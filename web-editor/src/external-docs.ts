@@ -1,10 +1,9 @@
-// 外部の Markdown ファイルを一時タブで開いて Poem 式に編集・保存する管理。
-// Poem のライブラリ(Notes/)や .poem ファイル形式とは独立に、開いたあと Poem の編集モデルで編集し、
-// 保存時に Markdown として整合性を保って書き戻す。
+// ライブラリ外の Poem / Markdown を一時タブで開き、元の形式で保存する。
 import type { EditorState } from "@codemirror/state";
 import { confirmDialog } from "./confirm-dialog.ts";
 import { choiceDialog } from "./dialog.ts";
-import { parseMarkdownToNote, serializeStateToMarkdown, type MarkdownMeta } from "./markdown-codec.ts";
+import { isExternalFileName, parseExternal, serializeExternal, type ExternalFormat } from "./external-codec.ts";
+import { NoteFormatError } from "./note-format.ts";
 import { modalOpen } from "./store/dialogs.ts";
 import { statusStore } from "./store/status.ts";
 import type { ExternalFileEntry, ExternalSaveResult, PoemDesktop } from "./types.ts";
@@ -14,9 +13,9 @@ interface ExternalDoc {
   id: string;
   name: string;
   path: string;
-  meta: MarkdownMeta;
-  /** 開いた直後または最後に保存した時点の Markdown 表現(Undo で元に戻したときの未保存解除にも使う)。 */
-  savedMarkdown: string;
+  format: ExternalFormat;
+  /** 開いた直後または最後に保存した時点の文字列(Undo で元に戻したときの未保存解除にも使う)。 */
+  savedText: string;
   dirty: boolean;
   savedOnce: boolean;
 }
@@ -24,12 +23,6 @@ interface ExternalDoc {
 interface Options {
   desktop: PoemDesktop & Required<Pick<PoemDesktop, "externalFiles">>;
   workspace: Workspace;
-}
-
-const markdownExtension = /\.(?:md|markdown)$/i;
-
-export function isMarkdownFileName(name: string): boolean {
-  return markdownExtension.test(name);
 }
 
 export function installExternalDocs({ desktop, workspace }: Options) {
@@ -53,34 +46,49 @@ export function installExternalDocs({ desktop, workspace }: Options) {
     else statusStore.actions.sync({ message: text });
   }
 
-  function showEntry(entry: ExternalFileEntry, group = workspace.activeGroup(), focus = true) {
+  function showEntry(entry: ExternalFileEntry, errors: string[]) {
+    const group = workspace.activeGroup();
     const existing = docs.get(entry.id);
     if (existing) {
       existing.name = entry.name;
       existing.path = entry.path;
       workspace.show(group, entry.id);
-      if (focus) group.view.focus();
+      group.view.focus();
       notice = "";
       updateStatus();
       return;
     }
-    const parsed = parseMarkdownToNote(entry.text);
+    let parsed;
+    try {
+      parsed = parseExternal(entry.name, entry.text);
+    } catch (error) {
+      if (!(error instanceof NoteFormatError)) console.error(error);
+      void desktop.externalFiles("close", entry.id).catch(console.error);
+      const detail = error instanceof NoteFormatError ? `。${error.line}行${error.column}桁目の形式が正しくありません` : "";
+      errors.push(`「${entry.name}」を開けませんでした${detail}`);
+      return;
+    }
     const doc: ExternalDoc = {
       id: entry.id,
       name: entry.name,
       path: entry.path,
-      meta: parsed.meta,
-      savedMarkdown: "",
+      format: parsed.format,
+      savedText: "",
       dirty: false,
       savedOnce: false,
     };
     docs.set(entry.id, doc);
-    workspace.show(group, entry.id, { rows: parsed.rows, mode: "prose" });
+    workspace.show(group, entry.id, { rows: parsed.rows, mode: parsed.mode });
     const model = workspace.model(entry.id);
-    if (model) doc.savedMarkdown = serializeStateToMarkdown(model, doc.meta);
-    if (focus) group.view.focus();
+    if (model) doc.savedText = serializeExternal(model, doc.format);
+    group.view.focus();
     notice = "";
     updateStatus();
+  }
+
+  function showEntries(entries: ExternalFileEntry[], errors: string[] = []) {
+    for (const entry of entries) showEntry(entry, errors);
+    if (errors.length) showNotice(errors.join(" / "));
   }
 
   async function openPicker() {
@@ -88,36 +96,36 @@ export function installExternalDocs({ desktop, workspace }: Options) {
     try {
       const picked = await desktop.externalFiles("pick") as ExternalFileEntry[] | ExternalFileEntry | null;
       if (!picked) return;
-      const list = Array.isArray(picked) ? picked : [picked];
-      for (const entry of list) showEntry(entry);
+      showEntries(Array.isArray(picked) ? picked : [picked]);
     } catch (error) {
       console.error(error);
-      showNotice("Markdown ファイルを開けませんでした");
+      showNotice("ファイルを開けませんでした");
     }
   }
 
   async function openDroppedFiles(files: FileList) {
-    let opened = false;
+    const entries: ExternalFileEntry[] = [];
+    const errors: string[] = [];
     for (const file of Array.from(files)) {
-      if (!isMarkdownFileName(file.name)) continue;
+      if (!isExternalFileName(file.name)) continue;
       try {
         const entry = desktop.openDroppedFile
           ? await desktop.openDroppedFile(file)
           : await desktop.externalFiles("openText", file.name, await file.text()) as ExternalFileEntry | null;
-        if (entry) { showEntry(entry); opened = true; }
+        if (entry) entries.push(entry);
       } catch (error) {
         console.error(error);
-        showNotice("Markdown ファイルを開けませんでした");
+        errors.push(`「${file.name}」を開けませんでした`);
       }
     }
-    return opened;
+    showEntries(entries, errors);
   }
 
   function changed(id: string, state: EditorState) {
     const doc = docs.get(id);
     if (!doc) return;
-    const current = serializeStateToMarkdown(state, doc.meta);
-    const dirty = current !== doc.savedMarkdown;
+    const current = serializeExternal(state, doc.format);
+    const dirty = current !== doc.savedText;
     notice = "";
     if (dirty !== doc.dirty) {
       doc.dirty = dirty;
@@ -130,7 +138,7 @@ export function installExternalDocs({ desktop, workspace }: Options) {
     const doc = docs.get(id);
     const model = workspace.model(id);
     if (!doc || !model) return false;
-    const text = serializeStateToMarkdown(model, doc.meta);
+    const text = serializeExternal(model, doc.format);
     try {
       const result = await desktop.externalFiles("save", id, text, force) as ExternalSaveResult;
       if (result?.conflict) {
@@ -145,9 +153,9 @@ export function installExternalDocs({ desktop, workspace }: Options) {
       }
       if (!result?.saved) return false;
       if (docs.get(id) !== doc) return false;
-      doc.savedMarkdown = text;
+      doc.savedText = text;
       const latest = workspace.model(id);
-      doc.dirty = latest ? serializeStateToMarkdown(latest, doc.meta) !== text : false;
+      doc.dirty = latest ? serializeExternal(latest, doc.format) !== text : false;
       doc.savedOnce = true;
       if (result.name) doc.name = result.name;
       if (result.path) doc.path = result.path;
@@ -166,14 +174,14 @@ export function installExternalDocs({ desktop, workspace }: Options) {
     const doc = docs.get(id);
     const model = workspace.model(id);
     if (!doc || !model) return false;
-    const text = serializeStateToMarkdown(model, doc.meta);
+    const text = serializeExternal(model, doc.format);
     try {
       const result = await desktop.externalFiles("saveAs", id, text) as ExternalSaveResult;
       if (result?.canceled || !result?.saved) return false;
       if (docs.get(id) !== doc) return false;
-      doc.savedMarkdown = text;
+      doc.savedText = text;
       const latest = workspace.model(id);
-      doc.dirty = latest ? serializeStateToMarkdown(latest, doc.meta) !== text : false;
+      doc.dirty = latest ? serializeExternal(latest, doc.format) !== text : false;
       doc.savedOnce = true;
       if (result.name) doc.name = result.name;
       if (result.path) doc.path = result.path;
@@ -218,7 +226,7 @@ export function installExternalDocs({ desktop, workspace }: Options) {
       if (group) workspace.show(group, doc.id);
       const choice = await choiceDialog({
         title: `「${doc.name}」の変更を保存しますか？`,
-        message: "一時編集中の Markdown ファイルに未保存の変更があります。",
+        message: "一時編集中のファイルに未保存の変更があります。",
         confirmLabel: "保存",
         secondaryLabel: "保存しない",
         cancelLabel: "キャンセル",
@@ -244,7 +252,7 @@ export function installExternalDocs({ desktop, workspace }: Options) {
     if (docs.has(currentDoc())) updateStatus();
   });
 
-  // ウィンドウへの .md ファイルのドラッグ&ドロップを受け付ける。
+  // ウィンドウへの外部ファイルのドラッグ&ドロップを受け付ける。
   window.addEventListener("dragover", event => {
     const types = event.dataTransfer?.types;
     if (!types?.includes("Files") || types.includes("application/x-poem-tab")) return;
@@ -254,7 +262,7 @@ export function installExternalDocs({ desktop, workspace }: Options) {
   window.addEventListener("drop", event => {
     const files = event.dataTransfer?.files;
     if (!files?.length || event.dataTransfer?.types.includes("application/x-poem-tab")) return;
-    if (!Array.from(files).some(file => isMarkdownFileName(file.name))) return;
+    if (!Array.from(files).some(file => isExternalFileName(file.name))) return;
     event.preventDefault();
     event.stopPropagation();
     if (modalOpen()) return;
@@ -263,6 +271,7 @@ export function installExternalDocs({ desktop, workspace }: Options) {
 
   return {
     has,
+    formatLabel: (id: string) => docs.get(id)?.format.kind === "poem" ? "Poem" : has(id) ? "Markdown" : "",
     title: (id: string) => docs.get(id)?.name ?? "",
     tooltip: (id: string) => docs.get(id)?.path ?? "",
     dirty: (id: string) => Boolean(docs.get(id)?.dirty),
@@ -273,7 +282,7 @@ export function installExternalDocs({ desktop, workspace }: Options) {
       updateStatus();
     },
     openEntry(entry: ExternalFileEntry) {
-      showEntry(entry);
+      showEntries([entry]);
     },
     canClose,
     closed,

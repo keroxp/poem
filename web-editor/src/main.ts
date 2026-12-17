@@ -264,8 +264,8 @@ function updateStatus(view: EditorView) {
   const { doc, selection } = view.state;
   const head = selection.main.head;
   const line = doc.lineAt(head);
-  const md = Boolean(externalDocs?.has(workspace.activeGroup().doc));
-  statusStore.actions.sync(cursorStatus(line.number, head - line.from + 1, doc.lines, modeOf(view.state) === "outline", md));
+  const format = externalDocs?.formatLabel(workspace.activeGroup().doc);
+  statusStore.actions.sync(cursorStatus(line.number, head - line.from + 1, doc.lines, modeOf(view.state) === "outline", format));
 }
 
 const toolbars = new WeakMap<EditorView, ReturnType<typeof createToolbarStore>>();
@@ -587,12 +587,12 @@ bindings.subscribe(updateStatusTitles);
 // 本文の変更は文書ごとに1回だけ届く(同じ文書を複数のペインで開いていても)。
 workspace.onModelChange((id, state, tr) => {
   const before = tr.startState.field(note), current = state.field(note);
-  const edited = tr.docChanged || before.rows !== current.rows || before.inline !== current.inline;
+  const edited = tr.docChanged || before.rows !== current.rows || before.inline !== current.inline || modeOf(tr.startState) !== modeOf(state);
   if (externalDocs?.has(id)) {
     if (edited) externalDocs.changed(id, state);
     return;
   }
-  if (library && (edited || modeOf(tr.startState) !== modeOf(state))) library.changed(id, state);
+  if (library && edited) library.changed(id, state);
 });
 
 // 操作中のペイン、またはそのペインで表示する文書が変わったとき。
@@ -763,11 +763,11 @@ desktop?.onEditCommand((command, id, arg) => {
     layoutApi?.toggleView(command.slice("view:".length));
     return;
   }
-  if (command === "open-markdown") {
+  if (command === "open-file") {
     void externalDocs?.openPicker();
     return;
   }
-  if (command === "save-as-markdown") {
+  if (command === "save-as-file") {
     const activeDoc = workspace.activeGroup().doc;
     if (!modalOpen() && externalDocs?.has(activeDoc)) void externalDocs.saveAs(activeDoc);
     return;
