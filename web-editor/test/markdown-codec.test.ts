@@ -44,11 +44,11 @@ test("Markdown を見出し記号や装飾記号のない Poem の Row[] に変�
   assert.equal(parsed.meta.frontmatter, "---\ntitle: サンプル\ndraft: true\n---");
   // タイトル行と本文の見出しに # 記号は残らない。
   assert.equal(parsed.rows[0]!.text, "タイトル行");
-  assert.equal(parsed.rows[1]!.text, "第1章");
-  assert.deepEqual(parsed.rows[1]!.style, { kind: "heading", depth: 0, level: 1 });
+  assert.equal(parsed.rows[2]!.text, "第1章");
+  assert.deepEqual(parsed.rows[2]!.style, { kind: "heading", depth: 0, level: 1 });
   // 本文行に ** や * などの記号は残らない。
-  assert.equal(parsed.rows[2]!.text, "平文と太字と斜体と取消とcodeとPoemとfoo_bar_baz");
-  const marks = parsed.rows[2]!.spans!.map(s => [s.mark, parsed.rows[2]!.text.slice(s.from, s.to), s.value]);
+  assert.equal(parsed.rows[4]!.text, "平文と太字と斜体と取消とcodeとPoemとfoo_bar_baz");
+  const marks = parsed.rows[4]!.spans!.map(s => [s.mark, parsed.rows[4]!.text.slice(s.from, s.to), s.value]);
   assert.deepEqual(marks, [
     ["bold", "太字", true],
     ["italic", "斜体", true],
@@ -163,7 +163,7 @@ test("アンダースコアを含む画像URL・相対リンク・太字と斜�
   assert.equal(overlap1.text, "ab");
   assert.ok(overlap1.spans.some(s => s.mark === "bold" && s.from === 0 && s.to === 2));
   assert.ok(overlap1.spans.some(s => s.mark === "italic" && s.from === 1 && s.to === 2));
-  assert.equal(serializeRowsToMarkdown([{ text: "t" }, { text: overlap1.text, spans: overlap1.spans }]), "# t\n\n**a*b***\n");
+  assert.equal(serializeRowsToMarkdown([{ text: "t" }, { text: overlap1.text, spans: overlap1.spans }]), "# t\n**a*b***\n");
 
   const overlap2 = parseMarkdownInline("*italic **bold** inside*");
   assert.equal(overlap2.text, "italic bold inside");
@@ -185,4 +185,26 @@ test("アンダースコアを含む画像URL・相対リンク・太字と斜�
   ].join("\n");
   const parsedCode = parseMarkdownToNote(multiCode);
   assert.equal(serializeRowsToMarkdown(parsedCode.rows, parsedCode.meta), multiCode);
+});
+
+test("空行・末尾改行・強制改行をモデル経由の保存と再読込で維持する", () => {
+  for (const input of [
+    "", "\n", "\n\n", "本文", "本文\n", "# 題", "# 題\n", "#\n本文",
+    "一行目\n二行目\n\n\n三行目", "\n\n本文\n\n\n", "\n# 題\n本文\n\n",
+    "空白2つ  \n続き\\\n次の行\n", "A\\\\\nB\\\\\\\nC\n", "A\n  \n\t\nB",
+    "---\ntitle: test\n---", "---\ntitle: test\n---\n\n\n# 題\n本文",
+    "---\ntitle: test\n---\n本文\n\n", "題\n===\n見出し\n---\n本文",
+    "# 題\n## 小見出し\n本文\n- リスト\n\n- 次\n> 引用\n> 続き\n>\n> 次\n終わり",
+    "| A | B |\n| --- | --- |\n| 1 | 2 |\n\n| C | D |",
+    "本文\n~~~js\n\ncode\n\n~~~\n~~~js\n~~~\n次の行", "```\n\n```", "```\n未閉鎖",
+  ]) {
+    for (const eol of ["\n", "\r\n"]) {
+      const source = input.replaceAll("\n", eol);
+      const parsed = parseMarkdownToNote(source);
+      const model = createModel(parsed.rows, "prose");
+      const saved = serializeStateToMarkdown(model, parsed.meta);
+      assert.equal(saved, source);
+      assert.deepEqual(parseMarkdownToNote(saved).rows, parsed.rows);
+    }
+  }
 });

@@ -80,7 +80,7 @@ const codeSpan = (text: string) => {
   return /^`|`$/.test(text) ? `${fence} ${text} ${fence}` : `${fence}${text}${fence}`;
 };
 
-function markdownInline(row: Row): string {
+export function markdownInline(row: Row): string {
   const open: Open = (mark, value, inner, before) => {
     switch (mark) {
       case "bold": return padded(inner, core => `**${core}**`);
@@ -103,7 +103,7 @@ function markdownInline(row: Row): string {
 const markdownUrl = (url: string) => /[\s()<>]/.test(url) ? `<${url.replace(/[<>]/g, encodeURIComponent)}>` : url;
 
 // 行頭に来ると記法として読まれる文字を、逃がす。
-function escapeLead(text: string) {
+export function escapeLead(text: string) {
   // 行頭の空白(4つ以上はコードブロックになる)は、そのまま保つために文字参照にする。
   text = text.replace(/^[ \t]+/, spaces => spaces.replace(/ /g, "&#32;").replace(/\t/g, "&#9;"));
   if (/^(?:-{3,}|={3,}|\*{3,}|_{3,})\s*$/.test(text)) return `\\${text}`;

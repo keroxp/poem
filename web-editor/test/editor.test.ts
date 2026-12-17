@@ -9,6 +9,8 @@ import { automaticLinks, format, markActive, rubyContext, saveRuby, serializeRan
 import type { NoteMode, Row, Span } from "../src/note.ts";
 import { createNote, inlineAt, note, noteHistory, noteMode, plain, readRow, styleAt } from "../src/note.ts";
 import { wordAt } from "../src/words.ts";
+import { parseMarkdownToNote, serializeStateToMarkdown } from "../src/markdown-codec.ts";
+import { toMarkdown } from "../src/export-text.ts";
 import { activeBlock, activeHeading, activeList, arrange, setCodeLanguage, toggleBlock, backspace, cycleKind, enter, indent, insertCode, insertLineBelow, selectAllMatches, setHeading, stepLine, stepWord, toggleHeading, toggleList } from "../src/outline.ts";
 
 const text = (text: string, depth = 0, spans?: Span[]): Row => ({ text, style: { ...plain, depth }, spans: spans as Span[] });
@@ -772,4 +774,18 @@ test("a code row added right above a block with a language takes that language",
   joined.at(3, 0);
   toggleBlock(joined, "code");
   assert.deepEqual(langs(joined, 2, 3), ["python", "python"]);
+});
+
+test("Markdown 一時編集の Enter は1回につき1改行で、コピー時の段落整形とは独立する", () => {
+  for (const ending of ["", "\n"]) {
+    const { rows, meta } = parseMarkdownToNote("# 題\n甲乙\n\n\n丙" + ending);
+    const view = editor(rows, "prose");
+    assert.equal(view.state.doc.toString(), "題\n甲乙\n\n\n丙");
+    view.at(2, 1);
+    for (let count = 1; count <= 3; count++) {
+      enter(view);
+      assert.equal(serializeStateToMarkdown(view.state, meta), "# 題\n甲" + "\n".repeat(count) + "乙\n\n\n丙" + ending);
+    }
+    assert.equal(toMarkdown(rows), "# 題\n\n甲乙\n\n丙\n");
+  }
 });

@@ -78,7 +78,7 @@ test("external-docs は dirty 判定・保存中追加入力のレース・閉�
     assert.equal(ext.dirty("md:1"), false);
 
     // 編集すると dirty になり、元に戻すと dirty が解除される。
-    const edited = models.get("md:1").update({ changes: { from: 4, insert: "追加" } }).state;
+    const edited = models.get("md:1").update({ changes: { from: models.get("md:1").doc.length, insert: "追加" } }).state;
     models.set("md:1", edited);
     ext.changed("md:1", edited);
     assert.equal(ext.dirty("md:1"), true);
@@ -86,7 +86,7 @@ test("external-docs は dirty 判定・保存中追加入力のレース・閉�
 
     // 保存中にさらに追加入力された場合、保存完了後も dirty は true のまま維持される。
     const savePromise = ext.save("md:1");
-    const editedMore = edited.update({ changes: { from: 6, insert: "さらに" } }).state;
+    const editedMore = edited.update({ changes: { from: edited.doc.length, insert: "さらに" } }).state;
     models.set("md:1", editedMore);
     ext.changed("md:1", editedMore);
     releaseSave({ saved: true, name: "note.md", path: "/tmp/note.md" });

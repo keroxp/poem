@@ -7,8 +7,20 @@ import type { Mark, MarkValue, Row, RowStyle, Span } from "./note.ts";
 import { readRows } from "./note.ts";
 
 export interface MarkdownMeta {
+  eol?: "\n" | "\r\n";
+  finalNewline?: boolean;
+  /** タイトルはエディタの1行目に固定されるので、その前の空行だけ退避する。 */
+  beforeTitle?: string[];
+  titleUnderline?: string;
+  emptyTitle?: boolean;
   /** 先頭に YAML Frontmatter (--- ... ---) があればそのまま保持する。 */
   frontmatter?: string | undefined;
+}
+
+// エディタで1行に見えても、元ファイルでは複数行を占める記法。
+interface MarkdownStyle extends RowStyle {
+  underline?: string;
+  fence?: { marker: string; empty: boolean; closed: boolean };
 }
 
 export interface ParsedMarkdown {
@@ -69,7 +81,12 @@ function unescapeHtmlEntities(text: string): string {
 export function parseMarkdownInline(raw: string): InlineChunk {
   // export-text.ts が出力する行頭空白の文字参照を戻す。
   const input = raw.replace(/^(?:&#32;|&#9;)+/, lead => lead.replace(/&#32;/g, " ").replace(/&#9;/g, "\t"));
-  return parseInlineSlice(input);
+  // 行末のバックスラッシュは本数の偶奇で強制改行の意味が変わる。
+  let end = input.length;
+  while (end && input[end - 1] === "\\") end--;
+  const parsed = parseInlineSlice(input.slice(0, end));
+  parsed.text += input.slice(end);
+  return parsed;
 }
 
 function parseInlineSlice(text: string): InlineChunk {
@@ -328,7 +345,10 @@ function findMatching(text: string, openPos: number, openChar: string, closeChar
 export function parseMarkdownToNote(raw: string): ParsedMarkdown {
   const normalized = raw.replace(/\r\n/g, "\n");
   const allLines = normalized.endsWith("\n") ? normalized.slice(0, -1).split("\n") : normalized.split("\n");
-  const meta: MarkdownMeta = {};
+  const meta: MarkdownMeta = {
+    eol: raw[raw.indexOf("\n") - 1] === "\r" ? "\r\n" : "\n",
+    finalNewline: normalized.endsWith("\n"),
+  };
   let i = 0;
 
   // 先頭の YAML Frontmatter は本文に含めず退避し、保存時に先頭へ戻す。
@@ -343,23 +363,29 @@ export function parseMarkdownToNote(raw: string): ParsedMarkdown {
     }
   }
 
-  // 先頭の空行は読み飛ばす。
+  const start = i;
   while (i < allLines.length && allLines[i]!.trim() === "") i++;
 
   // Poem の1行目はタイトル(# 相当)。先頭が # 見出しならタイトル行にし、そうでなければ空タイトルにする。
   let titleRow: Row = { text: "" };
+  const titleIndex = i;
   if (i < allLines.length) {
     const first = atxHeading.exec(allLines[i]!);
     if (first && first[1]!.length === 1) {
       const parsed = parseMarkdownInline(first[2] ?? "");
       titleRow = { text: parsed.text, ...(parsed.spans.length ? { spans: parsed.spans } : {}) };
+      if (!parsed.text) meta.emptyTitle = true;
       i++;
     } else if (i + 1 < allLines.length && allLines[i]!.trim() && /^=+[ \t]*$/.test(allLines[i + 1]!)) {
       const parsed = parseMarkdownInline(allLines[i]!.trim());
       titleRow = { text: parsed.text, ...(parsed.spans.length ? { spans: parsed.spans } : {}) };
+      meta.titleUnderline = allLines[i + 1]!;
       i += 2;
     }
   }
+
+  if (i === titleIndex) i = start;
+  else if (titleIndex > start) meta.beforeTitle = allLines.slice(start, titleIndex);
 
   const body: Row[] = [];
   // リストのインデント幅 → 階層(1始まり)の対応。2空白・4空白のどちらのネストにも対応する。
@@ -376,12 +402,15 @@ export function parseMarkdownToNote(raw: string): ParsedMarkdown {
   for (; i < allLines.length; i++) {
     const line = allLines[i]!;
 
-    // ブロック間の空行はスキップする(Poem は行＝段落、書き出し時にブロック間へ空行を入れる)。
+    // 空行も編集可能な行として残す。連続分はまとめて処理する。
     if (line.trim() === "") {
       // 次の非空行がインデントされたコードフェンスならリストの続きとして深さを保つ。
-      let peek = i + 1;
-      while (peek < allLines.length && allLines[peek]!.trim() === "") peek++;
-      const next = allLines[peek] ?? "";
+      do {
+        body.push({ text: allLines[i]! });
+        i++;
+      } while (i < allLines.length && allLines[i]!.trim() === "");
+      const next = allLines[i] ?? "";
+      i--;
       if (!fenceOpen.test(next) || indentWidth(/^([ \t]*)/.exec(next)![1]!) === 0) {
         if (!bulletLine.test(next) && !numberedLine.test(next)) {
           indentStack.length = 0;
@@ -400,7 +429,6 @@ export function parseMarkdownToNote(raw: string): ParsedMarkdown {
       if (!(marker[0] === "`" && info.includes("`"))) {
         const lang = info.split(/\s+/)[0] || undefined;
         const depth = leadWidth > 0 && lastListDepth > 0 ? lastListDepth : 0;
-        const style: RowStyle = { kind: "code", depth, ...(lang ? { lang } : {}) };
         const codeLines: string[] = [];
         for (i++; i < allLines.length; i++) {
           const cur = allLines[i]!;
@@ -409,6 +437,10 @@ export function parseMarkdownToNote(raw: string): ParsedMarkdown {
           // リスト内のコードブロックは開始フェンスと同じインデントを剥がす。
           codeLines.push(leadWidth > 0 ? stripIndent(cur, leadWidth) : cur);
         }
+        const style: MarkdownStyle = {
+          kind: "code", depth, lang,
+          fence: { marker, empty: !codeLines.length, closed: i < allLines.length },
+        };
         if (!codeLines.length) body.push({ text: "", style });
         else for (const code of codeLines) body.push({ text: code, style });
         continue;
@@ -435,7 +467,8 @@ export function parseMarkdownToNote(raw: string): ParsedMarkdown {
         indentStack.length = 0;
         lastListDepth = 0;
         const parsed = parseMarkdownInline(line.trim());
-        body.push({ text: parsed.text, style: { kind: "heading", depth: 0, level: 1 }, spans: parsed.spans });
+        const style: MarkdownStyle = { kind: "heading", depth: 0, level: 1, underline: under };
+        body.push({ text: parsed.text, style, spans: parsed.spans });
         i++;
         continue;
       }
@@ -463,8 +496,6 @@ export function parseMarkdownToNote(raw: string): ParsedMarkdown {
       indentStack.length = 0;
       lastListDepth = 0;
       const inner = qMatch[2]!;
-      // 連続する引用の区切り行(空の ">")は飛ばす。
-      if (inner.trim() === "") continue;
       const parsed = parseMarkdownInline(inner);
       body.push({ text: parsed.text, style: { kind: "quote", depth: 0 }, spans: parsed.spans });
       continue;
@@ -511,7 +542,7 @@ export function parseMarkdownToNote(raw: string): ParsedMarkdown {
   }
 
   return {
-    rows: [titleRow, ...(body.length ? body : [{ text: "" }])],
+    rows: [titleRow, ...body],
     meta,
   };
 }
@@ -529,7 +560,7 @@ function stripIndent(line: string, maxWidth: number): string {
 
 /**
  * 1行の中で、画像記法 `![alt](url)` や Poem の linkAddress が扱わない相対・アンカーリンク `[label](path)` のように
- * 装飾スパンと重ならない生 Markdown 断片をプレースホルダへ置き換え、toMarkdown() での過剰エスケープを防ぐ。
+ * 装飾スパンと重ならない生 Markdown 断片をプレースホルダへ置き換え、過剰エスケープを防ぐ。
  */
 function protectInlineSyntax(row: Row, protect: (raw: string) => string): Row {
   const spans = row.spans ?? [];
@@ -564,6 +595,9 @@ function protectInlineSyntax(row: Row, protect: (raw: string) => string): Row {
     }
     i++;
   }
+  let end = text.length;
+  while (end && text[end - 1] === "\\") end--;
+  if (end < text.length) ranges.push({ from: end, to: text.length });
   const safe = ranges.filter(r => !spans.some(s => s.from < r.to && s.to > r.from));
   if (!safe.length) return row;
 
@@ -591,19 +625,68 @@ function protectInlineSyntax(row: Row, protect: (raw: string) => string): Row {
   };
 }
 
-/**
- * Poem の Row[] とメタ情報から保存用の Markdown 文字列を作る。
- * テーブル・水平線・タスクリスト・画像記法・相対リンク・Frontmatter の整合性を保つ。
- */
+// Markdown の一時編集では、コピー用の toMarkdown と異なり段落間の空行を補わない。
+function sourceLines(rows: Row[], meta: MarkdownMeta): string[] {
+  const lines = meta.frontmatter ? [meta.frontmatter] : [];
+  for (const blank of meta.beforeTitle ?? []) lines.push(blank);
+  const title = rows[0];
+  if (title?.text) {
+    if (meta.titleUnderline) lines.push(markdownInline(title), meta.titleUnderline);
+    else lines.push(`# ${markdownInline(title)}`);
+  } else if (meta.emptyTitle) lines.push("#");
+
+  const markerWidths: number[] = [];
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i]!;
+    const style: MarkdownStyle = row.style ?? { kind: "text", depth: 0 };
+    const indent = "    ".repeat(Math.max(0, style.depth - 1));
+    if (style.kind === "code") {
+      const code = [row.text];
+      // 空のフェンスと空行1つのフェンスを区別し、隣接する同じ言語のブロックも分ける。
+      while (i + 1 < rows.length) {
+        const next: MarkdownStyle | undefined = rows[i + 1]!.style;
+        if (next?.kind !== "code" || next.depth !== style.depth || next.lang !== style.lang) break;
+        if (next.fence && next.fence !== style.fence) break;
+        code.push(rows[++i]!.text);
+      }
+      const prefix = style.depth ? indent + " ".repeat(markerWidths[style.depth] ?? 2) : "";
+      const marker = style.fence?.marker ?? "```";
+      let width = marker.length;
+      for (const line of code) {
+        const run = /^\s*(`+|~+)/.exec(line)?.[1];
+        if (run && run[0] === marker[0]) width = Math.max(width, run.length + 1);
+      }
+      const fence = marker[0]!.repeat(width);
+      lines.push(prefix + fence + (style.lang ?? ""));
+      if (!(style.fence?.empty && code.length === 1 && !code[0])) {
+        for (const line of code) lines.push(prefix + line);
+      }
+      if (style.fence?.closed !== false || i + 1 < rows.length) lines.push(prefix + fence);
+      continue;
+    }
+    const inline = markdownInline(row);
+    if (style.kind === "heading") {
+      if (style.underline && inline) lines.push(inline, style.underline);
+      else lines.push("#".repeat((style.level ?? 1) + 1) + (inline ? " " + inline : ""));
+      continue;
+    }
+    const marker = style.number === undefined ? "- " : `${style.number}. `;
+    if (style.depth) markerWidths[style.depth] = marker.length;
+    const text = inline.trim() ? escapeLead(inline) : inline;
+    const body = style.kind === "quote" ? (text ? "> " + text : ">") : text;
+    lines.push(style.depth ? indent + marker + body : body);
+  }
+  return lines;
+}
+
+/** Poem の Row[] とメタ情報から一時ファイル保存用の Markdown を作る。 */
 export function serializeRowsToMarkdown(rows: Row[], meta?: MarkdownMeta): string {
   // 装飾を持たない特殊行(テーブル・水平線・タスクリスト・画像・相対リンク)が過剰エスケープされないよう保護トークンを使う。
   const rawPlaceholders = new Map<string, string>();
-  const tableTokens = new Set<string>();
   let seq = 0;
-  const protect = (raw: string, isTable = false) => {
+  const protect = (raw: string) => {
     const token = `\u0002POEMRAW${seq++}\u0003`;
     rawPlaceholders.set(token, raw);
-    if (isTable) tableTokens.add(token);
     return token;
   };
 
@@ -613,7 +696,7 @@ export function serializeRowsToMarkdown(rows: Row[], meta?: MarkdownMeta): strin
     if (style.kind === "code") return row;
     const noSpans = !row.spans || row.spans.length === 0;
     if (style.kind === "text" && style.depth === 0 && noSpans) {
-      if (tableRow.test(row.text)) return { ...row, text: protect(row.text, true) };
+      if (tableRow.test(row.text)) return { ...row, text: protect(row.text) };
       if (hrLine.test(row.text)) return { ...row, text: protect(row.text) };
     }
     let next = row;
@@ -631,28 +714,10 @@ export function serializeRowsToMarkdown(rows: Row[], meta?: MarkdownMeta): strin
     return protectInlineSyntax(next, raw => protect(raw));
   });
 
-  let md = toMarkdown(prepared);
-  // 連続するテーブル行の間には空行を入れない(toMarkdown は通常ブロック間を空行で区切る)。
-  if (tableTokens.size > 1) {
-    const lines = md.split("\n");
-    const compact: string[] = [];
-    for (let i = 0; i < lines.length; i++) {
-      if (lines[i] === "" && i > 0 && i + 1 < lines.length && tableTokens.has(lines[i - 1]!) && tableTokens.has(lines[i + 1]!)) {
-        continue;
-      }
-      compact.push(lines[i]!);
-    }
-    md = compact.join("\n");
-  }
-  for (const [token, raw] of rawPlaceholders) {
-    md = md.replaceAll(token, raw);
-  }
-
-  if (meta?.frontmatter) {
-    const trimmed = md.replace(/^\n+/, "");
-    return trimmed ? `${meta.frontmatter}\n\n${trimmed}` : `${meta.frontmatter}\n`;
-  }
-  return md;
+  const lines = sourceLines(prepared, meta ?? {});
+  if (meta?.finalNewline !== false) lines.push("");
+  const md = lines.join("\n").replace(/\u0002POEMRAW\d+\u0003/g, token => rawPlaceholders.get(token) ?? token);
+  return meta?.eol === "\r\n" ? md.replaceAll("\n", "\r\n") : md;
 }
 
 export function serializeStateToMarkdown(state: EditorState, meta?: MarkdownMeta): string {
