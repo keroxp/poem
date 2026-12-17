@@ -20,6 +20,8 @@
   pointer-events: none;
   width: 100%;
   height: 100%;
+  /* 透過部分と余白も下地ごとフェードし、旧画像を隠す瞬間の段差を防ぐ。 */
+  background: var(--paper);
   object-fit: var(--wallpaper-fit, cover);
   object-position: var(--wallpaper-position, center);
 }
@@ -61,9 +63,14 @@
     transition: background-color var(--backdrop-duration, 400ms) var(--backdrop-easing, ease);
   }
 }
+/* 操作はすぐ無効化し、短時間の画像読み込みでは明滅させない。 */
+.settings-window[aria-busy="true"] :is(button, input, select):disabled,
+.settings-window[aria-busy="true"] .wallpaper-add:has(:disabled) {
+  transition: opacity 0s 150ms;
+}
 .settings-fields .wallpaper-toggle { display: flex; }
 .settings-fields .wallpaper-toggle input { width: auto; min-height: auto; margin: 0; }
-.wallpaper-settings p, .slideshow-settings p { font-size: 12px; color: var(--muted); margin: 2px 0; }
+.wallpaper-settings p { font-size: 12px; color: var(--muted); margin: 2px 0; }
 .wallpaper-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .wallpaper-count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .wallpaper-count[hidden], .wallpaper-hint[hidden] { display: none; }
@@ -158,14 +165,6 @@
   outline-offset: var(--control-focus-offset);
 }
 .settings-fields label.wallpaper-add:has(:disabled) { opacity: var(--control-disabled-opacity); cursor: default; }
-.wallpaper-options {
-  display: grid;
-  gap: 7px;
-  margin-top: 2px;
-  padding-top: 8px;
-  border-top: var(--divider-width) solid var(--border);
-}
-.slideshow-hint[hidden] { display: none; }
 .slideshow-interval {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -197,10 +196,36 @@
 .wallpaper-position-preview p { margin: 8px 0; color: var(--muted); font-size: 12px; }
 .wallpaper-preview[data-movable="true"] { cursor: grab; }
 .wallpaper-preview[data-dragging="true"] { cursor: grabbing; }
-.wallpaper-settings select { grid-column: 1 / -1; }
 .wallpaper-preview[hidden] { display: none; }
-.wallpaper-settings input[type="range"] { width: 100%; grid-column: 1 / -1; }
-.wallpaper-settings output { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.wallpaper-options:not([hidden]) {
+  display: grid;
+  gap: 7px;
+  padding-top: 8px;
+  border-top: var(--divider-width) solid var(--border);
+}
+.wallpaper-options select { min-width: 0; }
+.wallpaper-options summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--control-height-normal);
+  cursor: pointer;
+  border-radius: var(--theme-control-radius);
+}
+.wallpaper-options summary::-webkit-details-marker { display: none; }
+.wallpaper-options summary:hover { background: var(--surface); }
+.wallpaper-options summary svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  color: var(--muted);
+}
+.wallpaper-options details[open] summary svg { transform: rotate(90deg); }
+.wallpaper-options details label {
+  grid-template-columns: auto minmax(0, 1fr) 5ch;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.wallpaper-options input[type="range"] { min-width: 0; margin: 0; padding: 0; accent-color: var(--accent); }
 .wallpaper-settings [data-failed="true"] { color: var(--error); }
 
 .desktop #editor, .settings-preview { color: var(--text); }
@@ -337,6 +362,7 @@
 .settings-field-list { display: contents; }
 .settings-fields legend { padding-inline: 4px; font-weight: 650; }
 
+.wallpaper-position,
 .settings-fields label:where(:not(.file-button)) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(84px, 44%);

@@ -48,7 +48,6 @@ export interface WindowViewState {
   /** スライドショーの操作可否と値。 */
   slideshowDisabled: boolean;
   slideshowFieldsDisabled: boolean;
-  slideshowHintHidden: boolean;
   slideshowEnabled: boolean;
   slideshowInterval: number;
   slideshowUnit: SlideshowUnit;
@@ -76,7 +75,7 @@ export const initialWindowState: WindowViewState = {
   items: [], empty: true, countText: "", countHidden: true, hintHidden: true, activeLabel: "",
   xText: "50%", yText: "50%", transparencyText: "20%",
   status: "", statusHidden: true, failed: false, backgroundStatus: "", backgroundStatusHidden: true,
-  slideshowDisabled: true, slideshowFieldsDisabled: true, slideshowHintHidden: false,
+  slideshowDisabled: true, slideshowFieldsDisabled: true,
   slideshowEnabled: false, slideshowInterval: defaultSlideshow.interval, slideshowUnit: defaultSlideshow.unit,
   slideshowOrder: defaultSlideshow.order, slideshowIntervalMin: 1, slideshowIntervalMax: 1440,
   enabled: true, fit: "cover", x: 50, y: 50, transparency: 20, naturalWidth: 0, naturalHeight: 0,
@@ -204,9 +203,9 @@ export function wallpaperControls({
     empty: !hasImage,
     countHidden: !hasImage,
     hintHidden: !hasImage,
-    movable: !centerDisabled,
+    // 読み込み中も表示中の画像に合わせて案内を保つ。操作可否は centerDisabled が決める。
+    movable: hasImage && enabled && measurable && (movableX || movableY),
     slideshowDisabled,
     slideshowFieldsDisabled: slideshowDisabled || !slideshowEnabled,
-    slideshowHintHidden: hasMultiple,
   };
 }

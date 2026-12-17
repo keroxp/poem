@@ -146,7 +146,7 @@ export function installWallpaper(panel: typeof windowStore.actions, desktop: Poe
     const layer = layerParts.access.measure();
     const { width, height } = layer;
     if (width > 0 && height > 0) root.style.setProperty("--wallpaper-preview-ratio", `${width} / ${height}`);
-    const measurable = hasImage && !loading && enabled && layer.complete && layer.naturalWidth > 0 && layer.naturalHeight > 0 && width > 0 && height > 0;
+    const measurable = hasImage && enabled && layer.complete && layer.naturalWidth > 0 && layer.naturalHeight > 0 && width > 0 && height > 0;
     // contain は余白、cover は切り抜きが生じる方向だけ位置を変えられる。
     const scale = measurable ? Math[layout.fit === "contain" ? "min" : "max"](
       width / layer.naturalWidth, height / layer.naturalHeight) : 0;
@@ -190,13 +190,17 @@ export function installWallpaper(panel: typeof windowStore.actions, desktop: Poe
     }
   }
 
+  function nextSlide() {
+    return pickSlideshowNext(items.map(item => item.id), activeId, slideshow.order);
+  }
+
   function syncTimer() {
     clearTimer();
     if (!slideshow.enabled || !enabled || items.length < 2 || loading || document.hidden) return;
     timer = setTimeout(() => {
       timer = undefined;
       if (!slideshow.enabled || !enabled || items.length < 2 || loading || document.hidden) return;
-      const next = pickSlideshowNext(items.map(item => item.id), activeId, slideshow.order);
+      const next = nextSlide();
       if (!next) return;
       void select(next, { crossfade: true }).catch(console.error);
     }, slideshowIntervalMs(slideshow));
@@ -236,7 +240,7 @@ export function installWallpaper(panel: typeof windowStore.actions, desktop: Poe
     });
   }
 
-  async function renderActive(crossfade = false) {
+  async function renderActive(crossfade = false, reveal = false) {
     const revision = ++switchRevision;
     const current = activeItem();
     if (!current) {
@@ -321,10 +325,19 @@ export function installWallpaper(panel: typeof windowStore.actions, desktop: Poe
         slot0Hidden: true, slot0Front: false, slot0Fading: false,
       });
     }
-    applyVisibility(false);
+    applyVisibility(reveal && visible);
   }
 
   function setEnabled(value: boolean) {
+    // 表示の再開時だけ1枚進める。画像を直接選んだ場合はその選択を優先する。
+    if (value && !enabled && slideshow.enabled && !loading) {
+      const next = nextSlide();
+      if (next) return select(next, { activate: true, crossfade: false });
+    }
+    setVisibility(value);
+  }
+
+  function setVisibility(value: boolean) {
     enabled = value;
     applyVisibility(true);
     try { localStorage.setItem(enabledKey, String(enabled)); }
@@ -395,21 +408,24 @@ export function installWallpaper(panel: typeof windowStore.actions, desktop: Poe
     if (!items.some(item => item.id === id)) return;
     const same = activeId === id;
     if (same) {
-      if (activate && !enabled) setEnabled(true);
+      if (activate && !enabled) setVisibility(true);
       else syncTimer();
       return;
     }
     const previous = activeId;
     activeId = id;
-    if (activate && !enabled) {
+    const reveal = activate && !enabled;
+    if (reveal) {
       enabled = true;
       try { localStorage.setItem(enabledKey, "true"); } catch {}
     }
     try {
       await desktop.wallpaper("select", id);
-      await renderActive(crossfade);
+      await renderActive(crossfade, reveal);
     } catch {
+      if (activeId !== id) return;
       activeId = previous;
+      if (reveal && enabled) applyVisibility(true);
       message("壁紙を切り替えられませんでした。", true);
       syncControls();
       syncTimer();
