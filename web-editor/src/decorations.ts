@@ -95,6 +95,10 @@ class RubyText extends WidgetType {
 const rubyBase = Decoration.mark({ tagName: "ruby", class: "note-ruby", inclusiveEnd: true });
 
 function linkStyle(address: string) {
+  // 相対パスを href にすると、開発サーバーやアプリ内の別の場所へ遷移してしまう。
+  if (!linkAddress(address)) {
+    return Decoration.mark({ tagName: "a", class: "note-link", attributes: { title: address } });
+  }
   return Decoration.mark({
     tagName: "a",
     class: "note-link",

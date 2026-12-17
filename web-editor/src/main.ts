@@ -346,12 +346,17 @@ function copySelection(event: ClipboardEvent, view: EditorView, cut: boolean) {
   return true;
 }
 
+function isMarkdownView(view: EditorView) {
+  const group = workspace.groups().find(group => group.view === view);
+  return Boolean(group && externalDocs?.isMarkdown(group.doc));
+}
+
 function editLink(view: EditorView) {
   const context = linkContext(view);
   if (!context) return true;
   const { doc } = view.state;
   void attributeDialog({
-    kind: "link", ...context,
+    kind: "link", ...context, allowRelative: isMarkdownView(view),
     save(label, url) {
       if (doc === view.state.doc) saveLink(view, context, label, url);
     },
@@ -485,7 +490,7 @@ const extensions: Extension[] = [
     // アプリ内でコピーした断片は、スタイル(階層・引用・コード・装飾・ルビ)ごと貼り付ける。
     // 《》 記法の文字列は、ルビと傍点に戻す。
     paste(event, view) {
-      return pasteRich(event, view);
+      return pasteRich(event, view, isMarkdownView(view));
     },
     cut(event, view) {
       return copySelection(event, view, true);

@@ -181,6 +181,13 @@ export function linkAddress(address: string) {
   }
 }
 
+// Markdown の相対リンクは文書に書かれたまま保持し、アプリの URL を基準に解決しない。
+export function relativeMarkdownLink(address: string) {
+  const text = address.trim();
+  if (!text || /^(?:[a-z][a-z\d+.\-]*:|\/\/)|[\\<>\u0000-\u001f]/i.test(text)) return null;
+  return { href: text };
+}
+
 function overlaps(set: RangeSet<RangeValue>, start: number, end: number) {
   let found = false;
   set.between(start, end, (from, to) => { if (from < end && to > start) found = true; });
@@ -228,7 +235,7 @@ export function linkContext(view: EditorView) {
   return { from, to, label: state.doc.sliceString(from, to), address: typeof value === "string" ? value : "" };
 }
 
-export function saveLink(view: EditorView, context: { from: number; to: number; label: string }, label: string, url: URL | null) {
+export function saveLink(view: EditorView, context: { from: number; to: number; label: string }, label: string, url: { href: string } | null) {
   if (context.from === context.to && !url) return;
   const { state } = view;
   const { from, to } = context;

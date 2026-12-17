@@ -208,3 +208,19 @@ test("空行・末尾改行・強制改行をモデル経由の保存と再読�
     }
   }
 });
+
+test("Markdown の相対リンクとアンカーは表示文字を編集しても元のリンク先を保つ", () => {
+  const source = "- [change-views](../change-views/SKILL.md) と [目次](#index) と [資料](<docs/参考 資料.md>)";
+  const { rows, meta } = parseMarkdownToNote(source);
+  assert.equal(rows[1]!.text, "change-views と 目次 と 資料");
+  assert.deepEqual(rows[1]!.spans!.map(s => [s.mark, s.value]), [
+    ["link", "../change-views/SKILL.md"], ["link", "#index"], ["link", "docs/参考 資料.md"],
+  ]);
+  const model = createModel(rows, "prose");
+  assert.equal(serializeStateToMarkdown(model, meta), source);
+  const edited = model.update({ changes: { from: 2, insert: "X" } }).state;
+  assert.equal(serializeStateToMarkdown(edited, meta), source.replace("[change", "[cXhange"));
+  for (const raw of ["[x](javascript:alert(1))", "[x](file:///tmp/doc)", "[x](//host/path)", "![画像](../image.png)"]) {
+    assert.equal(parseMarkdownInline(raw).text, raw);
+  }
+});

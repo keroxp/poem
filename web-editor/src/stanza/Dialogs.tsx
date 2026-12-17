@@ -1,6 +1,6 @@
 import { defineDerived, defineEach, defineHandler, defineRef, defineState, defineStore, html, type Props, type StanzaDefinition } from "poetic";
-import { saveAttribute, settleDialog } from "@/dialog.ts";
-import { linkAddress } from "@/inline.ts";
+import { allowsRelativeLink, saveAttribute, settleDialog } from "@/dialog.ts";
+import { linkAddress, relativeMarkdownLink } from "@/inline.ts";
 import { dialogsStore } from "@/store/dialogs.ts";
 
 type Item = { id: number; title: string; message: string; confirmLabel: string; cancelLabel: string; secondaryLabel: string; destructive: boolean; label: string; value: string; editing: boolean };
@@ -52,10 +52,11 @@ const LinkForm = (props: Props<{ id: number; label: string; value: string; editi
   const address = defineRef("input");
   const [state, events] = defineState({ invalid: false }, { fail: () => ({ invalid: true }) });
   const error = defineDerived(state, s => ({ invalid: s.invalid ? "true" : null, description: s.invalid ? "link-error" : null }));
-  const finish = (id: number, text: string, url: URL | null) => { saveAttribute(id, "link", text, url); settleDialog(id, true); };
+  const finish = (id: number, text: string, url: { href: string } | null) => { saveAttribute(id, "link", text, url); settleDialog(id, true); };
   const submit = defineHandler(({ use }, event) => {
     event.preventDefault();
-    const url = linkAddress(use(address).value);
+    const value = use(address).value;
+    const url = linkAddress(value) ?? (allowsRelativeLink(use(props).id) ? relativeMarkdownLink(value) : null);
     if (!url) {
       use(events).fail();
       use(address).focus();

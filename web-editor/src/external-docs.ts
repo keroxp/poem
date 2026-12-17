@@ -271,6 +271,7 @@ export function installExternalDocs({ desktop, workspace }: Options) {
 
   return {
     has,
+    isMarkdown: (id: string) => docs.get(id)?.format.kind === "markdown",
     formatLabel: (id: string) => docs.get(id)?.format.kind === "poem" ? "Poem" : has(id) ? "Markdown" : "",
     title: (id: string) => docs.get(id)?.name ?? "",
     tooltip: (id: string) => docs.get(id)?.path ?? "",

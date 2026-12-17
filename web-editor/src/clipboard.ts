@@ -2,6 +2,7 @@ import type { EditorView } from "@codemirror/view";
 import type { EditorState } from "@codemirror/state";
 import type { Row, Span } from "./note.ts";
 import { readRow, replaceRows, sliceRow } from "./note.ts";
+import { relativeMarkdownLink } from "./inline.ts";
 
 const kanji = "\\u3400-\\u9fff\\uf900-\\ufaff々〆ヶ";
 const notation = new RegExp(
@@ -174,11 +175,17 @@ export function insertRows(view: EditorView, rows: Row[]) {
 }
 
 // ペーストイベントの処理。リッチな貼り付けを行ったら true。
-export function pasteRich(event: ClipboardEvent, view: EditorView) {
+export function pasteRich(event: ClipboardEvent, view: EditorView, allowRelative = false) {
   const text = event.clipboardData?.getData("text/plain");
   if (!text) return false;
   let rows: Row[];
-  if (copied?.text === text) rows = structuredClone(copied.rows);
+  if (copied?.text === text) {
+    rows = structuredClone(copied.rows);
+    // Poem 形式では相対リンクを保存できないため、表示文字とほかの装飾だけを渡す。
+    if (!allowRelative) for (const row of rows) {
+      if (row.spans) row.spans = row.spans.filter(s => s.mark !== "link" || typeof s.value !== "string" || !relativeMarkdownLink(s.value));
+    }
+  }
   else if (text.includes("《")) rows = parseNotation(text);
   else return false;
   if (!insertRows(view, rows)) return false;

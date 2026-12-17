@@ -13,7 +13,7 @@ export interface MessageDialogOptions {
 export type DialogResult = "confirm" | "secondary" | "cancel";
 
 export type AttributeOptions =
-  | { kind: "link"; label: string; address: string; save(label: string, url: URL | null): void }
+  | { kind: "link"; label: string; address: string; allowRelative?: boolean; save(label: string, url: { href: string } | null): void }
   | { kind: "ruby"; base: string; reading: string; save(reading: string): void };
 
 interface Pending {
@@ -50,6 +50,11 @@ export function settleDialog(id: number, outcome: boolean | DialogResult) {
 
 const attributes = new Map<number, AttributeOptions>();
 
+export function allowsRelativeLink(id: number) {
+  const options = attributes.get(id);
+  return options?.kind === "link" && options.allowRelative;
+}
+
 export function choiceDialog(options: MessageDialogOptions): Promise<DialogResult> {
   return open({
     ...blank, kind: "message", title: options.title, message: options.message ?? "",
@@ -81,7 +86,7 @@ export function attributeDialog(options: AttributeOptions, restoreFocus?: () => 
 }
 
 /** リンク・ルビのフォームの確定。保存の処理を呼んでから閉じる(閉じるのは呼び出し側のスタンザ)。 */
-export function saveAttribute(id: number, kind: "link" | "ruby", label: string, url: URL | null) {
+export function saveAttribute(id: number, kind: "link" | "ruby", label: string, url: { href: string } | null) {
   const options = attributes.get(id);
   if (options?.kind !== kind) return;
   if (options.kind === "link") options.save(label, url);

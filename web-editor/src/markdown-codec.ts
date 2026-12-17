@@ -1,8 +1,8 @@
 // 外部の Markdown ファイル(.md)と Poem の編集モデル(Row[])の相互変換。
 // 開いたあとは Poem の通常エディタ(noteField)として編集し、保存時に一貫した Markdown へ書き戻す。
 import type { EditorState } from "@codemirror/state";
-import { toMarkdown } from "./export-text.ts";
-import { linkAddress } from "./inline.ts";
+import { escapeLead, markdownInline } from "./export-text.ts";
+import { linkAddress, relativeMarkdownLink } from "./inline.ts";
 import type { Mark, MarkValue, Row, RowStyle, Span } from "./note.ts";
 import { readRows } from "./note.ts";
 
@@ -152,7 +152,8 @@ function parseInlineSlice(text: string): InlineChunk {
           const innerRaw = text.slice(i + 1, closeBracket);
           const urlRaw = text.slice(closeBracket + 2, closeParen).trim();
           const cleaned = urlRaw.startsWith("<") && urlRaw.endsWith(">") ? urlRaw.slice(1, -1) : urlRaw.split(/\s+/)[0] ?? "";
-          const parsed = linkAddress(cleaned);
+          const relative = urlRaw === cleaned || urlRaw === `<${cleaned}>` ? relativeMarkdownLink(cleaned) : null;
+          const parsed = linkAddress(cleaned) ?? relative;
           if (parsed) {
             appendChunk(out, parseInlineSlice(innerRaw), { mark: "link", value: parsed.href });
             i = closeParen + 1;

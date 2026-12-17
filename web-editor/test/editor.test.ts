@@ -4,7 +4,7 @@ import { history, redo, undo } from "@codemirror/commands";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import type { TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { insertRows, parseNotation, pasteRich, toHtml } from "../src/clipboard.ts";
+import { forgetCopy, insertRows, parseNotation, pasteRich, rememberCopy, toHtml } from "../src/clipboard.ts";
 import { automaticLinks, format, markActive, rubyContext, saveRuby, serializeRange, linkAddress, linkContext, saveLink } from "../src/inline.ts";
 import type { NoteMode, Row, Span } from "../src/note.ts";
 import { createNote, inlineAt, note, noteHistory, noteMode, plain, readRow, styleAt } from "../src/note.ts";
@@ -788,4 +788,21 @@ test("Markdown 一時編集の Enter は1回につき1改行で、コピー時�
     }
     assert.equal(toMarkdown(rows), "# 題\n\n甲乙\n\n丙\n");
   }
+});
+
+test("相対リンクは Markdown 間の貼り付けで保持し、Poem への貼り付けでは文字と装飾を残す", () => {
+  const source = editor(parseMarkdownToNote("[**案内**](../guide.md)").rows, "prose");
+  const line = source.state.doc.line(2);
+  rememberCopy(source.state, line.from, line.to, line.text);
+  const event = { clipboardData: { getData: () => line.text }, preventDefault() {} } as unknown as ClipboardEvent;
+  try {
+    for (const markdown of [false, true]) {
+      const target = editor([text("題"), text("")]);
+      target.at(2, 0);
+      assert.ok(pasteRich(event, target, markdown));
+      assert.equal(target.row(2).text, "案内");
+      assert.equal(linkContext(target)?.address, markdown ? "../guide.md" : "");
+      assert.ok(target.row(2).spans.some(span => span.mark === "bold"));
+    }
+  } finally { forgetCopy(); }
 });
