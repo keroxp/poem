@@ -21,7 +21,6 @@ test("画像がなければ、選択以外の壁紙の操作を押せない", ()
   assert.equal(state.hintHidden, true);
   assert.equal(state.slideshowDisabled, true);
   assert.equal(state.slideshowFieldsDisabled, true);
-  assert.equal(state.slideshowHintHidden, false);
 });
 
 test("画像が1枚のときは前後切替とスライドショーは無効、2枚以上で有効になる", () => {
@@ -29,13 +28,11 @@ test("画像が1枚のときは前後切替とスライドショーは無効、2
   assert.equal(one.prevNextDisabled, true);
   assert.equal(one.slideshowDisabled, true);
   assert.equal(one.slideshowFieldsDisabled, true);
-  assert.equal(one.slideshowHintHidden, false);
 
   const twoOff = wallpaperControls({ ...base, count: 2, slideshowEnabled: false });
   assert.equal(twoOff.prevNextDisabled, false);
   assert.equal(twoOff.slideshowDisabled, false);
   assert.equal(twoOff.slideshowFieldsDisabled, true);
-  assert.equal(twoOff.slideshowHintHidden, true);
 
   const twoOn = wallpaperControls({ ...base, count: 2, slideshowEnabled: true });
   assert.equal(twoOn.slideshowFieldsDisabled, false);
@@ -48,6 +45,13 @@ test("読み込み中は画像の選択も含めてすべて押せない", () =>
   assert.equal(state.prevNextDisabled, true);
   assert.equal(state.slideshowDisabled, true);
   assert.equal(state.xDisabled, true);
+});
+
+test("画像追加中も表示中の壁紙のドラッグ案内は維持し、操作だけを止める", () => {
+  const loading = wallpaperControls({ ...base, loading: true });
+  assert.equal(loading.movable, true);
+  assert.equal(loading.centerDisabled, true);
+  assert.equal(wallpaperControls({ ...base, loading: true, movableX: false, movableY: false }).movable, false);
 });
 
 test("壁紙を隠している間は、表示方法と透明度と位置を変えられない", () => {

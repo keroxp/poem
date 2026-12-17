@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { isSupportedWallpaperName, saveWallpaperFile, UnsupportedWallpaperError } from "../src/wallpaper.ts";
+import { installWallpaper, isSupportedWallpaperName, saveWallpaperFile, UnsupportedWallpaperError } from "../src/wallpaper.ts";
 
 function imageDecoder(t: TestContext, decode: () => Promise<void>) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, "Image");
@@ -78,4 +78,54 @@ test("対応する拡張子は大文字小文字を区別せず受け付ける",
     assert.equal(isSupportedWallpaperName(name), true, name);
   }
   for (const name of ["a.txt", "png", "a.png.exe", "", "a."]) assert.equal(isSupportedWallpaperName(name), false, name);
+});
+
+test("スライドショーの再表示では1枚進み、直接選択と自動切り替えオフでは進まない", async t => {
+  imageDecoder(t, async () => {});
+  const root = { style: { setProperty() {} }, setAttribute() {}, removeAttribute() {}, toggleAttribute() {} };
+  const globals = {
+    document: { documentElement: root, addEventListener() {}, getAnimations: () => [] },
+    window: { addEventListener() {} },
+    getComputedStyle: () => ({}),
+    localStorage: { getItem: () => null, setItem() {} },
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, key, original);
+      else Reflect.deleteProperty(globalThis, key);
+    });
+  }
+
+  const items = ["a", "b"].map(id => ({ id, name: id, url: id }));
+  const selections: string[] = [];
+  let displayed: string | null = null;
+  const wallpaper = installWallpaper(
+    { sync() {}, drag() {} },
+    { wallpaper: async (command: string, id: string) => {
+      if (command === "list") return { items, active: "b" };
+      selections.push(id);
+      return id;
+    } } as unknown as Parameters<typeof installWallpaper>[1],
+    {
+      store: { sync(patch) { if (patch.slot0Src) displayed = patch.slot0Src; } },
+      access: { measure: () => ({ width: 100, height: 100, naturalWidth: 200, naturalHeight: 100, complete: true }) },
+    },
+  );
+  t.after(() => { wallpaper.setSlideshowEnabled(false); });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(displayed, "b");
+  wallpaper.setSlideshowEnabled(true);
+  wallpaper.setEnabled(false);
+  await wallpaper.setEnabled(true);
+  assert.equal(displayed, "a");
+  wallpaper.setEnabled(false);
+  await wallpaper.selectAndShow("a");
+  assert.equal(wallpaper.visible, true);
+  wallpaper.setSlideshowEnabled(false);
+  wallpaper.setEnabled(false);
+  await wallpaper.setEnabled(true);
+  assert.deepEqual(selections, ["a"]);
+  assert.equal(displayed, "a");
 });

@@ -186,7 +186,7 @@ export const WindowPanel = (props: Props<{
   return {
     view: html(
       <div class="settings-layout settings-window" role="tabpanel" id="settings-panel-window" aria-labelledby="settings-tab-window"
-        data-settings-panel="window" hidden={props.bind.hidden}>
+        data-settings-panel="window" aria-busy={panel.bind.chooseDisabled} hidden={props.bind.hidden}>
         <div class="settings-fields">
           <fieldset class="wallpaper-settings"><legend>壁紙</legend>
             <div class="wallpaper-header">
@@ -217,24 +217,36 @@ export const WindowPanel = (props: Props<{
               </label>
             </div>
             <p class="wallpaper-hint" hidden={panel.bind.hintHidden}>ドラッグで順番を変更・右クリックで削除できます。</p>
-            <div class="wallpaper-options">
-              <label>透明度 <output>{panel.bind.transparencyText}</output>
-                <input ref={transparency} onInput={setTransparency} type="range" min="0" max="100" step="1" disabled={panel.bind.transparencyDisabled} />
-              </label>
-              <p role="status" hidden={panel.bind.backgroundStatusHidden}>{panel.bind.backgroundStatus}</p>
+            <div class="wallpaper-options" hidden={panel.bind.previewHidden}>
               <label>表示方法
                 <select ref={fit} onChange={setFit} disabled={panel.bind.fitDisabled}>
                   <option value="cover">画面いっぱいに広げる</option>
                   <option value="contain">画像全体を表示</option>
                 </select>
               </label>
-              <label>横位置 <output>{panel.bind.xText}</output>
-                <input ref={x} onInput={setX} type="range" min="0" max="100" step="1" disabled={panel.bind.xDisabled} />
-              </label>
-              <label>縦位置 <output>{panel.bind.yText}</output>
-                <input ref={y} onInput={setY} type="range" min="0" max="100" step="1" disabled={panel.bind.yDisabled} />
-              </label>
-              <button type="button" disabled={panel.bind.centerDisabled} onClick={center.send}>位置を中央に戻す</button>
+              <div class="wallpaper-position">
+                <span>位置</span>
+                <button type="button" aria-label="位置を中央に戻す" disabled={panel.bind.centerDisabled} onClick={center.send}>中央に戻す</button>
+              </div>
+              <details>
+                <summary>{icon("chevronRight")}透明度と位置の微調整</summary>
+                <label>透明度
+                  <input ref={transparency} onInput={setTransparency} type="range" min="0" max="100" step="1"
+                    aria-valuetext={panel.bind.transparencyText} disabled={panel.bind.transparencyDisabled} />
+                  <span aria-hidden="true">{panel.bind.transparencyText}</span>
+                </label>
+                <label>横位置
+                  <input ref={x} onInput={setX} type="range" min="0" max="100" step="1"
+                    aria-valuetext={panel.bind.xText} disabled={panel.bind.xDisabled} />
+                  <span aria-hidden="true">{panel.bind.xText}</span>
+                </label>
+                <label>縦位置
+                  <input ref={y} onInput={setY} type="range" min="0" max="100" step="1"
+                    aria-valuetext={panel.bind.yText} disabled={panel.bind.yDisabled} />
+                  <span aria-hidden="true">{panel.bind.yText}</span>
+                </label>
+              </details>
+              <p role="status" hidden={panel.bind.backgroundStatusHidden}>{panel.bind.backgroundStatus}</p>
             </div>
             <p data-failed={panel.bind.failed} role="status" hidden={panel.bind.statusHidden}>{panel.bind.status}</p>
           </fieldset>
@@ -242,7 +254,6 @@ export const WindowPanel = (props: Props<{
             <label class="wallpaper-toggle">
               <input ref={slideshowEnabled} onChange={setSlideshowEnabled} type="checkbox" disabled={panel.bind.slideshowDisabled} />自動で切り替える
             </label>
-            <p class="slideshow-hint" hidden={panel.bind.slideshowHintHidden}>壁紙を2枚以上追加すると、自動で切り替えられます。</p>
             <label>切り替え間隔
               <span class="slideshow-interval">
                 <input ref={slideshowInterval} onChange={setSlideshowInterval} type="number"
@@ -278,7 +289,7 @@ export const WindowPanel = (props: Props<{
                 disabled={panel.bind.removeDisabled} onClick={remove.send}>{icon("trash")}</button>
             </div>
           </div>
-          <p>画像をドラッグして位置を調整</p>
+          <p hidden={panel.bind.movable.not()}>画像をドラッグして位置を調整</p>
         </div>
       </div>,
     ),
