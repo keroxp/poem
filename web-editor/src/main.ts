@@ -2,7 +2,7 @@ import { defaultKeymap, simplifySelection, temporarilySetTabFocusMode } from "@c
 import { EditorState, Prec } from "@codemirror/state";
 import type { Extension } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, scrollPastEnd } from "@codemirror/view";
-import { copiedRows, forgetCopy, pasteRich, rememberCopy, toHtml } from "./clipboard.ts";
+import { copiedRows, forgetCopy, pasteRich, rememberCopy, rowsPayload, rowsType, toHtml } from "./clipboard.ts";
 import { searchExtension, searchKeymap } from "./search.ts";
 import { handleLinkClick, noteDecorations } from "./decorations.ts";
 import { blankNote } from "./note-file.ts";
@@ -339,7 +339,10 @@ function copySelection(event: ClipboardEvent, view: EditorView, cut: boolean) {
   event.clipboardData!.setData("text/html", ranges
     .map(range => toHtml(copiedRows(state, range.from, range.to), state.doc.lineAt(range.from).number === 1)).join(""));
   const { main } = state.selection;
-  if (state.selection.ranges.length === 1) rememberCopy(state, main.from, main.to, text);
+  if (state.selection.ranges.length === 1) {
+    rememberCopy(state, main.from, main.to, text);
+    event.clipboardData!.setData(rowsType, rowsPayload(state, main.from, main.to, text));
+  }
   else forgetCopy();
   event.preventDefault();
   if (cut) view.dispatch({ ...state.replaceSelection(""), userEvent: "delete.cut", scrollIntoView: true });
