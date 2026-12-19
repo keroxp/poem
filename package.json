@@ -1,9 +1,7 @@
 {
-  "name": "poem-electron",
-  "version": "0.2.0",
+  "name": "poem",
   "private": true,
-  "description": "思いついたことを書き留め、あとから階層や書式を付けて整理できる文章編集アプリ",
-  "author": "keroxp",
+  "author": "Yusuke Sakurai",
   "license": "GPL-3.0-only",
   "homepage": "https://github.com/keroxp/poem",
   "type": "module",
