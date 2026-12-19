@@ -1,15 +1,16 @@
 import { defineEach, defineHandler, defineStore, html, type Props, type StanzaDefinition } from "poetic";
+import { sectionEnd, sectionRoots } from "@/outline-drop.ts";
 import { outlineStore } from "@/store/outline.ts";
 import { icon } from "./icon.ts";
 
-export const OutlineList = (props: Props<{ jump(index: number): void; toggle(index: number): void; move(source: number, gap: number, level: number): void; menu(index: number): void }>): StanzaDefinition => {
+export const OutlineList = (props: Props<{ jump(index: number): void; toggle(index: number): void; move(sources: number[], gap: number, level: number): void; menu(index: number): void }>): StanzaDefinition => {
   const outline = defineStore(outlineStore);
   const rows = defineEach(outline, state => state.rows, row => `${row.index}:${row.level}:${row.text}`);
 
   // 見出しをドラッグして、節ごと別の位置へ移す。縦の位置で落とす場所を、横の位置で入れる階層を決める。
   // 持っている行・落とす線・落とし先のグループの枠は、store の行に持たせる。
   const dragType = "application/x-poem-heading";
-  const noDrag = { source: null, gap: null, level: 1 };
+  const noDrag = { sources: [] as number[], gap: null, level: 1 };
   const indent = 12;
   const indexOf = (key: string | undefined) => (key === undefined ? null : Number.parseInt(key, 10));
   /** 横の位置から入れたい階層を求める。見出し1の文字の左端を1、1段下がるごとに indent だけ右。 */
@@ -25,12 +26,31 @@ export const OutlineList = (props: Props<{ jump(index: number): void; toggle(ind
     if (index === null || !event.dataTransfer) return;
     event.dataTransfer.setData(dragType, String(index));
     event.dataTransfer.effectAllowed = "move";
-    use(outline).actions.drag({ source: index, gap: null, level: 1 });
+    // 選んでいる見出しをつかんだら選んだものすべて、選んでいない見出しをつかんだらその1つを動かす。
+    const { selection } = use(outline).get();
+    const sources = selection.includes(index) ? selection : [index];
+    if (!selection.includes(index)) use(outline).actions.choose(index, "set");
+    use(outline).actions.drag({ sources, gap: null, level: 1 });
+    if (sources.length > 1) {
+      // 複数をつかんでいるとわかるよう、見出しの数を付けたドラッグ中の画像に差し替える。
+      const { rows: all } = use(outline).get();
+      const image = document.createElement("div");
+      image.className = "outline-drag-image";
+      const label = document.createElement("span");
+      label.textContent = all[sources[0]!]?.text ?? "";
+      const count = document.createElement("span");
+      count.className = "outline-drag-count";
+      count.textContent = String(sources.length);
+      image.append(label, count);
+      document.body.append(image);
+      event.dataTransfer.setDragImage(image, 12, 12);
+      setTimeout(() => image.remove());
+    }
   });
   const dragOver = defineHandler<DragEvent>(({ use }, event) => {
     const { rows: all, drag } = use(outline).get();
-    const { source } = drag;
-    if (source === null) return;
+    const { sources } = drag;
+    if (!sources.length) return;
     const key = use(rows).keyOf(event);
     const index = indexOf(key);
     const element = key === undefined ? undefined : use(rows).element(key);
@@ -39,10 +59,9 @@ export const OutlineList = (props: Props<{ jump(index: number): void; toggle(ind
     if (element && index !== null) {
       const rect = element.getBoundingClientRect();
       const lower = event.clientY > rect.top + rect.height / 2;
-      let end = source + 1;
-      while (end < all.length && (all[end]!.level ?? 1) > (all[source]!.level ?? 1)) end++;
-      if (index === source) gap = source;
-      else if (index > source && index < end) gap = end;
+      // 動かす節の上では、その節の前(見出しの行)か後ろ(中の行)を落とし先にする。
+      const own = sectionRoots(all, sources).find(root => index >= root && index < sectionEnd(all, root));
+      if (own !== undefined) gap = index === own ? own : sectionEnd(all, own);
       else if (!lower) gap = index;
       else {
         gap = index + 1;
@@ -52,26 +71,39 @@ export const OutlineList = (props: Props<{ jump(index: number): void; toggle(ind
     if (gap === null) return;
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-    use(outline).actions.drag({ source, gap, level: levelAt(event) });
+    use(outline).actions.drag({ sources, gap, level: levelAt(event) });
   });
   const drop = defineHandler<DragEvent>(({ use }, event) => {
-    const { source, gap, level } = use(outline).get().drag;
-    if (source === null || gap === null) return;
+    const { sources, gap, level } = use(outline).get().drag;
+    if (!sources.length || gap === null) return;
     event.preventDefault();
     use(outline).actions.drag(noDrag);
-    use(props).move(source, gap, level);
+    use(props).move(sources, gap, level);
   });
   const dragLeave = defineHandler<DragEvent>(({ use }, event) => {
-    const { source, gap } = use(outline).get().drag;
+    const { sources, gap } = use(outline).get().drag;
     const list = event.currentTarget as Element | null;
     if (gap === null || (event.relatedTarget instanceof Node && list?.contains(event.relatedTarget))) return;
-    use(outline).actions.drag({ source, gap: null, level: 1 });
+    use(outline).actions.drag({ sources, gap: null, level: 1 });
   });
   const contextMenu = defineHandler<MouseEvent>(({ use }, event) => {
     const index = indexOf(use(rows).keyOf(event));
     if (index === null) return;
     event.preventDefault();
+    // 選んでいない見出しを右クリックしたら、その1つだけを選ぶ。選んでいるもののどれかなら、選びをそのまま使う。
+    if (!use(outline).get().selection.includes(index)) use(outline).actions.choose(index, "set");
     use(props).menu(index);
+  });
+  // Command/Ctrl+クリックで選びに足す・外す、Shift+クリックで範囲を選ぶ。修飾キーなしは、選びを外してその見出しへ移る。
+  const click = defineHandler<MouseEvent>(({ use }, event) => {
+    const index = indexOf(use(rows).keyOf(event));
+    if (index === null) return;
+    if (event.shiftKey) use(outline).actions.choose(index, "range");
+    else if (event.metaKey || event.ctrlKey) use(outline).actions.choose(index, "toggle");
+    else {
+      use(outline).actions.clearSelection();
+      use(props).jump(index);
+    }
   });
   const dragEnd = defineHandler(({ use }) => { use(outline).actions.drag(noDrag); });
   return {
@@ -79,10 +111,10 @@ export const OutlineList = (props: Props<{ jump(index: number): void; toggle(ind
       <ol class="outline-list list-view" onContextMenu={contextMenu} onDragOver={dragOver} onDragLeave={dragLeave} onDrop={drop}>
         {rows.map(row => (
           <li data-level={row.bind.level} hidden={row.bind.hidden} draggable={row.bind.draggable} data-index={row.bind.index}
-            data-dragging={row.bind.dragging} data-drop={row.bind.drop} data-drop-level={row.bind.dropLevel}
+            aria-selected={row.bind.selected} data-dragging={row.bind.dragging} data-drop={row.bind.drop} data-drop-level={row.bind.dropLevel}
             onDragStart={dragStart} onDragEnd={dragEnd}>
             <button type="button" class="list-row" title={row.bind.text} aria-current={row.bind.current}
-              onClick={props.jump.with(row.bind.index)}>
+              onClick={click}>
               <span present={row.bind.editing.not()} class="list-row-label">{row.bind.text}</span>
               <input present={row.bind.editing} type="text" class="list-row-input" aria-label="見出し" />
             </button>

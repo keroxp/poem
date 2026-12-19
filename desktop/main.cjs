@@ -324,7 +324,7 @@ function registerNotes() {
       label, enabled, click: () => editorWindow?.webContents.send("editor-command", `heading:${action}`, String(index)),
     });
     Menu.buildFromTemplate([
-      item("名前を変更…", "rename"),
+      item("名前を変更…", "rename", context?.rename === true),
       { type: "separator" },
       item("上へ移動", "up", context?.up === true),
       item("下へ移動", "down", context?.down === true),

@@ -684,7 +684,7 @@ poeticRoot.mount(App, document.body, { props: {
   ...libraryUi, ...toolUi,
   outlineJump: index => outlineView?.jump(index),
   outlineToggle: index => outlineStore.actions.toggle(index),
-  outlineMove: (source, gap, level) => outlineView?.move(source, gap, level),
+  outlineMove: (sources, gap, level) => outlineView?.move(sources, gap, level),
   outlineMenu: index => {
     if (outlineView) desktop?.showHeadingMenu?.(index, outlineView.menuFor(index));
   },

@@ -189,14 +189,14 @@ export function installDevDesktop() {
 
   // できない操作は出さない(ネイティブでは灰色)。
   function showHeadingMenu(index: number, context: HeadingMenuContext) {
-    const items: MenuItem[] = [["名前を変更…", "heading:rename"]];
+    const items: MenuItem[] = context.rename ? [["名前を変更…", "heading:rename"]] : [];
     const moves: MenuItem[] = [];
     if (context.up) moves.push(["上へ移動", "heading:up"]);
     if (context.down) moves.push(["下へ移動", "heading:down"]);
     const levels: MenuItem[] = [];
     if (context.promote) levels.push(["見出しを上げる", "heading:promote"]);
     if (context.demote) levels.push(["見出しを下げる", "heading:demote"]);
-    for (const group of [moves, levels]) if (group.length) items.push(null, ...group);
+    for (const group of [moves, levels]) if (group.length) items.push(...(items.length ? [null] : []), ...group);
     popupMenu(items, item => emit(item[1], String(index)));
   }
 
