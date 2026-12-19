@@ -63,5 +63,40 @@ export function installTools(panels: Panels) {
       actions.setRatio({ side, ratio });
     },
     splitRelease: () => actions.dragging(null),
+    getState() {
+      const state = toolsStore.get();
+      return {
+        library: state.sides.library,
+        outline: state.sides.outline,
+        notation: state.sides.notation,
+        splits: { ...state.splits },
+        collapsed: { ...state.collapsed },
+      };
+    },
+    applyPatch(patch: {
+      library?: Side;
+      outline?: Side;
+      notation?: Side;
+      splits?: Partial<Record<Side, number>>;
+      collapsed?: Partial<Record<ToolName, boolean>>;
+    }) {
+      for (const name of ["library", "outline", "notation"] as ToolName[]) {
+        const nextSide = patch[name];
+        if (nextSide) move(name, nextSide);
+      }
+      if (patch.splits) {
+        for (const [side, ratio] of Object.entries(patch.splits) as [Side, number][]) {
+          if (typeof ratio === "number" && Number.isFinite(ratio)) actions.setRatio({ side, ratio });
+        }
+      }
+      if (patch.collapsed) {
+        const current = toolsStore.get();
+        for (const [name, wantCollapsed] of Object.entries(patch.collapsed) as [ToolName, boolean][]) {
+          if (typeof wantCollapsed === "boolean" && current.collapsed[name] !== wantCollapsed) {
+            actions.toggleCollapse(name);
+          }
+        }
+      }
+    },
   };
 }

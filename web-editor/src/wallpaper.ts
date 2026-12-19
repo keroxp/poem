@@ -577,6 +577,32 @@ export function installWallpaper(panel: typeof windowStore.actions, desktop: Poe
         slideshow: slideshow.enabled,
       };
     },
+    getState() {
+      return { enabled, layouts: { ...layouts }, slideshow: { ...slideshow } };
+    },
+    applyPatch(patch: { enabled?: boolean; layouts?: Record<string, Partial<WallpaperLayout>>; slideshow?: Partial<SlideshowConfig> }) {
+      if (patch.layouts) {
+        for (const [id, layout] of Object.entries(patch.layouts)) {
+          layouts[id] = normalizeLayout({ ...(layouts[id] ?? defaultLayout), ...layout });
+        }
+        saveLayouts();
+      }
+      if (patch.slideshow) {
+        slideshow = normalizeSlideshow({ ...slideshow, ...patch.slideshow });
+        saveSlideshow();
+      }
+      if (activeId) {
+        const layout = currentLayout();
+        applySlotStyle(frontSlot, layout);
+        applyPreviewStyle(layout);
+      }
+      if (typeof patch.enabled === "boolean" && patch.enabled !== enabled) {
+        setVisibility(patch.enabled);
+      } else {
+        syncControls();
+        syncTimer();
+      }
+    },
   };
 }
 

@@ -52,6 +52,16 @@ contextBridge.exposeInMainWorld("poemDesktop", {
   onEditCommand(listener) {
     ipcRenderer.on("editor-command", (_event, command, id, arg) => listener(command, id, arg));
   },
+  onCliRequest(handler) {
+    ipcRenderer.on("cli-request", async (_event, id, request) => {
+      try {
+        const response = await handler(request);
+        ipcRenderer.send("cli-response", id, response);
+      } catch (error) {
+        ipcRenderer.send("cli-response", id, { ok: false, error: String(error?.message || error) });
+      }
+    });
+  },
   onFlushNotes(listener) {
     ipcRenderer.on("flush-notes", async () => {
       let result = false;

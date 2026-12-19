@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+TARGET="$0"
+if command -v realpath >/dev/null 2>&1; then
+  TARGET="$(realpath "$TARGET")"
+elif [ -L "$TARGET" ]; then
+  TARGET="$(readlink "$TARGET")"
+fi
+BIN_DIR="$(cd "$(dirname "$TARGET")" && pwd)"
+RESOURCES="$(cd "$BIN_DIR/.." && pwd)"
+if [ -x "$RESOURCES/../MacOS/Poem" ]; then
+  APP_BIN="$(cd "$RESOURCES/../MacOS" && pwd)/Poem"
+elif [ -x "$RESOURCES/../Poem" ]; then
+  APP_BIN="$(cd "$RESOURCES/.." && pwd)/Poem"
+else
+  echo "Error: Poem executable not found relative to $RESOURCES" >&2
+  exit 1
+fi
+exec env ELECTRON_RUN_AS_NODE=1 "$APP_BIN" "$RESOURCES/cli/poem.cjs" "$@"

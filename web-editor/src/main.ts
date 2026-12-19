@@ -241,6 +241,32 @@ function installSidebarLayout() {
       layout[sides[name].open] = open;
       apply();
     },
+    getState() {
+      return {
+        left: { open: layout[sides.left.open] ?? sides.left.openDefault, width: layout.width ?? null },
+        right: { open: layout[sides.right.open] ?? sides.right.openDefault, width: layout.rightWidth ?? null },
+        bottom: { open: layout[sides.bottom.open] ?? sides.bottom.openDefault, height: layout.bottomHeight ?? null },
+        formatBar: layout.formatOpen ?? true,
+      };
+    },
+    applyPatch(patch: {
+      left?: { open?: boolean; width?: number | null };
+      right?: { open?: boolean; width?: number | null };
+      bottom?: { open?: boolean; height?: number | null };
+      formatBar?: boolean;
+    }) {
+      for (const name of ["left", "right", "bottom"] as const) {
+        const entry = patch[name];
+        if (!entry) continue;
+        const spec = sides[name];
+        if (typeof entry.open === "boolean") layout[spec.open] = entry.open;
+        const rawSize = name === "bottom" ? (entry as { height?: number | null }).height : (entry as { width?: number | null }).width;
+        if (rawSize === null) delete layout[spec.width];
+        else if (typeof rawSize === "number" && Number.isFinite(rawSize)) layout[spec.width] = clamp(spec, rawSize);
+      }
+      if (typeof patch.formatBar === "boolean") layout.formatOpen = patch.formatBar;
+      apply();
+    },
   };
 }
 
@@ -632,6 +658,14 @@ const settings = desktop ? installEditorSettings(workspace, desktop, bindings, {
     statusStore.actions.sync({ backdrop: active });
     layoutApi?.setBackdropChecked(active);
   },
+  layout: layoutApi && toolImpl ? {
+    getState: () => ({ panels: layoutApi.getState(), tools: toolImpl.getState() }),
+    applyPatch(patch: Record<string, unknown>) {
+      // 道具移動が自動でパネルを開く挙動のあとに、明示的な panels 指定を適用する。
+      if (patch.tools) toolImpl.applyPatch(patch.tools as Parameters<typeof toolImpl.applyPatch>[0]);
+      if (patch.panels) layoutApi.applyPatch(patch.panels as Parameters<typeof layoutApi.applyPatch>[0]);
+    },
+  } : undefined,
 }) : null;
 if (desktop?.externalFiles) {
   externalDocs = installExternalDocs({

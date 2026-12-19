@@ -20,7 +20,7 @@ export function buildEditor(dev = false) {
 // main.cjs が読む build-info.json を含むアプリのソースを appDir に置く。
 export function stageApp(appDir, buildInfo) {
   mkdirSync(appDir, { recursive: true });
-  for (const file of ["main.cjs", "preload.cjs", "notes.cjs", "wallpaper.cjs", "external-files.cjs"]) cpSync(path.join(here, file), path.join(appDir, file));
+  for (const file of ["main.cjs", "preload.cjs", "notes.cjs", "cli-server.cjs", "wallpaper.cjs", "external-files.cjs"]) cpSync(path.join(here, file), path.join(appDir, file));
   // 配布ツールは別のリポジトリから同期的に stageApp を呼ぶ。
   // pnpm のリンクを持ち出さず、メインプロセス用の依存だけをまとめる。
   if (process.platform === "darwin" && !buildInfo.worktreeId) {
@@ -35,4 +35,18 @@ export function stageApp(appDir, buildInfo) {
     author: manifest.author, license: manifest.license, homepage: manifest.homepage, main: "main.cjs",
   }));
   writeFileSync(path.join(appDir, "build-info.json"), JSON.stringify(buildInfo));
+}
+
+// アプリに同梱する CLI 本体（poem.cjs）とラッパー（bin/poem, bin/poem.cmd）を組み立てる。
+export function stageCli(stagingDir) {
+  const cliDir = path.join(stagingDir, "cli");
+  const binDir = path.join(stagingDir, "bin");
+  mkdirSync(cliDir, { recursive: true });
+  mkdirSync(binDir, { recursive: true });
+  execFileSync(process.env.npm_execpath || "pnpm", [
+    "exec", "rolldown", "desktop/cli.mjs", "--platform", "node", "--format", "cjs",
+    "--file", path.join(cliDir, "poem.cjs"),
+  ], { cwd: root, stdio: "inherit" });
+  cpSync(path.join(here, "bin"), binDir, { recursive: true });
+  return [cliDir, binDir];
 }

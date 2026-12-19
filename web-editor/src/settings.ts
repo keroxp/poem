@@ -11,13 +11,16 @@ import { windowStore } from "./store/window.ts";
 import { settingsStore } from "./store/settings.ts";
 import { root } from "./poetic-root.ts";
 import { SettingsDialog, settingsDialogHooks } from "./stanza/SettingsDialog.tsx";
+import { builtinThemes } from "./builtin-themes.ts";
+import { createCliBridge, type CliLayoutTarget } from "./cli-bridge.ts";
+import { notationRules } from "./notation-config.ts";
 import { createThemeSettings } from "./theme-settings.ts";
 
 const tabKey = "poem-settings-tab";
 const tabNames = ["design", "window", "shortcuts", "proofreading"];
 
 export function installEditorSettings(view: Pick<EditorView, "focus" | "requestMeasure">, desktop: PoemDesktop, bindings: ReturnType<typeof createBindings>,
-  { onBackdropChange = () => {} }: { onBackdropChange?: (active: boolean) => void } = {}) {
+  { onBackdropChange = () => {}, layout }: { onBackdropChange?: (active: boolean) => void; layout?: CliLayoutTarget } = {}) {
   // 壁紙・背景・テーマの状態は起動直後から動かす。設定画面は、設定を初めて開くときに読み込んで載せる。
   let lastTab = "design";
   try {
@@ -36,6 +39,9 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
   ready = true;
   notifyBackdrop();
   const theme = createThemeSettings(view, desktop, designStore);
+  desktop.onCliRequest?.(createCliBridge({
+    theme, background, wallpaper, bindings, notation: notationRules, layout, builtinThemes,
+  }));
 
   // 設定ダイアログ(SettingsDialog スタンザ)。開閉は settingsDialogHooks で行い、中身は初めて開くときに載る。
   root.mount(SettingsDialog, document.body, { props: {

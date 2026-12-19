@@ -244,6 +244,64 @@ export function createThemeSettings(view: Pick<EditorView, "requestMeasure">, de
       commit();
       showStatus(`「${name}」を元に戻しました`);
     },
+    getState() {
+      return { settings, themes, userThemes };
+    },
+    applyPatch(patch: Record<string, unknown>) {
+      const next: Record<string, unknown> = { ...settings };
+      if (typeof patch.colorTheme === "string") next.colorTheme = patch.colorTheme;
+      if (patch.colorCustomizations && typeof patch.colorCustomizations === "object") {
+        const merged = { ...settings.colorCustomizations };
+        for (const [id, map] of Object.entries(patch.colorCustomizations as Record<string, unknown>)) {
+          if (map === null) delete merged[id];
+          else if (map && typeof map === "object") {
+            const entry = { ...(merged[id] ?? {}) } as Record<string, string>;
+            for (const [k, v] of Object.entries(map as Record<string, unknown>)) {
+              if (v === null) delete entry[k];
+              else if (typeof v === "string") entry[k] = v;
+            }
+            merged[id] = entry;
+          }
+        }
+        next.colorCustomizations = merged;
+      }
+      if (patch.shapeCustomizations && typeof patch.shapeCustomizations === "object") {
+        const merged = { ...settings.shapeCustomizations };
+        for (const [id, map] of Object.entries(patch.shapeCustomizations as Record<string, unknown>)) {
+          if (map === null) delete merged[id];
+          else if (map && typeof map === "object") {
+            const entry = { ...(merged[id] ?? {}) } as Record<string, number>;
+            for (const [k, v] of Object.entries(map as Record<string, unknown>)) {
+              if (v === null) delete entry[k];
+              else if (typeof v === "number") entry[k] = v;
+            }
+            merged[id] = entry;
+          }
+        }
+        next.shapeCustomizations = merged;
+      }
+      for (const [key, field] of Object.entries(typography)) {
+        if (key in patch) {
+          next[key] = normalizedTypography(key, field.type === "number" ? Number(patch[key]) : String(patch[key]));
+        }
+      }
+      settings = readSettings(next, themes.map(theme => theme.id));
+      commit();
+    },
+    addThemeText(source: string, fallbackName: string, applyNow = false) {
+      const added = addUserTheme(userThemes, themes.map(theme => theme.name), source, fallbackName, newThemeId());
+      userThemes = added.userThemes;
+      saveThemes();
+      if (applyNow) settings = { ...settings, colorTheme: added.item.id };
+      commit();
+      return added.item;
+    },
+    removeThemeById(id: string) {
+      const target = themes.find(item => item.id === id && !item.builtin);
+      if (!target) return false;
+      deleteTheme(target);
+      return true;
+    },
   };
 }
 
