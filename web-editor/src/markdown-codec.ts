@@ -585,7 +585,7 @@ function protectInlineSyntax(row: Row, protect: (raw: string) => string): Row {
         const cp = findMatching(text, cb + 1, "(", ")");
         if (cp > cb + 2) {
           const href = text.slice(cb + 2, cp).trim();
-          // http(s)/poem 以外の相対パス・アンカーリンクはそのまま生記法として保護する。
+          // http(s) 以外の相対パス・アンカーリンクはそのまま生記法として保護する。
           if (href && !linkAddress(href)) {
             ranges.push({ from: i, to: cp + 1 });
             i = cp + 1;

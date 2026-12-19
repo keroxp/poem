@@ -1,8 +1,10 @@
+const { randomUUID } = require("node:crypto");
 const { existsSync, readdirSync } = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, shell } = require("electron");
 
+const { CliServer } = require("./cli-server.cjs");
 const { ExternalFiles, externalFormat } = require("./external-files.cjs");
 const { Notes } = require("./notes.cjs");
 const { Wallpaper } = require("./wallpaper.cjs");
@@ -114,6 +116,36 @@ function registerAppearance() {
     editorWindow.setBackgroundColor(background);
   });
 
+}
+
+function registerCliServer() {
+  const pending = new Map();
+  ipcMain.on("cli-response", (event, id, response) => {
+    if (!fromEditor(event) || typeof id !== "string") return;
+    const entry = pending.get(id);
+    if (!entry) return;
+    pending.delete(id);
+    clearTimeout(entry.timer);
+    entry.resolve(response);
+  });
+
+  const server = new CliServer(app.getPath("userData"), request => {
+    if (!editorWindow || !rendererReady || editorWindow.webContents.isDestroyed()) {
+      return Promise.resolve({ ok: false, error: "Poem のウィンドウが開いていません" });
+    }
+    const id = randomUUID();
+    return new Promise(resolve => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        resolve({ ok: false, error: "Poem からの応答がタイムアウトしました" });
+      }, 5000);
+      pending.set(id, { resolve, timer });
+      editorWindow.webContents.send("cli-request", id, request);
+    });
+  });
+
+  server.start().catch(error => console.error("Could not start CLI server", error));
+  app.on("will-quit", () => { void server.close(); });
 }
 
 function registerWallpaper() {
@@ -656,6 +688,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     if (!devServer) registerRenderer();
     registerAppearance();
+    registerCliServer();
     registerWallpaper();
     registerOutlineShortcuts();
     registerViewMenu();

@@ -318,13 +318,12 @@ export const noteDecorations = ViewPlugin.fromClass(class {
   }
 }, { decorations: plugin => plugin.decorations });
 
-export function handleLinkClick(event: MouseEvent, openInternal: (title: string | null) => void) {
+export function handleLinkClick(event: MouseEvent) {
   const anchor = (event.target as Element | null)?.closest?.("a.note-link");
   if (!anchor) return false;
   const url = linkAddress(anchor.getAttribute("href") ?? "");
   if (!url) return true;
   if (!event.metaKey && !event.ctrlKey) return true;
-  if (url.protocol === "poem:") openInternal(url.searchParams.get("title"));
-  else window.open(url.href, "_blank", "noopener,noreferrer");
+  window.open(url.href, "_blank", "noopener,noreferrer");
   return true;
 }

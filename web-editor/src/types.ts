@@ -44,10 +44,23 @@ export interface ExternalSaveResult {
   path?: string;
 }
 
+export interface CliRequest {
+  command: string;
+  args?: Record<string, unknown>;
+}
+
+export interface CliResponse {
+  ok: boolean;
+  result?: unknown;
+  error?: string;
+  problems?: string[];
+}
+
 export interface PoemDesktop {
   onUpdateStatus?(listener: (status: UpdateStatus) => void): void;
   updateAction?(phase: UpdateStatus["phase"]): void;
   platform: string;
+  onCliRequest?(handler: (request: CliRequest) => Promise<CliResponse> | CliResponse): void;
   wallpaper?(command: "list"): Promise<WallpaperCollection>;
   wallpaper?(command: "add", bytes: Uint8Array, type: string, name: string): Promise<WallpaperItem>;
   wallpaper?(command: "select", id: string): Promise<string | null>;

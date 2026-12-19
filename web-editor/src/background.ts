@@ -38,6 +38,21 @@ export function installBackground(panel: typeof windowStore.actions) {
   apply();
   return {
     setTransparency(value: number) { transparency = value; commit(); },
+    getState() {
+      return { transparency, fade: { easing: easing as "ease" | "ease-in-out", duration } };
+    },
+    applyPatch(patch: { transparency?: number; fade?: { easing?: "ease" | "ease-in-out"; duration?: number } }) {
+      if (typeof patch.transparency === "number" && Number.isFinite(patch.transparency)) {
+        transparency = Math.max(0, Math.min(100, Math.round(patch.transparency)));
+      }
+      if (patch.fade) {
+        if (patch.fade.easing === "ease" || patch.fade.easing === "ease-in-out") easing = patch.fade.easing;
+        if (typeof patch.fade.duration === "number" && Number.isFinite(patch.fade.duration)) {
+          duration = Math.max(100, Math.min(2000, Math.round(patch.fade.duration / 100) * 100));
+        }
+      }
+      commit();
+    },
   };
 }
 

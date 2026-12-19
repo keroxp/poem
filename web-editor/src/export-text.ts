@@ -89,8 +89,7 @@ export function markdownInline(row: Row): string {
       case "underline": return `<u>${inner}</u>`;
       case "emphasis": return `<span style="text-emphasis: filled">${inner}</span>`;
       case "ruby": return typeof value === "string" ? rubyText(inner, value, before) : inner;
-      // メモ間のリンク(poem://)は、貼り付け先では開けないので、文字だけにする。
-      case "link": return typeof value === "string" && !value.startsWith("poem:") ? `\u0001[${inner}](${markdownUrl(value)})` : inner;
+      case "link": return typeof value === "string" ? `\u0001[${inner}](${markdownUrl(value)})` : inner;
       default: return inner;
     }
   };
@@ -184,8 +183,7 @@ function scrapboxInline(row: Row): string {
       case "ruby": return typeof value === "string" ? rubyText(inner, value, before) : inner;
       case "link": {
         if (typeof value !== "string") return inner;
-        const title = internalTitle(value);
-        return title !== undefined ? `[${title}]` : padded(inner, core => `[${core} ${value}]`);
+        return padded(inner, core => `[${core} ${value}]`);
       }
       default: return inner;
     }
@@ -206,15 +204,6 @@ function scrapboxInline(row: Row): string {
     return out;
   };
   return wrap(parts, scrapboxOrder, open, leaf);
-}
-
-function internalTitle(url: string) {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "poem:" ? parsed.searchParams.get("title") ?? undefined : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 // Scrapbox のコードブロックは `code:` の後の名前の拡張子でハイライトの言語が決まり、拡張子だけでもよい。
