@@ -28,6 +28,7 @@
   "shape": {
     "controlRadius": 3,
     "panelRadius": 4,
+    "dialogRadius": 4,
     "codeBlockRadius": 2,
     "inlineCodeRadius": 2
   },

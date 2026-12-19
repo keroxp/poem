@@ -16,6 +16,32 @@
   --control-focus-offset: 2px;
   --control-disabled-opacity: 0.52;
   --control-active-background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  /* オーバーレイの面は大小2種。新しい浮遊UIはどちらかを使う。 */
+  --overlay-border: var(--theme-border-width) solid var(--border);
+  --overlay-background: var(--paper);
+  /* 大: ダイアログ・設定画面。背面の暗幕に加え、影で背景から浮かせる。影は黒で、ダークでは濃くする。 */
+  --overlay-large-radius: var(--theme-dialog-radius);
+  --overlay-large-shadow: 0 calc(var(--theme-overlay-shadow) / 2) calc(var(--theme-overlay-shadow) * 7 / 3) light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.5));
+  --overlay-large-backdrop: #0006;
+  /* 小: メニュー・ツールチップ。 */
+  --overlay-small-radius: var(--theme-control-radius);
+  --overlay-small-shadow: 0 calc(var(--theme-overlay-shadow) / 6) var(--theme-overlay-shadow) light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.45));
+  --overlay-small-padding: 4px;
+  --overlay-z-menu: 20;
+}
+
+:is(.app-dialog, .tool-menu, .action-menu, .dev-note-menu),
+.cm-tooltip:has(.notation-tooltip) {
+  border: var(--overlay-border);
+  background: var(--overlay-background);
+  color: var(--text);
+}
+.app-dialog { border-radius: var(--overlay-large-radius); box-shadow: var(--overlay-large-shadow); }
+.app-dialog::backdrop { background: var(--overlay-large-backdrop); }
+:is(.tool-menu, .action-menu, .dev-note-menu),
+.cm-tooltip:has(.notation-tooltip) {
+  border-radius: var(--overlay-small-radius);
+  box-shadow: var(--overlay-small-shadow);
 }
 
 /* 操作・一覧アイコンは外枠の寸法によらず同じ描画サイズを使う。 */

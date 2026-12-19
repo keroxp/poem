@@ -73,7 +73,9 @@ VS Code の配色テーマと同じ考え方で、見た目を**テーマ**と**
 | キー | 範囲 | 用途 |
 | --- | --- | --- |
 | `controlRadius` | 0〜24 | ボタン、入力欄、サイドバーの文書項目の角丸 |
-| `panelRadius` | 0〜24 | ダイアログ、メニュー、設定の表示例の角丸 |
+| `panelRadius` | 0〜24 | サイドバーや設定内のパネル、設定の表示例の角丸 |
+| `dialogRadius` | 0〜24 | ダイアログと設定画面の角丸（標準 14）。メニューとツールチップは `controlRadius`。未指定で `panelRadius` だけ指定した場合は、`panelRadius` と同じ値になります |
+| `overlayShadow` | 0〜24 | メニュー・ツールチップ・ダイアログの影の大きさ（標準 6）。`0` で影なし |
 | `codeBlockRadius` | 0〜24 | コードブロックの角丸 |
 | `inlineCodeRadius` | 0〜16 | インラインコードの角丸。`decorations.inlineCode.borderRadius` より優先 |
 | `borderWidth` | 1〜4 | パネルや操作部品の枠線の太さ |

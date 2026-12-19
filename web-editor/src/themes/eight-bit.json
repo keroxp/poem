@@ -25,6 +25,8 @@
   "shape": {
     "controlRadius": 0,
     "panelRadius": 0,
+    "dialogRadius": 0,
+    "overlayShadow": 0,
     "codeBlockRadius": 0,
     "inlineCodeRadius": 0,
     "borderWidth": 2,

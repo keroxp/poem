@@ -64,6 +64,17 @@ macOS通常版は背景を上の `#514071` から下の `#392C55` への穏や�
 
 ルール可変・操作24pxの固定列を使います。一覧の外枠は入力・操作部品として `--theme-control-radius`（既定6px）を使います。削除ボタンは16pxのゴミ箱アイコンを24pxの外枠に収め、常時表示します。
 
+### オーバーレイの面
+
+オーバーレイの面は大小2種で、[ui.css](web-editor/src/ui.css) の `--overlay-*` に定義します。枠と背景は共通（`--overlay-border`、`--overlay-background`）です。
+
+| 種類 | 使う場所 | 角丸 | 影 |
+| --- | --- | --- | --- |
+| 大 | ダイアログ・設定画面 | `--overlay-large-radius`（テーマの `dialogRadius`、既定14px） | `--overlay-large-shadow`（黒の影。ダークでは濃い。大きさはテーマの `overlayShadow`、0で影なし）と、背面の `--overlay-large-backdrop` の暗幕 |
+| 小 | 配置メニュー・details型メニュー・開発用メニュー・校正ツールチップ | `--overlay-small-radius`（ボタン・入力欄の角丸） | `--overlay-small-shadow`（黒の影。大きさは同じく `overlayShadow`） |
+
+メニューは `.list-view` と `.list-row` で組みます。配置メニューと開発用メニューは `<dialog>` を `showModal()` で開き（[menu-overlay.ts](web-editor/src/menu-overlay.ts)）、モーダルの設定画面の上でも前面に出て操作できます。外側のクリックと Esc で閉じます。モーダルなので、外側のクリックは閉じるだけで、背後の要素には届きません（別のボタンを押すには、もう一度押します）。開発用メニューは、ブラウザ版だけで使うネイティブメニューの代替なので、項目は `.list-row` を使わず本体のフォントと文字色だけをそろえます。メニューの内側余白は `--overlay-small-padding`、重なり順は `--overlay-z-menu` です。新しい浮遊UIは大小どちらかを使い、色や影を個別に決めません。寸法と配置は各部品で決めます。
+
 ### 汎用ダイアログ
 
 入力・通知・確認は [dialog.css](web-editor/src/dialog.css) の `.app-dialog` を共通の枠にします。見出しは `.dialog-title`、内容は `.dialog-content`、操作列は `.dialog-actions` を使い、確定は `.dialog-primary`、左側の補助操作は `.dialog-secondary`、破壊的操作は `data-destructive` で区別します。エラーは `.dialog-error` と入力欄の `aria-invalid` で示し、色はテーマの `--error` を使います。

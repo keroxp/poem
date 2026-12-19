@@ -352,27 +352,18 @@ button, .file-button, .editor-actions summary {
 
 .action-menu {
   position: absolute;
-  z-index: 5;
+  z-index: var(--overlay-z-menu);
   inset-block-start: calc(100% + 5px);
   inset-inline-end: 0;
   display: grid;
   gap: 2px;
   width: max-content;
   max-width: calc(100vw - 28px);
-  padding: 4px;
-  border: var(--theme-border-width) solid var(--border);
-  border-radius: var(--theme-panel-radius);
-  background: var(--paper);
-  box-shadow: 0 4px 14px #0002;
+  --list-view-padding: var(--overlay-small-padding);
+  --list-row-gap: 2px;
 }
-
-.action-menu button {
-  text-align: start;
-  border-color: transparent;
-  background: transparent;
-}
-
-.action-menu button:enabled:hover, .action-menu button:focus-visible { background: var(--surface); }
+/* 押下済み(aria-pressed)の枠が描けるよう、枠の太さを残す。色は ui.css。 */
+.action-menu .list-row { border: var(--theme-border-width) solid transparent; }
 
 @media (max-width: 660px) {
   .toolbar { flex-wrap: wrap; }
@@ -454,18 +445,11 @@ button, .file-button, .editor-actions summary {
   text-underline-offset: 0.19em;
 }
 
-#editor .cm-tooltip:has(.notation-tooltip) {
-  border: var(--theme-border-width) solid var(--border);
-  border-radius: var(--theme-control-radius);
-  background: var(--surface);
-  color: var(--text);
-}
-
 .notation-tooltip {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 7px;
+  padding: 7px;
   font-size: 0.8125rem;
 }
 

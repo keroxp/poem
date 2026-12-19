@@ -591,10 +591,10 @@ export const samples: Record<EntryId, () => Child> = {
     <div class="editor-actions">
       <details open>
         <summary>文字装飾</summary>
-        <div class="action-menu">
-          <button>太字</button>
-          <button>ルビ…</button>
-          <button>リンクを編集…</button>
+        <div class="action-menu list-view">
+          <button class="list-row"><span class="list-row-label">太字</span></button>
+          <button class="list-row"><span class="list-row-label">ルビ…</span></button>
+          <button class="list-row"><span class="list-row-label">リンクを編集…</span></button>
         </div>
       </details>
     </div>
@@ -615,16 +615,42 @@ export const samples: Record<EntryId, () => Child> = {
     </>
   ),
   "dialog-attribute": () => (
-    <div class="specimen-row">
-      <button data-open="ruby-dialog">ルビを開く</button>
-      <button data-open="link-dialog">リンクを開く</button>
+    <div class="specimen-stack">
+      <div class="app-dialog specimen-static">
+        <form class="dialog-form">
+          <h2 class="dialog-title">リンクを編集</h2>
+          <div class="dialog-content">
+            <label>表示する文字 <input type="text" value="川沿い" /></label>
+            <label>リンク先 <input type="text" placeholder="https://example.com" /></label>
+          </div>
+          <div class="dialog-actions">
+            <button class="dialog-secondary" type="button">リンクを解除</button>
+            <button type="button">キャンセル</button>
+            <button class="dialog-primary" type="submit">保存</button>
+          </div>
+        </form>
+      </div>
+      <div class="specimen-row">
+        <button data-open="ruby-dialog">ルビを開く</button>
+        <button data-open="link-dialog">リンクを開く</button>
+      </div>
     </div>
   ),
   "dialog-confirm": () => (
-    <div class="specimen-row">
-      <button data-catalog-alert>通知を開く</button>
-      <button data-catalog-confirm>確認を開く</button>
-      <button data-catalog-destructive>削除確認を開く</button>
+    <div class="specimen-stack">
+      <div class="app-dialog specimen-static">
+        <h2 class="dialog-title">メモを削除しますか？</h2>
+        <div class="dialog-content"><p>この操作は取り消せません。</p></div>
+        <div class="dialog-actions">
+          <button type="button">キャンセル</button>
+          <button type="button" class="dialog-primary" data-destructive>削除</button>
+        </div>
+      </div>
+      <div class="specimen-row">
+        <button data-catalog-alert>通知を開く</button>
+        <button data-catalog-confirm>確認を開く</button>
+        <button data-catalog-destructive>削除確認を開く</button>
+      </div>
     </div>
   ),
   "dialog-settings": () => (

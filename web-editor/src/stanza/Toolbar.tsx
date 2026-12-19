@@ -113,27 +113,27 @@ export const BrowserActions = (props: Props<{
     show: (_, label: string) => ({ label }),
   });
   const button = ({ name, label }: typeof inline[number] | typeof blocks[number]) =>
-    <button type="button" data-action={name} aria-pressed={props.bind.state.bind[name]} onMouseDown={mouseDown} onClick={props.run.with({ name })}>
-      {label + (name === "ruby" || name === "link" ? "…" : "")}
+    <button type="button" class="list-row" data-action={name} aria-pressed={props.bind.state.bind[name]} onMouseDown={mouseDown} onClick={props.run.with({ name })}>
+      <span class="list-row-label">{label + (name === "ruby" || name === "link" ? "…" : "")}</span>
     </button>;
   return {
     view: html(
       <div class="editor-actions" aria-label="編集操作" ref={root} onKeyDown={escape}>
         <details class="browser-format" open={menuView.bind.format}>
           <summary ref={formatSummary} onClick={toggleFormat}>文字装飾</summary>
-          <div class="action-menu">{inline.map(button)}</div>
+          <div class="action-menu list-view">{inline.map(button)}</div>
         </details>
         {blocks.filter(item => item.name === "quote" || item.name === "code").map(button)}
         <details class="browser-outline" open={menuView.bind.outline}>
           <summary ref={outlineSummary} onClick={toggleOutline}>アウトライン</summary>
-          <div class="action-menu">{outline.map(({ name, label }) =>
-            <button type="button" data-action={name} onMouseDown={mouseDown} onClick={props.run.with({ name })}>{label}</button>)}</div>
+          <div class="action-menu list-view">{outline.map(({ name, label }) =>
+            <button type="button" class="list-row" data-action={name} onMouseDown={mouseDown} onClick={props.run.with({ name })}><span class="list-row-label">{label}</span></button>)}</div>
         </details>
         <details class="copy-body" open={menuView.bind.copy}>
           <summary ref={copySummary} onClick={toggleCopy}>{copy.bind.label}</summary>
-          <div class="action-menu">
-            <button type="button" data-copy="markdown" onClick={copyRequest.send.with({ kind: "markdown" })}>Markdownでコピー</button>
-            <button type="button" data-copy="scrapbox" onClick={copyRequest.send.with({ kind: "scrapbox" })}>Scrapboxでコピー</button>
+          <div class="action-menu list-view">
+            <button type="button" class="list-row" data-copy="markdown" onClick={copyRequest.send.with({ kind: "markdown" })}><span class="list-row-label">Markdownでコピー</span></button>
+            <button type="button" class="list-row" data-copy="scrapbox" onClick={copyRequest.send.with({ kind: "scrapbox" })}><span class="list-row-label">Scrapboxでコピー</span></button>
           </div>
         </details>
       </div>,

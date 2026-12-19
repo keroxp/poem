@@ -20,7 +20,9 @@ test("省略した形状は設定UIと同じ既定値で出力し、CSS固有の
   const parsed = parseTheme(theme());
   const resolved = resolveShape(parsed);
   assert.equal(resolved.controlRadius, 6);
-  assert.equal(resolved.panelRadius, 14);
+  assert.equal(resolved.panelRadius, 8);
+  assert.equal(resolved.dialogRadius, 14);
+  assert.equal(resolved.overlayShadow, 6);
   const css = themeCss(parsed);
   const defaults = shapeDefaultsCss();
   for (const [key, field] of Object.entries(shapeFields)) {
@@ -40,6 +42,13 @@ test("形状の既定値よりテーマと利用者設定を優先し、0pxと�
   assert.match(themeCss(parsed), /--theme-explorer-connected: 1;/);
   assert.match(themeCss(parseTheme(theme())), /--theme-explorer-connected: 0;/);
   assert.match(themeCss(parsed, {}, { panelRadius: 0 }), /--theme-panel-radius: 0px;/);
+});
+
+test("dialogRadius が未指定で panelRadius だけ指定された保存済みの設定は、ダイアログの角丸も引き継ぐ", () => {
+  assert.equal(resolveShape(parseTheme(theme({ shape: { panelRadius: 0 } }))).dialogRadius, 0);
+  assert.equal(resolveShape(parseTheme(theme()), { panelRadius: 3 }).dialogRadius, 3);
+  assert.equal(resolveShape(parseTheme(theme({ shape: { panelRadius: 0, dialogRadius: 10 } }))).dialogRadius, 10);
+  assert.equal(resolveShape(parseTheme(theme())).dialogRadius, 14);
 });
 
 test("組み込みテーマは同じ JSON 形式で、全項目を書き、既定の配色と一致する", () => {

@@ -15,7 +15,7 @@
  * 状態: ホバーは --surface、選択中(aria-current / aria-checked="true" のメニュー以外)は --selected。
  * 寸法は下の変数で決まる。テーマの角丸は --theme-control-radius から受け取る。
  */
-.desktop {
+:root {
   --list-row-height: 34px;
   --list-row-pad: 9px;
   --list-row-gap: 2px;

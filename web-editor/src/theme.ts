@@ -194,7 +194,9 @@ const isObject = (value: unknown): value is Record<string, any> => value !== nul
 
 export const shapeFields: Record<string, { label: string; css: string; value: number; min: number; max: number }> = {
   controlRadius: { label: "ボタン・入力欄の角丸", css: "--theme-control-radius", value: 6, min: 0, max: 24 },
-  panelRadius: { label: "パネルの角丸", css: "--theme-panel-radius", value: 14, min: 0, max: 24 },
+  panelRadius: { label: "パネルの角丸", css: "--theme-panel-radius", value: 8, min: 0, max: 24 },
+  dialogRadius: { label: "ダイアログの角丸", css: "--theme-dialog-radius", value: 14, min: 0, max: 24 },
+  overlayShadow: { label: "メニュー・ダイアログの影の大きさ", css: "--theme-overlay-shadow", value: 6, min: 0, max: 24 },
   codeBlockRadius: { label: "コードブロックの角丸", css: "--theme-code-block-radius", value: 5, min: 0, max: 24 },
   inlineCodeRadius: { label: "インラインコードの角丸", css: "--theme-inline-code-radius", value: 4, min: 0, max: 16 },
   borderWidth: { label: "枠線の太さ", css: "--theme-border-width", value: 1, min: 1, max: 4 },
@@ -359,9 +361,14 @@ export function decorationCss(decorations: Decorations, inlineCodeRadius?: numbe
 /** 設定UI・テーマ出力・単体ブラウザ表示で共有する形状の既定値。 */
 export function resolveShape(theme?: Pick<Theme, "shape">, customizations: ShapeCustomizations = {}) {
   const shape: Record<string, number> = Object.fromEntries(Object.entries(shapeFields).map(([key, field]) => [key, field.value]));
-  for (const source of [theme?.shape ?? {}, customizations]) {
+  const sources = [theme?.shape ?? {}, customizations];
+  for (const source of sources) {
     for (const [key, value] of Object.entries(source)) if (validShape(key, value)) shape[key] = value;
   }
+  // dialogRadius の追加前は panelRadius がダイアログの角丸だった。未指定なら panelRadius を引き継ぐ。
+  const dialogSpecified = sources.some(source => validShape("dialogRadius", (source as Record<string, unknown>).dialogRadius));
+  const panelSpecified = sources.some(source => validShape("panelRadius", (source as Record<string, unknown>).panelRadius));
+  if (!dialogSpecified && panelSpecified) shape.dialogRadius = shape.panelRadius!;
   return shape;
 }
 
