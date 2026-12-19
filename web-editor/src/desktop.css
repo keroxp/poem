@@ -632,3 +632,27 @@
 /* 2つ並んだ道具のうち、境目が隠れている(片方を折りたたんでいる)ときは、後ろの道具の前に間隔を空ける。 */
 :is(.desktop-sidebar, .desktop-right-sidebar):has(> .tool-splitter[hidden]) > .desktop-tool[data-shared]:not([data-first]) { margin-block-start: var(--ex-gap); }
 .tool-collapse[hidden] { display: none; }
+
+/* アウトラインの見出しの開閉。行の右端に重ね、子を持つ見出しだけに出す。 */
+.outline-list li { position: relative; }
+.outline-list li[hidden] { display: none; }
+.outline-list .outline-toggle { position: absolute; inset-block: 0; inset-inline-end: 4px; margin-block: auto; }
+.outline-list .outline-toggle[hidden] { display: none; }
+.outline-list .outline-toggle svg { transition: transform 0.12s; }
+.outline-list .outline-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.outline-list li:has(> .outline-toggle:not([hidden])) .list-row { padding-inline-end: calc(var(--control-size-icon) + 8px); }
+
+/* 見出しのドラッグ。持っている行を薄くし、落とす位置に線を出す。線の左端は、落としたあとの見出しの字下げ(段階)にそろえ、丸い点で示す。 */
+.outline-list li[data-dragging="true"] { opacity: 0.5; }
+.outline-list li[data-drop]::after {
+  content: ""; position: absolute; height: 8px; pointer-events: none;
+  --drop-start: var(--list-row-pad);
+  inset-inline: var(--drop-start) var(--list-row-pad);
+  background:
+    radial-gradient(circle at 4px 50%, var(--accent) 3.5px, transparent 4px) no-repeat,
+    linear-gradient(var(--accent), var(--accent)) center / 100% 2px no-repeat;
+}
+.outline-list li[data-drop-level="2"]::after { --drop-start: calc(var(--list-row-pad) + 12px); }
+.outline-list li[data-drop-level="3"]::after { --drop-start: calc(var(--list-row-pad) + 24px); }
+.outline-list li[data-drop="before"]::after { inset-block-start: -4px; }
+.outline-list li[data-drop="after"]::after { inset-block-end: -4px; }

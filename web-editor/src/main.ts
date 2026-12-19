@@ -683,6 +683,8 @@ const toolUi = toolImpl ?? { toggleCollapse: none, openMenu: none, splitMeasure:
 poeticRoot.mount(App, document.body, { props: {
   ...libraryUi, ...toolUi,
   outlineJump: index => outlineView?.jump(index),
+  outlineToggle: index => outlineStore.actions.toggle(index),
+  outlineMove: (source, gap, level) => outlineView?.move(source, gap, level),
   findingJump: findingCommands.jump, findingFix: findingCommands.fix, findingMore: findingCommands.more,
   openSettings: () => settings?.open(),
   browserToolbar, browserRun: ({ name }) => runAction(view(), name), browserCopy: copyBody,
