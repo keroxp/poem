@@ -59,9 +59,10 @@
   cursor: row-resize;
 }
 .desktop-bottom-panel .desktop-sidebar-resizer::after { inset: calc((var(--divider-hit-size) - var(--divider-width)) / 2) 0 auto 0; width: auto; height: var(--divider-width); }
-.status-left { display: flex; align-items: center; gap: 6px; }
-.desktop .status .sidebar-toggle { width: var(--control-size-inline); height: var(--control-size-inline); min-height: var(--control-size-inline); }
-.desktop .status .status-button { width: var(--control-size-inline); height: var(--control-size-inline); min-height: var(--control-size-inline); }
+.status-left { display: flex; align-items: center; gap: 2px; }
+.status-left > :is(#position, .status-mode) { margin-inline-start: 4px; }
+.desktop .status .sidebar-toggle { width: var(--control-size-icon); height: var(--control-size-icon); min-height: var(--control-size-icon); }
+.desktop .status .status-button { width: var(--control-size-icon); height: var(--control-size-icon); min-height: var(--control-size-icon); }
 .desktop .status .status-button[hidden] { display: none; }
 .status-mode {
   padding: 1px 6px;
