@@ -36,7 +36,7 @@ class LinePlaceholder extends WidgetType {
 
 const title = Decoration.line({ class: "note-title" });
 const titlePlaceholder = Decoration.widget({ widget: new LinePlaceholder("タイトルを入力"), side: 1 });
-// 文章モードの見出し(行の種類 heading)。段階ごとに大きさを変える。
+// 見出し(行の種類 heading)。段階ごとに大きさを変える。
 const headingLevel = [1, 2, 3].map(level => Decoration.line({ class: `note-heading note-h${level}` }));
 const inlineClasses: Partial<Record<Mark, string>> = {
   bold: "note-strong",

@@ -31,7 +31,7 @@ export function sectionRoots(rows: readonly OutlineRowLike[], sources: number | 
  * ほかの見出しは同じだけ上下する。直前の見出しの1つ下まで・どの節の最も深い見出しも maxLevel を超えない範囲に収める。
  * 落とせない位置は null。
  */
-export function dropPlan(rows: readonly OutlineRowLike[], nestable: boolean, sources: number | readonly number[], gap: number, wanted: number) {
+export function dropPlan(rows: readonly OutlineRowLike[], sources: number | readonly number[], gap: number, wanted: number) {
   const roots = sectionRoots(rows, sources);
   if (!roots.length || gap < 0 || gap > rows.length) return null;
   const ranges = roots.map(root => [root, sectionEnd(rows, root)] as const);
@@ -52,8 +52,8 @@ export function dropPlan(rows: readonly OutlineRowLike[], nestable: boolean, sou
   }
   const previous = before >= 0 ? rankOf(rows[before]!) : 0;
   const most = Math.min(previous + 1, highest);
-  if (nestable && most < lowest) return null;
-  const level = nestable ? Math.min(most, Math.max(lowest, wanted)) : rank;
+  if (most < lowest) return null;
+  const level = Math.min(most, Math.max(lowest, wanted));
   let parent = before;
   while (parent >= 0 && rankOf(rows[parent]!) >= level) parent--;
   return { gap, level, parent, roots };
@@ -63,17 +63,17 @@ export function dropPlan(rows: readonly OutlineRowLike[], nestable: boolean, sou
  * 見出し(複数なら選んだ節)に、右クリックメニューからできる操作。up・down は同じ階層の隣の節と入れ替える落とし先(gap)、
  * promote・demote は1段上げる・下げられるか。
  */
-export function headingMoves(rows: readonly OutlineRowLike[], nestable: boolean, sources: number | readonly number[]) {
+export function headingMoves(rows: readonly OutlineRowLike[], sources: number | readonly number[]) {
   const roots = sectionRoots(rows, sources);
   const none = { up: null, down: null, promote: false, demote: false };
   if (!roots.length) return none;
   const first = roots[0]!, last = roots[roots.length - 1]!;
   const rank = rankOf(rows[first]!);
-  const valid = (gap: number, level: number) => dropPlan(rows, nestable, roots, gap, level)?.level === level;
+  const valid = (gap: number, level: number) => dropPlan(rows, roots, gap, level)?.level === level;
   let before = first - 1;
   while (before >= 0 && rankOf(rows[before]!) > rank) before--;
   const up = before >= 0 && rankOf(rows[before]!) === rank && valid(before, rank) ? before : null;
   const end = sectionEnd(rows, last);
   const down = end < rows.length && rankOf(rows[end]!) === rank && valid(sectionEnd(rows, end), rank) ? sectionEnd(rows, end) : null;
-  return { up, down, promote: nestable && rank > 1 && valid(first, rank - 1), demote: nestable && valid(first, rank + 1) };
+  return { up, down, promote: rank > 1 && valid(first, rank - 1), demote: valid(first, rank + 1) };
 }

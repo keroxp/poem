@@ -419,7 +419,7 @@
 .desktop-right-sidebar { display: flex; flex-direction: column; }
 .outline-panel { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .outline-list { overflow-y: auto; }
-/* 文章モードの見出しの段階(2・3)を字下げで示す。 */
+/* 見出しの段階(2・3)を字下げで示す。 */
 .outline-list li[data-level="2"] .list-row { padding-inline-start: calc(var(--list-row-pad) + 12px); }
 .outline-list li[data-level="3"] .list-row { padding-inline-start: calc(var(--list-row-pad) + 24px); }
 
