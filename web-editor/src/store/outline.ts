@@ -134,7 +134,10 @@ export const outlineStore = createStore({
       const key = state.rows[index]?.key;
       if (key === undefined) return state;
       const collapsed = state.collapsed.includes(key) ? state.collapsed.filter(k => k !== key) : [...state.collapsed, key];
-      return restyle(state, { collapsed });
+      const next = restyle(state, { collapsed });
+      // 閉じた節の中に隠れた見出しは、選びから外す(見えないまま一緒に動かさない)。
+      const selection = next.selection.filter(i => !next.rows[i]?.hidden);
+      return selection.length === next.selection.length ? next : restyle(next, { selection });
     },
     /** 見出し index の名前の変更を始める(null で終える)。 */
     edit(state, renaming: number | null) {

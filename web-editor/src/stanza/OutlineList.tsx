@@ -31,8 +31,10 @@ export const OutlineList = (props: Props<{ jump(index: number): void; toggle(ind
     const first = sectionRoots(starting, sources)[0];
     startX = event.clientX;
     startLevel = first === undefined ? 1 : starting[first]!.level ?? 1;
-    if (sources.length > 1) {
-      // 複数をつかんでいるとわかるよう、見出しの数を付けたドラッグ中の画像に差し替える。
+    // 動かす節の数(選んだ節の中の見出しは、その節と一緒に動くので数えない)。
+    const moving = sectionRoots(starting, sources).length;
+    if (moving > 1) {
+      // 複数をつかんでいるとわかるよう、節の数を付けたドラッグ中の画像に差し替える。
       const { rows: all } = use(outline).get();
       const image = document.createElement("div");
       image.className = "outline-drag-image";
@@ -40,7 +42,7 @@ export const OutlineList = (props: Props<{ jump(index: number): void; toggle(ind
       label.textContent = all[sources[0]!]?.text ?? "";
       const count = document.createElement("span");
       count.className = "outline-drag-count";
-      count.textContent = String(sources.length);
+      count.textContent = String(moving);
       image.append(label, count);
       document.body.append(image);
       event.dataTransfer.setDragImage(image, 12, 12);
