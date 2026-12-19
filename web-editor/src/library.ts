@@ -544,12 +544,6 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
   return {
     ui, command, changed, updateSelection, tabSource, flushAll, ready,
     has: exists,
-    openTitle(title: string) {
-      const candidate = [...notes.values()].find(item => displayTitle(item) === title);
-      if (!candidate) return false;
-      open(candidate.id).catch(report);
-      return true;
-    },
     history(action: string) {
       const restoring = action === "undo";
       const source = restoring ? undoTrash : redoTrash;
