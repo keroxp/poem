@@ -6,6 +6,7 @@ import {
   type SlideshowConfig, type SlideshowOrder, type SlideshowUnit, type WallpaperFit, type WallpaperLayout,
 } from "./window-view.ts";
 import type { wallpaperLayerAccess, wallpaperLayerStore } from "./store/wallpaper-layer.ts";
+import type { WallpaperSettingsConfig } from "./settings-codec.ts";
 
 /** 壁紙のレイヤー(WallpaperLayer スタンザ)の状態と、寸法の読み取り。テストで poetic を読み込まないよう、呼び出し側から渡す。 */
 export interface WallpaperLayer { store: typeof wallpaperLayerStore.actions; access: typeof wallpaperLayerAccess }
@@ -76,7 +77,13 @@ function reducedMotion() {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-export function installWallpaper(panel: typeof windowStore.actions, desktop: PoemDesktop, layerParts: WallpaperLayer, onChange: () => void = () => {}) {
+export function installWallpaper(
+  panel: typeof windowStore.actions,
+  desktop: PoemDesktop,
+  layerParts: WallpaperLayer,
+  onChange: () => void = () => {},
+  onSync?: () => void,
+) {
   const root = document.documentElement;
   let enabled = true;
   try { enabled = localStorage.getItem(enabledKey) !== "false"; } catch { /* 初期値を使う。 */ }
@@ -130,14 +137,16 @@ export function installWallpaper(panel: typeof windowStore.actions, desktop: Poe
     panel.sync({ status: text, statusHidden: !text, failed });
   }
 
-  function saveLayouts() {
+  function saveLayouts(notify = true) {
     try { localStorage.setItem(layoutsKey, JSON.stringify(layouts)); }
     catch { message("壁紙の表示設定を保存できませんでした。この起動中だけ有効です。", true); }
+    if (notify) onSync?.();
   }
 
-  function saveSlideshow() {
+  function saveSlideshow(notify = true) {
     try { localStorage.setItem(slideshowKey, JSON.stringify(slideshow)); }
     catch { message("スライドショーの設定を保存できませんでした。この起動中だけ有効です。", true); }
+    if (notify) onSync?.();
   }
 
   function syncControls() {
@@ -337,11 +346,12 @@ export function installWallpaper(panel: typeof windowStore.actions, desktop: Poe
     setVisibility(value);
   }
 
-  function setVisibility(value: boolean) {
+  function setVisibility(value: boolean, notify = true) {
     enabled = value;
     applyVisibility(true);
     try { localStorage.setItem(enabledKey, String(enabled)); }
     catch { message("壁紙の表示設定を保存できませんでした。この起動中だけ有効です。", true); }
+    if (notify) onSync?.();
   }
 
   function updateLayout(patch: Partial<WallpaperLayout>, commit: boolean) {
@@ -576,6 +586,27 @@ export function installWallpaper(panel: typeof windowStore.actions, desktop: Poe
         active: activeId,
         slideshow: slideshow.enabled,
       };
+    },
+    getState(): WallpaperSettingsConfig {
+      return { enabled, layouts: { ...layouts }, slideshow: { ...slideshow } };
+    },
+    applyExternal(next: WallpaperSettingsConfig) {
+      for (const key of Object.keys(layouts)) delete layouts[key];
+      for (const [id, layout] of Object.entries(next.layouts)) layouts[id] = normalizeLayout(layout);
+      slideshow = normalizeSlideshow(next.slideshow);
+      saveLayouts(false);
+      saveSlideshow(false);
+      if (activeId) {
+        const layout = currentLayout();
+        applySlotStyle(frontSlot, layout);
+        applyPreviewStyle(layout);
+      }
+      if (enabled !== next.enabled) {
+        setVisibility(next.enabled, false);
+      } else {
+        syncControls();
+        syncTimer();
+      }
     },
   };
 }

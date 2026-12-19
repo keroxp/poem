@@ -44,10 +44,55 @@ export interface ExternalSaveResult {
   path?: string;
 }
 
+export interface SettingsFileSlot {
+  exists: boolean;
+  text: string | null;
+}
+
+export interface SettingsThemeEntry {
+  file: string;
+  id: string;
+  size: number;
+  text: string;
+}
+
+export interface SettingsSnapshot {
+  settings: SettingsFileSlot;
+  keybindings: SettingsFileSlot;
+  notationRules: SettingsFileSlot;
+  themes: SettingsThemeEntry[];
+}
+
+export interface SettingsFileStatus {
+  ok: boolean;
+  problems: string[];
+}
+
+export interface SettingsThemeStatus extends SettingsFileStatus {
+  id: string;
+}
+
+export interface SettingsStatusPayload {
+  ok: boolean;
+  files: {
+    "settings.json": SettingsFileStatus;
+    "keybindings.json": SettingsFileStatus;
+    "notation-rules.json": SettingsFileStatus;
+    themes: Record<string, SettingsThemeStatus>;
+  };
+}
+
 export interface PoemDesktop {
   onUpdateStatus?(listener: (status: UpdateStatus) => void): void;
   updateAction?(phase: UpdateStatus["phase"]): void;
   platform: string;
+  settings?(command: "load"): Promise<SettingsSnapshot>;
+  settings?(command: "saveFile", kind: "settings" | "keybindings" | "notationRules", text: string): Promise<boolean>;
+  settings?(command: "saveTheme", id: string, source: string): Promise<{ file: string; id: string }>;
+  settings?(command: "deleteTheme", id: string): Promise<boolean>;
+  settings?(command: "writeStatus", status: SettingsStatusPayload): Promise<boolean>;
+  settings?(command: string, ...args: unknown[]): Promise<unknown>;
+  onSettingsChanged?(listener: (snapshot: SettingsSnapshot) => void): void;
   wallpaper?(command: "list"): Promise<WallpaperCollection>;
   wallpaper?(command: "add", bytes: Uint8Array, type: string, name: string): Promise<WallpaperItem>;
   wallpaper?(command: "select", id: string): Promise<string | null>;

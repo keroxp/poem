@@ -5,6 +5,12 @@ contextBridge.exposeInMainWorld("poemDesktop", {
   wallpaper(command, ...args) {
     return ipcRenderer.invoke("wallpaper", command, ...args);
   },
+  settings(command, ...args) {
+    return ipcRenderer.invoke("settings", command, ...args);
+  },
+  onSettingsChanged(listener) {
+    ipcRenderer.on("settings-changed", (_event, snapshot) => listener(snapshot));
+  },
   setAppearance(source, background) {
     ipcRenderer.send("set-appearance", source, background);
   },

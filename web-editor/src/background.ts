@@ -1,8 +1,9 @@
 import type { windowStore } from "./store/window.ts";
+import type { WindowBackgroundConfig } from "./settings-codec.ts";
 
 const storageKey = "poem-background";
 
-export function installBackground(panel: typeof windowStore.actions) {
+export function installBackground(panel: typeof windowStore.actions, onSync?: () => void) {
   const root = document.documentElement;
   let transparency = 20;
   let easing = "ease";
@@ -26,7 +27,7 @@ export function installBackground(panel: typeof windowStore.actions) {
     root.style.setProperty("--backdrop-duration", `${duration}ms`);
     panel.sync({ transparencyText: `${transparency}%`, transparency });
   }
-  function commit() {
+  function commit(notify = true) {
     apply();
     try {
       localStorage.setItem(storageKey, JSON.stringify({ transparency, fade: { easing, duration } }));
@@ -34,10 +35,20 @@ export function installBackground(panel: typeof windowStore.actions) {
     } catch {
       panel.sync({ backgroundStatus: "設定を保存できませんでした。この起動中だけ有効です。", backgroundStatusHidden: false });
     }
+    if (notify) onSync?.();
   }
   apply();
   return {
     setTransparency(value: number) { transparency = value; commit(); },
+    getState(): WindowBackgroundConfig {
+      return { transparency, fade: { easing: easing as "ease" | "ease-in-out", duration } };
+    },
+    applyExternal(next: WindowBackgroundConfig) {
+      transparency = next.transparency;
+      easing = next.fade.easing;
+      duration = next.fade.duration;
+      commit(false);
+    },
   };
 }
 

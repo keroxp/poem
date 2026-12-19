@@ -5,6 +5,7 @@ const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, s
 
 const { ExternalFiles, externalFormat } = require("./external-files.cjs");
 const { Notes } = require("./notes.cjs");
+const { SettingsStore } = require("./settings-store.cjs");
 const { Wallpaper } = require("./wallpaper.cjs");
 
 // 開発時は dev.mjs が Vite の開発サーバーとビルド情報を環境変数で渡す。
@@ -114,6 +115,37 @@ function registerAppearance() {
     editorWindow.setBackgroundColor(background);
   });
 
+}
+
+function registerSettings() {
+  const skillPath = app.isPackaged
+    ? path.join(process.resourcesPath, "skills", "poem", "SKILL.md")
+    : path.join(__dirname, "..", "skills", "poem", "SKILL.md");
+  const mcpServerPath = app.isPackaged
+    ? path.join(process.resourcesPath, "mcp", "server.cjs")
+    : path.join(__dirname, "mcp-server.mjs");
+  const store = new SettingsStore(app.getPath("userData"), {
+    appVersion: app.getVersion(),
+    skillPath,
+    mcpServerPath,
+  });
+  const operations = {
+    load: () => store.load(),
+    saveFile: (kind, text) => store.saveFile(kind, text),
+    saveTheme: (id, source) => store.saveTheme(id, source),
+    deleteTheme: id => store.deleteTheme(id),
+    writeStatus: status => store.writeStatus(status),
+  };
+  ipcMain.handle("settings", (event, command, ...args) => {
+    if (!fromEditor(event) || !Object.hasOwn(operations, command)) throw new Error("Invalid settings request");
+    return operations[command](...args);
+  });
+  store.watch(snapshot => {
+    if (editorWindow && rendererReady && !editorWindow.webContents.isDestroyed()) {
+      editorWindow.webContents.send("settings-changed", snapshot);
+    }
+  });
+  app.on("will-quit", () => store.close());
 }
 
 function registerWallpaper() {
@@ -656,6 +688,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     if (!devServer) registerRenderer();
     registerAppearance();
+    registerSettings();
     registerWallpaper();
     registerOutlineShortcuts();
     registerViewMenu();

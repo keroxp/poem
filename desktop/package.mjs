@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "
 import { release } from "node:os";
 import path from "node:path";
 import { packager } from "@electron/packager";
-import { buildEditor, git, here, manifest, root, stageApp } from "./stage.mjs";
+import { buildEditor, git, here, manifest, root, stageApp, stageMcp, stageSkills } from "./stage.mjs";
 
 const mac = process.platform === "darwin";
 const windows = process.platform === "win32";
@@ -57,6 +57,11 @@ let preserveStaging = false;
 try {
   const appDir = path.join(staging, "source");
   stageApp(appDir, { name, worktreeId, branch, commit, dirty: dirty === "true" });
+  const skillsDir = stageSkills(path.join(staging, "skills"));
+  const mcpDir = stageMcp(path.join(staging, "mcp"));
+  const extraResource = linux
+    ? [path.join(here, "assets", "poem.png"), skillsDir, mcpDir]
+    : [skillsDir, mcpDir];
 
   const [packed] = await packager({
     dir: appDir,
@@ -97,7 +102,7 @@ try {
       },
     } : {}),
     ...(windows ? { icon: path.join(here, "assets", "poem.ico") } : {}),
-    ...(linux ? { extraResource: path.join(here, "assets", "poem.png") } : {}),
+    extraResource,
   });
   const artifact = mac ? path.join(packed, `${name}.app`) : packed;
   const output = path.join(destination, path.basename(artifact));
