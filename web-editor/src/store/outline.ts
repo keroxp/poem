@@ -4,6 +4,8 @@ import { dropPlan, rankOf } from "../outline-drop.ts";
 interface OutlineRow {
   index: number;
   text: string;
+  /** 開閉を覚えるための目印(段階・文字・同じ見出しの何番目か)。節を移しても、本文の上のほうを編集しても変わらない。 */
+  key: string;
   level: number | null;
   current: string | null;
   /** 子の見出しを持つ行だけ "true"(開いている) か "false"(閉じている)。持たない行は null。 */
@@ -29,8 +31,8 @@ const noDrag: OutlineDrag = { source: null, gap: null, level: 1 };
 interface OutlineState {
   rows: OutlineRow[];
   current: number;
-  /** 閉じている見出しの位置。 */
-  collapsed: number[];
+  /** 閉じている見出しの目印(行の key)。 */
+  collapsed: string[];
   drag: OutlineDrag;
   /** 見出しの段階を入れ子にできるか(文章モード)。 */
   nestable: boolean;
@@ -39,7 +41,7 @@ interface OutlineState {
 }
 
 /** 各行に、開閉の状態と、閉じた見出しの下で隠れているか、ドラッグ中の目印を付ける。変わらない行は前の行をそのまま使う。 */
-function layout(rows: OutlineRow[], collapsed: readonly number[], drag: OutlineDrag, nestable: boolean, renaming: number | null): OutlineRow[] {
+function layout(rows: OutlineRow[], collapsed: readonly string[], drag: OutlineDrag, nestable: boolean, renaming: number | null): OutlineRow[] {
   let hiddenBelow = Infinity;
   const basics = rows.map((row, i) => {
     const rank = rankOf(row);
@@ -47,14 +49,14 @@ function layout(rows: OutlineRow[], collapsed: readonly number[], drag: OutlineD
     const hidden = hiddenBelow !== Infinity;
     const next = rows[i + 1];
     const parent = next !== undefined && rankOf(next) > rank;
-    const closed = parent && collapsed.includes(row.index);
+    const closed = parent && collapsed.includes(row.key);
     if (closed && !hidden) hiddenBelow = rank;
     return { hidden, expanded: parent ? (closed ? "false" : "true") : null };
   });
 
   // 落とす線は、落とし先の行の上に出す。末尾なら、見えている最後の行の下に出す。
   let lineAt = -1, lineSide = "before";
-  const plan = drag.source !== null && drag.gap !== null ? dropPlan(rows, nestable, drag.source, drag.gap, drag.level) : null;
+  const plan = drag.source !== null && drag.gap !== null ? dropPlan(rows.map((row, i) => ({ ...row, hidden: basics[i]!.hidden })), nestable, drag.source, drag.gap, drag.level) : null;
   if (plan && drag.source !== null) {
     let at = plan.gap;
     while (at < rows.length && basics[at]!.hidden) at++;
@@ -83,16 +85,22 @@ export const outlineStore = createStore({
   actions: {
     sync(state, headings: readonly { text: string; level: number }[], current: number, nestable = false) {
       let changed = headings.length !== state.rows.length || nestable !== state.nestable;
+      const seen = new Map<string, number>();
       const base = headings.map(({ text, level }, index) => {
         const previous = state.rows[index];
         const depth = level > 1 ? level : null;
         const selected = index === current ? "true" : null;
-        if (previous?.text === text && previous.level === depth && previous.current === selected) return previous;
+        const label = `${level}:${text}`;
+        const nth = seen.get(label) ?? 0;
+        seen.set(label, nth + 1);
+        const key = `${label}#${nth}`;
+        if (previous?.text === text && previous.level === depth && previous.current === selected && previous.key === key) return previous;
         changed = true;
-        return { index, text, level: depth, current: selected, expanded: null, hidden: false, dragging: null, drop: null, dropLevel: null, editing: false, draggable: "true" };
+        return { index, text, key, level: depth, current: selected, expanded: null, hidden: false, dragging: null, drop: null, dropLevel: null, editing: false, draggable: "true" };
       });
       if (!changed) return state;
-      const collapsed = state.collapsed.filter(index => index < base.length);
+      const keys = new Set(base.map(row => row.key));
+      const collapsed = state.collapsed.filter(key => keys.has(key));
       return { rows: layout(base, collapsed, noDrag, nestable, null), current, collapsed, drag: noDrag, nestable, renaming: null };
     },
     select(state, current: number) {
@@ -103,7 +111,9 @@ export const outlineStore = createStore({
       return { ...state, rows, current };
     },
     toggle(state, index: number) {
-      const collapsed = state.collapsed.includes(index) ? state.collapsed.filter(i => i !== index) : [...state.collapsed, index];
+      const key = state.rows[index]?.key;
+      if (key === undefined) return state;
+      const collapsed = state.collapsed.includes(key) ? state.collapsed.filter(k => k !== key) : [...state.collapsed, key];
       return { ...state, rows: layout(state.rows, collapsed, state.drag, state.nestable, state.renaming), collapsed };
     },
     /** 見出し index の名前の変更を始める(null で終える)。 */

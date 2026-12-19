@@ -59,7 +59,7 @@ export const entries = [
     description: "アイコン16px・操作ボタン26pxを共通化。ステータスも26px。",
     selector: ".icon-button(.topbar-button / .sidebar-toggle) / .panel-header-button / .desktop-sidebar-footer > button",
     uses: "上端、パネル見出し、左下の設定、ステータス",
-    size: "上端・見出し・設定26×26 / ステータス24×24。SVGは全て16×16px・線幅2。",
+    size: "上端・見出し・設定・ステータス26×26。SVGは全て16×16px・線幅2。",
     states: "通常・hover・focus。sidebar-toggleはaria-pressed。",
     note: "用途ごとの寸法をui.cssの共通トークンで管理。.icon-buttonはアイコンを直下に置き、中央寄せと見出し内の高さ補正をui.cssだけで決める。",
     sources: [

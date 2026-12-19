@@ -1,6 +1,6 @@
 // アウトラインの見出し一覧を、落とし先や右クリックメニューの操作として扱う計算(DOM・store に依存しない)。
 
-export interface OutlineRowLike { index: number; level: number | null }
+export interface OutlineRowLike { index: number; level: number | null; hidden?: boolean }
 
 export const rankOf = (row: { level: number | null }) => row.level ?? 1;
 
@@ -23,7 +23,8 @@ export function dropPlan(rows: readonly OutlineRowLike[], nestable: boolean, sou
   const end = sectionEnd(rows, source);
   if (gap > source && gap < end) return null;
   let before = gap - 1;
-  if (before >= source && before < end) before = source - 1;
+  // 自分の節の中と、閉じた見出しの下に隠れた行は、直前の見出しとして数えない。
+  while (before >= 0 && ((before >= source && before < end) || rows[before]!.hidden)) before = before >= source && before < end ? source - 1 : before - 1;
   const rank = rankOf(rows[source]!);
   let deepest = rank;
   for (let i = source; i < end; i++) deepest = Math.max(deepest, rankOf(rows[i]!));

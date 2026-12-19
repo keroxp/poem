@@ -636,11 +636,11 @@
 /* アウトラインの見出しの開閉。行の右端に重ね、子を持つ見出しだけに出す。 */
 .outline-list li { position: relative; }
 .outline-list li[hidden] { display: none; }
-.outline-list .outline-toggle { position: absolute; inset-block: 0; inset-inline-end: 4px; margin-block: auto; }
+.outline-list .outline-toggle { --control-size-icon: var(--control-size-inline); position: absolute; inset-block: 0; inset-inline-end: 4px; margin-block: auto; }
 .outline-list .outline-toggle[hidden] { display: none; }
 .outline-list .outline-toggle svg { transition: transform 0.12s; }
 .outline-list .outline-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
-.outline-list li:has(> .outline-toggle:not([hidden])) .list-row { padding-inline-end: calc(var(--control-size-icon) + 8px); }
+.outline-list li:has(> .outline-toggle:not([hidden])) .list-row { padding-inline-end: calc(var(--control-size-inline) + 8px); }
 
 /* 見出しのドラッグ。持っている行を薄くし、落とす位置に線を出す。線の左端は、落としたあとの見出しの字下げ(段階)にそろえ、丸い点で示す。 */
 .outline-list li[data-dragging="true"] { opacity: 0.5; }
