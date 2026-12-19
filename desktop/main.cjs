@@ -66,14 +66,14 @@ function fromEditor(event) {
     event.senderFrame === event.sender.mainFrame;
 }
 
-// アウトラインメニューに表示するショートカット。表示専用で、実際のキー処理はエディタが行う。
+// メニューに表示するショートカット(アウトライン・ファイル・編集)。表示専用で、実際のキー処理はエディタが行う。
 let outlineShortcuts = {};
 function registerOutlineShortcuts() {
   ipcMain.on("set-outline-shortcuts", (event, shortcuts) => {
-    if (!fromEditor(event) || !mac || !shortcuts || typeof shortcuts !== "object") return;
+    if (!fromEditor(event) || !shortcuts || typeof shortcuts !== "object") return;
     const next = {};
     for (const [id, accelerator] of Object.entries(shortcuts)) {
-      if (typeof accelerator === "string" && /^(?:(?:Ctrl|Alt|Shift|Cmd)\+)*[^+\s]+$/.test(accelerator)) next[id] = accelerator;
+      if (typeof accelerator === "string" && /^(?:(?:Ctrl|Alt|Shift|Cmd|Super)\+)*[^+\s]+$/.test(accelerator)) next[id] = accelerator;
     }
     outlineShortcuts = next;
     setMenu();
@@ -101,7 +101,7 @@ function registerViewMenu() {
     for (const [id] of [...viewItems, ...splitItems]) {
       if (viewItems.some(([item]) => item === id)) next.checked[id] = state.checked?.[id] === true;
       const accelerator = state.shortcuts?.[id];
-      if (mac && typeof accelerator === "string" && /^(?:(?:Ctrl|Alt|Shift|Cmd)\+)*[^+\s]+$/.test(accelerator)) next.shortcuts[id] = accelerator;
+      if (mac && typeof accelerator === "string" && /^(?:(?:Ctrl|Alt|Shift|Cmd|Super)\+)*[^+\s]+$/.test(accelerator)) next.shortcuts[id] = accelerator;
     }
     viewState = next;
     setMenu();
@@ -559,9 +559,10 @@ function setMenu() {
     ...(outlineShortcuts[id] ? { accelerator: outlineShortcuts[id], registerAccelerator: false } : {}),
     click: (_item, window) => window?.webContents.send("editor-command", `outline:${id}`),
   });
-  const edit = (label, command, accelerator) => ({
+  // キーは設定画面で変えられるので、エディタから受け取った現在の割り当てを表示だけする(キー処理はエディタが行う)。
+  const edit = (label, command) => ({
     label,
-    accelerator,
+    ...(outlineShortcuts[command] ? { accelerator: outlineShortcuts[command], registerAccelerator: false } : {}),
     click: (_item, window) => window?.webContents.send("editor-command", command),
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -571,7 +572,7 @@ function setMenu() {
         { role: "about", label: `${app.name}について` },
         ...(updater ? [{ label: "アップデートを確認…", click: () => updater.check() }] : []),
         { type: "separator" },
-        edit("設定…", "settings", "CmdOrCtrl+,"),
+        edit("設定…", "settings"),
         { type: "separator" },
         { role: "services", label: "サービス" },
         { type: "separator" },
@@ -585,23 +586,23 @@ function setMenu() {
     {
       label: "ファイル",
       submenu: [
-        edit("新規メモ", "new-note", "CmdOrCtrl+N"),
-        edit("開く…", "open-file", "CmdOrCtrl+O"),
+        edit("新規メモ", "new-note"),
+        edit("開く…", "open-file"),
         { type: "separator" },
-        edit("保存", "save-notes", "CmdOrCtrl+S"),
+        edit("保存", "save-notes"),
         edit("別名で保存…", "save-as-file"),
-        edit("タブを閉じる", "close-tab", "CmdOrCtrl+W"),
+        edit("タブを閉じる", "close-tab"),
         { type: "separator" },
         edit("ファイルを表示", "reveal-note"),
         edit("保存先を表示", "reveal-library"),
-        ...(mac ? [] : [{ type: "separator" }, edit("設定…", "settings", "CmdOrCtrl+,"), { role: "quit" }]),
+        ...(mac ? [] : [{ type: "separator" }, edit("設定…", "settings"), { role: "quit" }]),
       ],
     },
     {
       label: "編集",
       submenu: [
-        edit("取り消す", "undo", "CmdOrCtrl+Z"),
-        edit("やり直す", "redo", "CmdOrCtrl+Shift+Z"),
+        edit("取り消す", "undo"),
+        edit("やり直す", "redo"),
         { type: "separator" },
         { role: "cut", label: "切り取り" },
         { role: "copy", label: "コピー" },
@@ -659,7 +660,7 @@ function setMenu() {
       role: "window",
       submenu: mac
         ? [{ role: "minimize", label: "しまう" }, { role: "zoom", label: "拡大/縮小" }, { type: "separator" }, { role: "front", label: "すべてを手前に移動" }]
-        : [{ role: "minimize", label: "最小化" }, { role: "close", label: "閉じる" }],
+        : [{ role: "minimize", label: "最小化" }, { label: "閉じる", click: () => editorWindow?.close() }],
     },
   ]));
 }

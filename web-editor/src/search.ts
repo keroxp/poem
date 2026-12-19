@@ -124,8 +124,5 @@ export function openReplace(view: EditorView) {
 }
 
 export const searchKeymap = [
-  { key: "Mod-f", run: openSearchPanel, preventDefault: true },
-  { key: "Mod-Alt-f", run: openReplace, preventDefault: true },
-  { key: "Mod-g", run: findNext, shift: findPrevious, preventDefault: true },
   { key: "Escape", run: closeSearchPanel },
 ];

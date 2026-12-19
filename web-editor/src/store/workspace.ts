@@ -29,7 +29,6 @@ export interface PaneState {
   cornerEnd: boolean;
   /** 別のペインからのタブのドロップを受けられる状態。 */
   dropTarget: boolean;
-  newNoteTitle: string;
   splitDown: boolean;
   splitRightTitle: string;
   splitDownTitle: string;
@@ -38,7 +37,7 @@ export interface PaneState {
 
 export const initialPane = (id: string): PaneState => ({
   id, tabs: [], empty: true, active: false, edgeTop: false, cornerStart: false, cornerEnd: false, dropTarget: false,
-  newNoteTitle: "新規メモ", splitDown: false, splitRightTitle: "エディタを右に分割", splitDownTitle: "エディタを下に分割",
+  splitDown: false, splitRightTitle: "エディタを右に分割", splitDownTitle: "エディタを下に分割",
   toolbar: initialToolbar,
 });
 

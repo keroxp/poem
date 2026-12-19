@@ -3,7 +3,6 @@
 import { redo, undo } from "@codemirror/commands";
 import type { EditorState, Extension, StateCommand, StateEffect, Transaction } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { formatKey } from "./keybindings.ts";
 import { createModel, editorState, mirrorSpec, modeTransaction, needsSync, record, runOnModel } from "./doc-sync.ts";
 import type { NoteMode, Row } from "./note.ts";
 import { modeOf } from "./note.ts";
@@ -162,7 +161,7 @@ export function createWorkspace({ extensions, rows, mode: initialMode = "outline
     };
     groups.set(id, group);
     group.view.contentDOM.inert = true;
-    workspaceStore.actions.patch({ [id]: { ...initialPane(id), newNoteTitle: `新規メモ（${formatKey("Mod-n")}）`, ...splitTitles() } });
+    workspaceStore.actions.patch({ [id]: { ...initialPane(id), ...splitTitles() } });
     return group;
   }
 

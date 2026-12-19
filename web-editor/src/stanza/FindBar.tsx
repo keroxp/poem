@@ -1,6 +1,7 @@
-import { defineDerived, defineHandler, defineRef, html, type Props, type StanzaDefinition } from "poetic";
+import { defineDerived, defineHandler, defineRef, defineStore, html, type Props, type StanzaDefinition } from "poetic";
 import { icon } from "./icon.ts";
 import type { IconName } from "@/icons.ts";
+import { hintsStore } from "@/store/hints.ts";
 import type { FindOption, FindState } from "@/store/find.ts";
 
 interface FindValues { search: string; replace: string }
@@ -22,31 +23,18 @@ export const FindBar = (props: Props<{
   toggleReplace(): void;
   run(args: { name: string }): void;
 }>): StanzaDefinition => {
+  const hints = defineStore(hintsStore);
   const search = defineRef("input");
   const replace = defineRef("input");
   const keydown = defineHandler<KeyboardEvent>(({ use }, event) => {
-    const mod = event.metaKey || event.ctrlKey;
-    const { run, openReplace } = use(props);
+    const { run } = use(props);
     if (event.key === "Escape") {
       event.preventDefault();
       run({ name: "close" });
-    } else if (event.key === "Enter" && mod && event.altKey) {
-      event.preventDefault();
-      run({ name: "replace-all" });
     } else if (event.key === "Enter" && !event.isComposing) {
       event.preventDefault();
       if (use(replace).contains(event.target)) run({ name: "replace" });
       else run({ name: event.shiftKey ? "previous" : "next" });
-    } else if (mod && event.key.toLowerCase() === "g") {
-      event.preventDefault();
-      run({ name: event.shiftKey ? "previous" : "next" });
-    } else if (mod && event.key.toLowerCase() === "f") {
-      event.preventDefault();
-      if (event.altKey) openReplace();
-      else {
-        use(search).focus();
-        use(search).select();
-      }
     }
   });
   const copy = defineDerived(props, p => ({
@@ -61,7 +49,7 @@ export const FindBar = (props: Props<{
       {icon(glyph)}
     </button>
   );
-  const action = (name: string, title: string, label: string | null, glyph: IconName | null) => (
+  const action = (name: string, title: string | typeof hints.bind.findNext, label: string | null, glyph: IconName | null) => (
     <button type="button" class="find-action bar-button" data-action={name} title={title} aria-label={title}
       onClick={props.run.with({ name })}>
       {label ?? icon(glyph!)}
@@ -71,7 +59,7 @@ export const FindBar = (props: Props<{
     view: html(
       <div class="find-bar" role="search" onKeyDown={keydown}>
         <div class="find-row">
-          <button type="button" class="find-toggle bar-button" title="置換を表示（⌥⌘F）" aria-label={copy.bind.toggleLabel}
+          <button type="button" class="find-toggle bar-button" title={hints.bind.replaceToggle} aria-label={copy.bind.toggleLabel}
             aria-expanded={copy.bind.expanded} onClick={props.toggleReplace}>
             {icon("chevronRight", { present: props.bind.state.bind.replaceOpen.not() })}
             {icon("chevronDown", { present: props.bind.state.bind.replaceOpen })}
@@ -82,14 +70,14 @@ export const FindBar = (props: Props<{
           {option("wholeWord", "単語単位で検索", "wholeWord")}
           {option("regexp", "正規表現", "regexp")}
           <span class="find-count" role="status" aria-live="polite">{props.bind.state.bind.count}</span>
-          {action("previous", "前の一致（⇧⌘G）", null, "arrowUp")}
-          {action("next", "次の一致（⌘G）", null, "arrowDown")}
+          {action("previous", hints.bind.findPrevious, null, "arrowUp")}
+          {action("next", hints.bind.findNext, null, "arrowDown")}
           {action("close", "閉じる（Esc）", null, "close")}
         </div>
         <div class="find-row find-replace-row" hidden={copy.bind.replaceHidden}>
           <input ref={replace} onInput={props.input} class="find-input" type="text" placeholder="置換後" aria-label="置換後の文字列" spellcheck="false" />
           {action("replace", "置換して次へ（Enter）", "置換", null)}
-          {action("replace-all", "すべて置換（⌥⌘Enter）", "すべて置換", null)}
+          {action("replace-all", hints.bind.replaceAll, "すべて置換", null)}
         </div>
       </div>,
     ),

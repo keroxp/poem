@@ -3,7 +3,8 @@ import { EditorState, Prec } from "@codemirror/state";
 import type { Extension } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, scrollPastEnd } from "@codemirror/view";
 import { copiedRows, forgetCopy, pasteRich, rememberCopy, rowsPayload, rowsType, toHtml } from "./clipboard.ts";
-import { searchExtension, searchKeymap } from "./search.ts";
+import { findNext, findPrevious, openSearchPanel, replaceAll } from "@codemirror/search";
+import { openReplace, searchExtension, searchKeymap } from "./search.ts";
 import { handleLinkClick, noteDecorations } from "./decorations.ts";
 import { blankNote } from "./note-file.ts";
 import { format, linkContext, markActive, rubyContext, saveLink, saveRuby, serializeRange } from "./inline.ts";
@@ -24,10 +25,11 @@ import { installLibrary } from "./library.ts";
 import { wordMouseSelection } from "./words.ts";
 import { outlineStore } from "./store/outline.ts";
 import { installOutlineView } from "./outline-view.ts";
-import { acceleratorFor, createBindings, formatKey, isMac } from "./keybindings.ts";
+import { hintsStore } from "./store/hints.ts";
+import { acceleratorFor, createBindings, formatKey } from "./keybindings.ts";
 import { installTools } from "./tools.ts";
 import { toMarkdown, toScrapbox } from "./export-text.ts";
-import { inFieldOutsideEditor, shortcutsBlocked, tabDigit } from "./shortcuts.ts";
+import { inFieldOutsideEditor, shortcutsBlocked } from "./shortcuts.ts";
 import { modalOpen } from "./store/dialogs.ts";
 import { Workspace } from "./stanza/Workspace.tsx";
 import { App } from "./stanza/App.tsx";
@@ -79,8 +81,25 @@ if (import.meta.env.DEV) (await import("./dev-desktop.ts")).installDevDesktop();
 
 const desktop = window.poemDesktop;
 const bindings = createBindings();
+// ボタンのツールチップに、現在の割り当てを添える。
+function syncHints() {
+  const hint = (label: string, id: string) => {
+    const key = bindings.keys(id)[0];
+    return key ? `${label}（${formatKey(key)}）` : label;
+  };
+  hintsStore.actions.sync({
+    newNote: hint("新規メモ", "new-note"),
+    closeTab: hint("タブを閉じる", "close-tab"),
+    replaceToggle: hint("置換を表示", "replace"),
+    findPrevious: hint("前の一致", "find-prev"),
+    findNext: hint("次の一致", "find-next"),
+    replaceAll: hint("すべて置換", "replace-all"),
+  });
+}
+syncHints();
+bindings.subscribe(syncHints);
 // OSのアウトラインメニューに、現在のショートカットを表示させる。
-const outlineIds = ["indent", "outdent", "move-up", "move-down", "duplicate", "kind", "line", "grow", "all-matches"];
+const outlineIds = ["settings", "new-note", "open-file", "save-notes", "close-tab", "undo", "redo", "indent", "outdent", "move-up", "move-down", "duplicate", "kind", "line", "grow", "all-matches"];
 function sendOutlineShortcuts() {
   const shortcuts: Record<string, string> = {};
   for (const id of outlineIds) {
@@ -182,7 +201,7 @@ function installSidebarLayout() {
       const key = bindings.keys(id)[0];
       return key ? `${label}（${formatKey(key)}）` : label;
     };
-    panelsStore.actions.sync({ leftTitle: title("左サイドバーを開閉", "sidebar-left"), rightTitle: title("アウトラインを開閉", "sidebar-right"), settingsTitle: "設定（⌘,）" });
+    panelsStore.actions.sync({ leftTitle: title("左サイドバーを開閉", "sidebar-left"), rightTitle: title("アウトラインを開閉", "sidebar-right"), settingsTitle: title("設定", "settings") });
   }
   updateToggleTitles();
   bindings.subscribe(updateToggleTitles);
@@ -434,7 +453,6 @@ const actions: Record<string, Command> = {
 // 固定のキー。設定画面では変更できない。
 const fixedKeys: { key: string; run: Command; shift?: Command }[] = [
   { key: "Enter", run: enter },
-  { key: "Mod-Enter", run: insertLineBelow },
   { key: "Backspace", run: backspace },
   { key: "Tab", run: view => indent(view, 1, true), shift: view => indent(view, -1, true) },
   { key: "Escape", run: view => simplifySelection(view) || temporarilySetTabFocusMode(view) },
@@ -462,6 +480,7 @@ const commandRuns: Record<string, Command> = {
   code: actions.code,
   quote: actions.quote,
   "toggle-prose": actions["toggle-prose"],
+  "insert-line-below": insertLineBelow,
   "heading-1": actions["heading-1"],
   "heading-2": actions["heading-2"],
   "heading-3": actions["heading-3"],
@@ -474,12 +493,6 @@ const commandRuns: Record<string, Command> = {
   "line-back": actions["line-back"],
 };
 
-// エディタは履歴を持たない。取り消し・やり直しは文書の正本で行い、同じ文書を開いているペインすべてに反映する。
-const historyKeys = [
-  { key: "Mod-z", run: (view: EditorView) => workspace.undo(view), preventDefault: true },
-  { key: "Mod-y", run: (view: EditorView) => workspace.redo(view), preventDefault: true },
-  { key: "Mod-Shift-z", run: (view: EditorView) => workspace.redo(view), preventDefault: true },
-];
 
 // 割り当ては保存のたびに変わるので、文書ごとの状態を作り直さずキー入力時に引く。
 const customKeys = EditorView.domEventHandlers({
@@ -505,7 +518,7 @@ const extensions: Extension[] = [
   searchExtension,
   Prec.high(customKeys),
   Prec.high(keymap.of([...searchKeymap, ...fixedKeys])),
-  keymap.of([...defaultKeymap, ...historyKeys]),
+  keymap.of(defaultKeymap),
   EditorView.contentAttributes.compute(["doc"], state => state.doc.line(1).length ? {} as Record<string, string> : { "aria-placeholder": "タイトルを入力" }),
   noteDecorations,
   notationCheck,
@@ -756,23 +769,7 @@ window.addEventListener("keydown", event => {
   toggleProse(view());
 }, true);
 
-// ⌘+数字(Mac 以外は Ctrl+数字)で、操作中のペインのタブを選ぶ。⌘0 は右端のタブ。
-// 設定でこのキーをほかの操作に割り当てていれば、そちらを優先する。
-if (desktop) {
-  window.addEventListener("keydown", event => {
-    if (shortcutsBlocked(event, modalOpen)) return;
-    const digit = tabDigit(event, isMac());
-    if (digit === undefined || bindings.match(event)) return;
-    // 一覧の名前の変更など、エディタ外の入力欄では奪わない(フォーカスが外れると入力が確定してしまう)。
-    if (inFieldOutsideEditor(event.target as Element | null)) return;
-    // 選べるタブがないときはキーを奪わない。
-    if (!workspace.selectTab(digit)) return;
-    event.preventDefault();
-    event.stopPropagation();
-  }, true);
-}
-
-desktop?.onEditCommand((command, id, arg) => {
+function runEditCommand(command: string, id?: string, arg?: string) {
   const direction = splitIds[command.slice("view:".length)];
   if (command.startsWith("view:") && direction) {
     split(direction);
@@ -864,7 +861,33 @@ desktop?.onEditCommand((command, id, arg) => {
   if (library?.history(command)) return;
   view().focus();
   (command === "undo" ? workspace.undo : workspace.redo)(view());
-});
+}
+desktop?.onEditCommand(runEditCommand);
+
+// 設定で割り当てを変えられる、メニューと検索のコマンド。フォーカスがエディタの外にあっても効かせる。
+// 取り消し・やり直しは、エディタが履歴を持たないので文書の正本で行い、同じ文書を開いているペインすべてに反映する。
+const menuCommandIds = new Set(["settings", "new-note", "open-file", "save-notes", "close-tab", "undo", "redo"]);
+const searchRuns: Record<string, Command> = {
+  find: openSearchPanel, replace: openReplace, "find-next": findNext, "find-prev": findPrevious, "replace-all": replaceAll,
+};
+window.addEventListener("keydown", event => {
+  if (shortcutsBlocked(event, modalOpen)) return;
+  const id = bindings.match(event);
+  if (!id) return;
+  const tab = /^tab-(\d)$/.exec(id);
+  if (tab) {
+    // 一覧の名前の変更など、エディタ外の入力欄では奪わない(フォーカスが外れると入力が確定してしまう)。
+    if (inFieldOutsideEditor(event.target as Element | null)) return;
+    // 選べるタブがないときはキーを奪わない。
+    if (!workspace.selectTab(Number(tab[1]))) return;
+  } else if (menuCommandIds.has(id)) {
+    runEditCommand(id);
+  } else if (searchRuns[id]) {
+    searchRuns[id]!(view());
+  } else return;
+  event.preventDefault();
+  event.stopPropagation();
+}, true);
 
 // 本文全体を、Markdown か Scrapbox の記法でクリップボードへ写す。
 async function copyBody(kind: string) {

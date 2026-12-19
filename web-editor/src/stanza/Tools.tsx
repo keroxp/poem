@@ -1,6 +1,7 @@
 import { defineDerived, defineRef, defineStore, html, type ElementHandle, type Props, type StanzaDefinition } from "poetic";
 import { focusTargets } from "@/focus-registry.ts";
 import { panelsHooks } from "@/store/panels.ts";
+import { hintsStore } from "@/store/hints.ts";
 import { toolsStore } from "@/store/tools.ts";
 import { toolLabels, toolsIn, type ToolName } from "@/tool-layout.ts";
 import { FindingsCount, FindingsList } from "./FindingsList.tsx";
@@ -42,6 +43,7 @@ function createTool(name: ToolName) {
   const Controls = toolControls[name];
   return (props: Props<ToolActions>): StanzaDefinition => {
     const tools = defineStore(toolsStore);
+    const hints = defineStore(hintsStore);
     const view = defineDerived(tools, state => {
       const side = state.sides[name];
       const inside = toolsIn(state, side);
@@ -61,7 +63,7 @@ function createTool(name: ToolName) {
         {name === "library" ? (
           <>
             <button type="button" class="panel-header-button bar-button" ref={newGroup} title="新規グループ" aria-label="新規グループ" onClick={props.newGroup}>{icon("newGroup")}</button>
-            <button type="button" class="panel-header-button bar-button" title="新規メモ（⌘N）" aria-label="新規メモ" onClick={props.newNote}>{icon("plus")}</button>
+            <button type="button" class="panel-header-button bar-button" title={hints.bind.newNote} aria-label="新規メモ" onClick={props.newNote}>{icon("plus")}</button>
           </>
         ) : null}
         <Controls toggleCollapse={props.toggleCollapse} openMenu={props.openMenu} />

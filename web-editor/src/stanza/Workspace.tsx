@@ -2,6 +2,7 @@ import { defineDerived, defineEach, defineHandler, defineRef, defineState, defin
 import { focusTargets } from "@/focus-registry.ts";
 import { edgesOf } from "@/split-tree.ts";
 import { layoutOf } from "@/workspace-layout.ts";
+import { hintsStore } from "@/store/hints.ts";
 import { workspaceHooks, workspaceStore, type PaneState } from "@/store/workspace.ts";
 import { icon } from "./icon.ts";
 import { PaneToolbar } from "./Toolbar.tsx";
@@ -63,6 +64,7 @@ const Pane = (props: Props<{ pane: PaneState; toolbar: boolean; x: number; y: nu
   const paneOver = defineHandler<DragEvent>(({ use }, event) => workspaceHooks.dragOverPane(use(props).pane.id, event));
   const paneLeave = defineHandler<DragEvent>(({ use }, event) => workspaceHooks.dragLeavePane(use(props).pane.id, event));
   const paneDrop = defineHandler<DragEvent>(({ use }, event) => workspaceHooks.dropPane(use(props).pane.id, event));
+  const hints = defineStore(hintsStore);
   const newNote = defineHandler(({ use }) => workspaceHooks.newNote(use(props).pane.id));
   const split = defineHandler<MouseEvent>(({ use }, event) => workspaceHooks.split(use(props).pane.id, event.altKey));
   const hover = defineHandler<MouseEvent>(({ use }, event) => workspaceHooks.splitHover(use(props).pane.id, event.altKey, true));
@@ -85,11 +87,11 @@ const Pane = (props: Props<{ pane: PaneState; toolbar: boolean; x: number; y: nu
                   <span class="desktop-tab-path" hidden={tab.bind.external.not()}><bdi dir="ltr">{tab.bind.tooltip}</bdi></span>
                 </button>
                 <span class="desktop-tab-dirty" aria-hidden="true" hidden={tab.bind.external.not()} />
-                <button type="button" class="desktop-tab-close bar-button" aria-label="タブを閉じる" title="タブを閉じる" onClick={close}>{icon("plus")}</button>
+                <button type="button" class="desktop-tab-close bar-button" aria-label="タブを閉じる" title={hints.bind.closeTab} onClick={close}>{icon("plus")}</button>
               </div>
             ))}
           </div>
-          <button type="button" class="icon-button topbar-button bar-button" data-new-note="" ref={newNoteButton} aria-label="新規メモ" title={props.bind.pane.bind.newNoteTitle} onClick={newNote}>
+          <button type="button" class="icon-button topbar-button bar-button" data-new-note="" ref={newNoteButton} aria-label="新規メモ" title={hints.bind.newNote} onClick={newNote}>
             {icon("plus")}
           </button>
           <button type="button" class="icon-button topbar-button bar-button editor-split-button" aria-label={view.bind.splitLabel} title={view.bind.splitTitle}

@@ -41,7 +41,7 @@ test("rolldown バンドル後の poem.cjs が --help / schema と CliServer 経
   assert.equal(schema.version, 1);
   assert.ok(schema.settings.editor.colorTheme.builtinIds.includes("paper"));
   assert.ok(schema.keybindings.commands.some(c => c.id === "strike"));
-  assert.ok(schema.keybindings.reservedKeys.includes("Mod-z"));
+  assert.ok(schema.keybindings.reservedKeys.includes("Mod-c"));
 
   // 2. 未起動時は分かりやすいエラーを返す
   const sockPath = path.join(tmpDir, "cli.sock");

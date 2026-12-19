@@ -24,7 +24,15 @@ export const commands: Command[] = [
   { id: "heading-3", group: "ブロック", label: "見出し3を切り替える", keys: [] },
   { id: "bullet-list", group: "ブロック", label: "箇条書きを切り替える", keys: [] },
   { id: "numbered-list", group: "ブロック", label: "番号付きリストを切り替える", keys: [] },
+  { id: "insert-line-below", group: "ブロック", label: "下に行を挿入", keys: ["Mod-Enter"] },
   { id: "toggle-prose", group: "ブロック", label: "アウトライン・文章モードを切り替える", keys: ["Mod-p"] },
+  { id: "undo", group: "編集", label: "取り消す", keys: ["Mod-z"] },
+  { id: "redo", group: "編集", label: "やり直す", keys: ["Mod-Shift-z", "Mod-y"] },
+  { id: "find", group: "検索", label: "検索", keys: ["Mod-f"] },
+  { id: "replace", group: "検索", label: "置換", keys: ["Mod-Alt-f"] },
+  { id: "find-next", group: "検索", label: "次を検索", keys: ["Mod-g"] },
+  { id: "find-prev", group: "検索", label: "前を検索", keys: ["Mod-Shift-g"] },
+  { id: "replace-all", group: "検索", label: "すべて置換", keys: ["Mod-Alt-Enter"] },
   { id: "bold", group: "文字装飾", label: "太字", keys: ["Mod-b"] },
   { id: "italic", group: "文字装飾", label: "斜体", keys: ["Mod-i"] },
   { id: "underline", group: "文字装飾", label: "下線", keys: ["Mod-u"] },
@@ -38,6 +46,14 @@ export const commands: Command[] = [
   { id: "line", group: "選択", label: "行を選択・広げる", keys: ["Mod-l"] },
   { id: "line-back", group: "選択", label: "行の選択を縮める", keys: ["Mod-Shift-l"] },
   { id: "all-matches", group: "選択", label: "すべての一致を選択", keys: [] },
+  { id: "settings", group: "ファイル・ウィンドウ", label: "設定を開く", keys: ["Mod-,"] },
+  { id: "new-note", group: "ファイル・ウィンドウ", label: "新規メモ", keys: ["Mod-n"] },
+  { id: "open-file", group: "ファイル・ウィンドウ", label: "ファイルを開く", keys: ["Mod-o"] },
+  { id: "save-notes", group: "ファイル・ウィンドウ", label: "保存", keys: ["Mod-s"] },
+  { id: "close-tab", group: "ファイル・ウィンドウ", label: "タブを閉じる", keys: ["Mod-w"] },
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => ({
+    id: `tab-${n}`, group: "ファイル・ウィンドウ", label: n === 0 ? "右端のタブを選択" : `${n}番目のタブを選択`, keys: [`Mod-${n}`],
+  })),
   { id: "sidebar-left", group: "表示", label: "左サイドバーを開閉", keys: ["Mod-Shift-s"] },
   { id: "sidebar-right", group: "表示", label: "右サイドバーを開閉", keys: ["Mod-Shift-b"] },
   { id: "bottom-panel", group: "表示", label: "下パネルを開閉", keys: ["Mod-j"] },
@@ -51,11 +67,10 @@ export const commands: Command[] = [
 
 export const groupNames = [...new Set(commands.map(command => command.group))];
 
-// エディタの固定キー(取り消し・コピー・検索・ウィンドウ操作など)。設定では変えられないので、割り当てを拒否する。
+// エディタの固定キー(切り取り・コピー・貼り付け・すべて選択・終了)。設定では変えられないので、割り当てを拒否する。
 // Mod は macOS では ⌘、他では Ctrl として比べる。
 export const reservedKeys = [
-  "Mod-z", "Mod-Shift-z", "Mod-y", "Mod-x", "Mod-c", "Mod-v", "Mod-a",
-  "Mod-f", "Mod-Alt-f", "Mod-g", "Mod-Shift-g", "Mod-Enter", "Mod-q", "Mod-w",
+  "Mod-x", "Mod-c", "Mod-v", "Mod-a", "Mod-q",
 ];
 
 const modifierNames: Record<string, string> = {
@@ -173,10 +188,16 @@ export function keysFor(id: string, overrides: Overrides) {
   return overrides[id] ?? commands.find(command => command.id === id)!.keys;
 }
 
-// canonical キー → コマンド ID の表。同じキーが重複したときは先に定義されたコマンドを優先する。
+// ユーザーが割り当てたコマンドを、既定のままのコマンドより先に並べる(重複したときは、ユーザーの割り当てを残す)。
+const byPriority = (overrides: Overrides) => [
+  ...commands.filter(command => command.id in overrides),
+  ...commands.filter(command => !(command.id in overrides)),
+];
+
+// canonical キー → コマンド ID の表。同じキーが重複したときは、ユーザーの割り当てを優先し、次に先に定義されたコマンドを優先する。
 export function lookupTable(overrides: Overrides, mac = isMac()) {
   const table = new Map<string, string>();
-  for (const command of commands) {
+  for (const command of byPriority(overrides)) {
     for (const key of keysFor(command.id, overrides)) {
       const name = canonical(key, mac);
       if (!table.has(name)) table.set(name, command.id);
@@ -207,7 +228,7 @@ export function resetConflict(id: string, overrides: Overrides, mac = isMac()) {
 export function dropDuplicates(overrides: Overrides, mac = isMac()): Overrides {
   const used = new Set<string>();
   const result: Overrides = {};
-  for (const command of commands) {
+  for (const command of byPriority(overrides)) {
     const keys = keysFor(command.id, overrides).filter(key => {
       const name = canonical(key, mac);
       if (used.has(name)) return false;
@@ -255,10 +276,10 @@ export function createBindings(storage: Pick<Storage, "getItem" | "setItem" | "r
 }
 
 // CodeMirror 形式のキーを Electron のアクセラレータ表記にする。
-export function acceleratorFor(key: string) {
-  const parts = canonical(key, true).split("-");
+export function acceleratorFor(key: string, mac = isMac()) {
+  const parts = canonical(key, mac).split("-");
   const base = parts.pop()!;
-  const names: Record<string, string> = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "Cmd" };
+  const names: Record<string, string> = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: mac ? "Cmd" : "Super" };
   const keys: Record<string, string> = { arrowup: "Up", arrowdown: "Down", arrowleft: "Left", arrowright: "Right", enter: "Return", tab: "Tab", space: "Space" };
   const label = keys[base] ?? (base.length === 1 ? base.toUpperCase() : base[0]!.toUpperCase() + base.slice(1));
   return [...parts.map(name => names[name]), label].join("+");
