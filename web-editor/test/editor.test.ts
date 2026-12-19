@@ -831,3 +831,31 @@ test("タイトルへ貼り付けると、タイトルは文字だけで、続�
   assert.deepEqual(target.row(1).spans, []);
   assert.ok(target.row(2).spans.some(span => span.mark === "bold"));
 });
+
+test("タイトルへの貼り付けは装飾を持ち込まず、ルビは記法の文字で残る", () => {
+  const target = editor([text("題名"), text("本文"), { text: "太字あ", style: { kind: "text", depth: 0 }, spans: [{ mark: "bold", from: 0, to: 2, value: true }] }]);
+  target.dispatch({ selection: EditorSelection.range(1, target.state.doc.line(3).from) });
+  assert.ok(insertRows(target, [{ text: "X", style: { kind: "text", depth: 0 }, spans: [] }]));
+  assert.equal(target.state.doc.line(1).text, "題X太字あ");
+  assert.deepEqual(target.row(1).spans, []);
+  const ruby = editor([text("題"), text("")]);
+  ruby.at(1, 1);
+  assert.ok(insertRows(ruby, [{ text: "漢字", style: { kind: "text", depth: 0 }, spans: [{ mark: "ruby", from: 0, to: 2, value: "かんじ" }] }]));
+  assert.equal(ruby.state.doc.line(1).text, "題｜漢字《かんじ》");
+});
+
+test("壊れたクリップボードの行は使わず、メモリ上のコピーに戻る", () => {
+  const source = editor([text("題"), { text: "太字", style: { kind: "text", depth: 0 }, spans: [{ mark: "bold", from: 0, to: 2, value: true }] }]);
+  const line = source.state.doc.line(2);
+  rememberCopy(source.state, line.from, line.to, line.text);
+  try {
+    for (const rows of [[{ text: line.text, spans: {} }], [{ text: line.text, spans: [{ mark: "zzz", from: 0, to: 1, value: true }] }], [{ text: line.text, style: { kind: "text", depth: "1" } }]]) {
+      const payload = JSON.stringify({ text: line.text, rows });
+      const event = { clipboardData: { getData: (type: string) => type === rowsType ? payload : line.text }, preventDefault() {} } as unknown as ClipboardEvent;
+      const target = editor([text("題"), text("")]);
+      target.at(2, 0);
+      assert.ok(pasteRich(event, target));
+      assert.ok(target.row(2).spans.some(span => span.mark === "bold"));
+    }
+  } finally { forgetCopy(); }
+});

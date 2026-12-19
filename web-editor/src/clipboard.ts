@@ -1,7 +1,7 @@
 import type { EditorView } from "@codemirror/view";
 import type { EditorState } from "@codemirror/state";
 import type { Row, Span } from "./note.ts";
-import { readRow, replaceRows, sliceRow } from "./note.ts";
+import { marks, readRow, replaceRows, sliceRow } from "./note.ts";
 import { relativeMarkdownLink } from "./inline.ts";
 
 const kanji = "\\u3400-\\u9fff\\uf900-\\ufaff々〆ヶ";
@@ -36,6 +36,48 @@ export function rowsPayload(state: EditorState, from: number, to: number, text: 
   return JSON.stringify({ text, rows: copiedRows(state, from, to) });
 }
 
+const kinds = ["text", "heading", "quote", "code"];
+const isCount = (value: unknown) => Number.isInteger(value) && (value as number) >= 0;
+
+// 他のアプリや別の版から来たデータで貼り付けが壊れないよう、行の形を確かめる。
+function validRow(row: Row): boolean {
+  if (!row || typeof row.text !== "string") return false;
+  const { style, spans } = row;
+  if (style !== undefined && !(typeof style === "object" && style && kinds.includes(style.kind) && isCount(style.depth)
+    && (style.number === undefined || isCount(style.number)) && (style.level === undefined || isCount(style.level)))) return false;
+  if (spans === undefined) return true;
+  return Array.isArray(spans) && spans.every(span => span && (marks as readonly string[]).includes(span.mark)
+    && Number.isInteger(span.from) && Number.isInteger(span.to) && 0 <= span.from && span.from < span.to && span.to <= row.text.length);
+}
+
+// タイトルは装飾を持てないので、ルビと傍点は《》記法の文字に戻す。
+function notationRow(row: Row, before: string): Row {
+  const kanjiOnly = /^[\u3400-\u9fff\uf900-\ufaff々〆ヶ]+$/u, kanjiEnd = /[\u3400-\u9fff\uf900-\ufaff々〆ヶ]$/u;
+  const spans = row.spans ?? [];
+  const rubies = spans.filter(span => span.mark === "ruby" && typeof span.value === "string" && span.value).sort((a, b) => a.from - b.from);
+  const dots = spans.filter(span => span.mark === "emphasis" && span.value);
+  const plain = (a: number, b: number) => {
+    let out = "", at = a;
+    for (const dot of dots) {
+      const x = Math.max(dot.from, a), y = Math.min(dot.to, b);
+      if (x >= y) continue;
+      out += row.text.slice(at, x) + "《《" + row.text.slice(x, y) + "》》";
+      at = y;
+    }
+    return out + row.text.slice(at, b);
+  };
+  let text = "", at = 0;
+  for (const ruby of rubies) {
+    if (ruby.from < at) continue;
+    text += plain(at, ruby.from);
+    const base = row.text.slice(ruby.from, ruby.to);
+    const prior = (text || before).slice(-1);
+    text += (kanjiOnly.test(base) && !kanjiEnd.test(prior) ? "" : "｜") + base + "《" + ruby.value + "》";
+    at = ruby.to;
+  }
+  return { text: text + plain(at, row.text.length), style: row.style, spans: [] };
+}
+
 function clipboardRows(event: ClipboardEvent, text: string): Row[] | undefined {
   const raw = event.clipboardData?.getData(rowsType);
   if (!raw) return undefined;
@@ -43,7 +85,7 @@ function clipboardRows(event: ClipboardEvent, text: string): Row[] | undefined {
     const payload = JSON.parse(raw) as { text?: unknown; rows?: unknown };
     if (payload.text !== text || !Array.isArray(payload.rows)) return undefined;
     const rows = payload.rows as Row[];
-    return rows.every(row => row && typeof row.text === "string") ? rows : undefined;
+    return rows.every(validRow) ? rows : undefined;
   } catch { return undefined; }
 }
 
@@ -176,18 +218,18 @@ export function insertRows(view: EditorView, rows: Row[]) {
   const shift = prefix.style.depth - (rows[0]!.style?.depth ?? prefix.style.depth);
   // 見出しは階層0にしか置けないので、字下げされる見出しは同じ階層の通常の項目にする。
   const lines: Row[] = rows.map((row, index) => {
-    if (index === 0) return row;
+    if (index === 0) return startLine.number === 1 ? notationRow(row, prefix.text) : row;
     if (!row.style) return { ...row, style: prefix.style };
     const depth = Math.max(0, row.style.depth + shift);
     return { ...row, style: row.style.kind === "heading" && depth ? { kind: "text", depth } : { ...row.style, depth } };
   });
   const out = [join(prefix, lines[0]!), ...lines.slice(1)];
-  // タイトル(1行目)は装飾を持てないので、文字だけを残す。
-  if (startLine.number === 1) out[0] = { ...out[0]!, spans: [], style: prefix.style };
   const last = out.length - 1;
   let caret = out[last]!.text.length;
   for (let i = 0; i < last; i++) caret += out[i]!.text.length + 1;
   out[last] = join(out[last]!, suffix);
+  // タイトル(1行目)は装飾を持てないので、後ろにつないだ文字の装飾も含めて文字だけを残す。
+  if (startLine.number === 1) out[0] = { ...out[0]!, spans: [], style: prefix.style };
   // コード行は文字装飾を保存できないので、貼り付けた装飾を落とす。
   const cleaned = out.map(row => row.style?.kind === "code" && row.spans?.length ? { ...row, spans: [] } : row);
   return replaceRows(view, startLine.number, endLine.number + 1, cleaned, [caret, caret]);
