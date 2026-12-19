@@ -4,7 +4,7 @@ import { history, redo, undo } from "@codemirror/commands";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import type { TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { forgetCopy, insertRows, parseNotation, pasteRich, rememberCopy, toHtml } from "../src/clipboard.ts";
+import { forgetCopy, insertRows, parseNotation, pasteRich, rememberCopy, rowsPayload, rowsType, toHtml } from "../src/clipboard.ts";
 import { automaticLinks, format, markActive, rubyContext, saveRuby, serializeRange, linkAddress, linkContext, saveLink } from "../src/inline.ts";
 import type { NoteMode, Row, Span } from "../src/note.ts";
 import { createNote, inlineAt, note, noteHistory, noteMode, plain, readRow, styleAt } from "../src/note.ts";
@@ -805,4 +805,29 @@ test("相対リンクは Markdown 間の貼り付けで保持し、Poem への�
       assert.ok(target.row(2).spans.some(span => span.mark === "bold"));
     }
   } finally { forgetCopy(); }
+});
+
+test("別のウィンドウでコピーした装飾付きの行も、クリップボードの内容から貼り付けられる", () => {
+  const source = editor([text("題"), { text: "太字", style: { kind: "text", depth: 0 }, spans: [{ mark: "bold", from: 0, to: 2, value: true }] }]);
+  const line = source.state.doc.line(2);
+  const payload = rowsPayload(source.state, line.from, line.to, line.text);
+  forgetCopy();
+  const event = { clipboardData: { getData: (type: string) => type === rowsType ? payload : line.text }, preventDefault() {} } as unknown as ClipboardEvent;
+  const target = editor([text("題"), text("")]);
+  target.at(2, 0);
+  assert.ok(pasteRich(event, target));
+  assert.ok(target.row(2).spans.some(span => span.mark === "bold"));
+});
+
+test("タイトルへ貼り付けると、タイトルは文字だけで、続く行は装飾を保つ", () => {
+  const bold = [{ mark: "bold" as const, from: 0, to: 1, value: true }];
+  const target = editor([text("題"), text("")]);
+  target.at(1, 1);
+  assert.ok(insertRows(target, [
+    { text: "甲", style: { kind: "text", depth: 0 }, spans: bold },
+    { text: "乙", style: { kind: "text", depth: 0 }, spans: bold },
+  ]));
+  assert.equal(target.state.doc.toString(), "題甲\n乙\n");
+  assert.deepEqual(target.row(1).spans, []);
+  assert.ok(target.row(2).spans.some(span => span.mark === "bold"));
 });

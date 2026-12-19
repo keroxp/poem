@@ -29,6 +29,24 @@ export function forgetCopy() {
   copied = undefined;
 }
 
+// 装飾付きの行をクリップボードにも載せる。別のウィンドウや再起動後のノートへ貼り付けても装飾を保つため。
+export const rowsType = "application/x-poem-rows";
+
+export function rowsPayload(state: EditorState, from: number, to: number, text: string): string {
+  return JSON.stringify({ text, rows: copiedRows(state, from, to) });
+}
+
+function clipboardRows(event: ClipboardEvent, text: string): Row[] | undefined {
+  const raw = event.clipboardData?.getData(rowsType);
+  if (!raw) return undefined;
+  try {
+    const payload = JSON.parse(raw) as { text?: unknown; rows?: unknown };
+    if (payload.text !== text || !Array.isArray(payload.rows)) return undefined;
+    const rows = payload.rows as Row[];
+    return rows.every(row => row && typeof row.text === "string") ? rows : undefined;
+  } catch { return undefined; }
+}
+
 const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // 1行ぶんの文字列に、装飾をHTMLで付ける。
@@ -153,7 +171,6 @@ export function insertRows(view: EditorView, rows: Row[]) {
   if (selection.ranges.length !== 1) return false;
   const { from, to } = selection.main;
   const startLine = doc.lineAt(from), endLine = doc.lineAt(to);
-  if (startLine.number === 1) return false;
   const prefix = sliceRow(readRow(state, startLine.number), 0, from - startLine.from);
   const suffix = sliceRow(readRow(state, endLine.number), to - endLine.from);
   const shift = prefix.style.depth - (rows[0]!.style?.depth ?? prefix.style.depth);
@@ -165,6 +182,8 @@ export function insertRows(view: EditorView, rows: Row[]) {
     return { ...row, style: row.style.kind === "heading" && depth ? { kind: "text", depth } : { ...row.style, depth } };
   });
   const out = [join(prefix, lines[0]!), ...lines.slice(1)];
+  // タイトル(1行目)は装飾を持てないので、文字だけを残す。
+  if (startLine.number === 1) out[0] = { ...out[0]!, spans: [], style: prefix.style };
   const last = out.length - 1;
   let caret = out[last]!.text.length;
   for (let i = 0; i < last; i++) caret += out[i]!.text.length + 1;
@@ -179,8 +198,9 @@ export function pasteRich(event: ClipboardEvent, view: EditorView, allowRelative
   const text = event.clipboardData?.getData("text/plain");
   if (!text) return false;
   let rows: Row[];
-  if (copied?.text === text) {
-    rows = structuredClone(copied.rows);
+  const carried = clipboardRows(event, text) ?? (copied?.text === text ? structuredClone(copied.rows) : undefined);
+  if (carried) {
+    rows = carried;
     // Poem 形式では相対リンクを保存できないため、表示文字とほかの装飾だけを渡す。
     if (!allowRelative) for (const row of rows) {
       if (row.spans) row.spans = row.spans.filter(s => s.mark !== "link" || typeof s.value !== "string" || !relativeMarkdownLink(s.value));
