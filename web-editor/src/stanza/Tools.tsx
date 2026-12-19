@@ -14,6 +14,9 @@ export interface ToolActions extends LibraryActions {
   newGroup(): void;
   newNote(): void;
   outlineJump(index: number): void;
+  outlineToggle(index: number): void;
+  outlineMove(source: number, gap: number, level: number): void;
+  outlineMenu(index: number): void;
   findingJump(index: number): void;
   findingFix(index: number): void;
   findingMore(): void;
@@ -24,7 +27,7 @@ export interface ToolActions extends LibraryActions {
 /** 親から子へ、道具の操作をそのまま渡すための取り出し。 */
 export const toolActions = (props: Props<ToolActions>) => ({
   register: props.register, open: props.open, select: props.select, add: props.add, toggle: props.toggle, command: props.command,
-  menu: props.menu, finish: props.finish, newGroup: props.newGroup, newNote: props.newNote, outlineJump: props.outlineJump,
+  menu: props.menu, finish: props.finish, newGroup: props.newGroup, newNote: props.newNote, outlineJump: props.outlineJump, outlineToggle: props.outlineToggle, outlineMove: props.outlineMove, outlineMenu: props.outlineMenu,
   findingJump: props.findingJump, findingFix: props.findingFix, findingMore: props.findingMore,
   toggleCollapse: props.toggleCollapse, openMenu: props.openMenu,
 });
@@ -67,7 +70,7 @@ function createTool(name: ToolName) {
     const body = name === "library"
       ? <div class="library-host"><LibraryList register={props.register} open={props.open} select={props.select} add={props.add} toggle={props.toggle}
         command={props.command} menu={props.menu} finish={props.finish} /></div>
-      : name === "outline" ? <OutlineList jump={props.outlineJump} />
+      : name === "outline" ? <OutlineList jump={props.outlineJump} toggle={props.outlineToggle} move={props.outlineMove} menu={props.outlineMenu} />
         : <FindingsList jump={props.findingJump} fix={props.findingFix} more={props.findingMore} />;
     return {
       view: html(

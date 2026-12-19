@@ -25,7 +25,7 @@ export const App = (props: Props<AppActions>): StanzaDefinition => {
   const toggleRight = defineHandler(() => panelsHooks.toggle("right"));
   const forward = {
     register: props.register, open: props.open, select: props.select, add: props.add, toggle: props.toggle, command: props.command,
-    menu: props.menu, finish: props.finish, newGroup: props.newGroup, newNote: props.newNote, outlineJump: props.outlineJump,
+    menu: props.menu, finish: props.finish, newGroup: props.newGroup, newNote: props.newNote, outlineJump: props.outlineJump, outlineToggle: props.outlineToggle, outlineMove: props.outlineMove, outlineMenu: props.outlineMenu,
     findingJump: props.findingJump, findingFix: props.findingFix, findingMore: props.findingMore,
     toggleCollapse: props.toggleCollapse, openMenu: props.openMenu,
     splitMeasure: props.splitMeasure, splitRatio: props.splitRatio, splitRelease: props.splitRelease, openSettings: props.openSettings,

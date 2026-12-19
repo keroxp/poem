@@ -33,6 +33,9 @@ contextBridge.exposeInMainWorld("poemDesktop", {
   showNoteMenu(id, context) {
     ipcRenderer.send("note-menu", id, context);
   },
+  showHeadingMenu(index, context) {
+    ipcRenderer.send("heading-menu", index, context);
+  },
   showBackdropMenu(context) {
     ipcRenderer.send("backdrop-menu", context);
   },

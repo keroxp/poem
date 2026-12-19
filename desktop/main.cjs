@@ -317,6 +317,22 @@ function registerNotes() {
     template.push({ label: "背景の設定…", click: send("settings", undefined, "window") });
     Menu.buildFromTemplate(template).popup({ window: editorWindow });
   });
+  // アウトラインの見出しの右クリックメニュー。できない操作は灰色にする。
+  ipcMain.on("heading-menu", (event, index, context = {}) => {
+    if (!fromEditor(event) || !Number.isInteger(index)) return;
+    const item = (label, action, enabled = true) => ({
+      label, enabled, click: () => editorWindow?.webContents.send("editor-command", `heading:${action}`, String(index)),
+    });
+    Menu.buildFromTemplate([
+      item("名前を変更…", "rename"),
+      { type: "separator" },
+      item("上へ移動", "up", context?.up === true),
+      item("下へ移動", "down", context?.down === true),
+      { type: "separator" },
+      item("見出しを上げる", "promote", context?.promote === true),
+      item("見出しを下げる", "demote", context?.demote === true),
+    ]).popup({ window: editorWindow });
+  });
   // 設定画面の壁紙サムネイル右クリックメニュー。
   ipcMain.on("wallpaper-item-menu", (event, id, context = {}) => {
     if (!fromEditor(event) || typeof id !== "string") return;

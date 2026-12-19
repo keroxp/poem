@@ -11,7 +11,8 @@ import { createNote, inlineAt, note, noteHistory, noteMode, plain, readRow, styl
 import { wordAt } from "../src/words.ts";
 import { parseMarkdownToNote, serializeStateToMarkdown } from "../src/markdown-codec.ts";
 import { toMarkdown } from "../src/export-text.ts";
-import { activeBlock, activeHeading, activeList, arrange, setCodeLanguage, toggleBlock, backspace, cycleKind, enter, indent, insertCode, insertLineBelow, selectAllMatches, setHeading, stepLine, stepWord, toggleHeading, toggleList } from "../src/outline.ts";
+import { collectHeadings } from "../src/outline-view.ts";
+import { moveSection, activeBlock, activeHeading, activeList, arrange, setCodeLanguage, toggleBlock, backspace, cycleKind, enter, indent, insertCode, insertLineBelow, selectAllMatches, setHeading, stepLine, stepWord, toggleHeading, toggleList } from "../src/outline.ts";
 
 const text = (text: string, depth = 0, spans?: Span[]): Row => ({ text, style: { ...plain, depth }, spans: spans as Span[] });
 const topic = (text: string): Row => ({ text, style: { kind: "heading", depth: 0, level: 1 } });
@@ -858,4 +859,42 @@ test("壊れたクリップボードの行は使わず、メモリ上のコピ�
       assert.ok(target.row(2).spans.some(span => span.mark === "bold"));
     }
   } finally { forgetCopy(); }
+});
+
+test("moveSection carries a heading with the rows and lower headings under it, to before another heading or the end, and can change its level", () => {
+  const h = (label: string, level: number): Row => ({ text: label, style: { kind: "heading", depth: 0, level } });
+  const labels = (view: EditorView & TestView) => rows(view).map(([label]) => label);
+  const levels = (view: EditorView & TestView) => rows(view).filter(([, , kind]) => kind === "heading").map(([label], i) => {
+    const row = Array.from({ length: view.state.doc.lines }, (_, n) => view.row(n + 1)).find(r => r.text === label)!;
+    return `${label}${row.style.level ?? 1}`;
+  });
+  const make = () => editor([text("Title"), h("A", 1), text("a"), h("A1", 2), text("a1"), h("B", 1), text("b"), h("C", 1)], "prose");
+  const move = (view: EditorView & TestView, source: number, gap: number, level?: number) =>
+    moveSection(view, collectHeadings(view.state), source, gap, level);
+
+  let view = make();
+  assert.equal(move(view, 0, 3), true);
+  assert.deepEqual(labels(view), ["Title", "B", "b", "A", "a", "A1", "a1", "C"], "A とその下の A1 が C の前へ");
+  assert.equal(view.state.doc.lineAt(view.state.selection.main.head).text, "A", "移した見出しにカーソルが付く");
+
+  view = make();
+  assert.equal(move(view, 0, 4), true, "末尾へ");
+  assert.deepEqual(labels(view), ["Title", "B", "b", "C", "A", "a", "A1", "a1"]);
+
+  view = make();
+  assert.equal(move(view, 1, 0), true, "A1 を A の前へ");
+  assert.deepEqual(labels(view), ["Title", "A1", "a1", "A", "a", "B", "b", "C"]);
+
+  view = make();
+  assert.equal(move(view, 0, 2), false, "いまと同じ位置・同じ段階なら動かさない");
+  assert.equal(move(view, 0, 1), false, "自分の節の中には移せない");
+
+  view = make();
+  assert.equal(move(view, 2, 3, 2), true, "B を C の前のまま、段階を2へ(A の子になる)");
+  assert.deepEqual(levels(view), ["A1", "A12", "B2", "C1"]);
+
+  view = make();
+  assert.equal(move(view, 0, 2, 3), false, "節の中でいちばん深い見出しが3を超える段階には下げない");
+  assert.equal(move(view, 0, 2, 2), true, "A とその下の A1 をそろえて1段下げる");
+  assert.deepEqual(levels(view), ["A2", "A13", "B1", "C1"]);
 });

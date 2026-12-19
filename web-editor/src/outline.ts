@@ -538,3 +538,38 @@ export function stepLine(view: EditorView, forward = true) {
   const target = forward ? lineStartAfter(doc, main.head) : lineStartBefore(doc, main.head);
   return moveHead(view, clampToAnchor(main.head, target, main.anchor), main.anchor);
 }
+
+/**
+ * 見出しの節(見出しの行から、同じ段階以上の次の見出しの手前まで)を、見出し gap の前(headings の数なら末尾)へ移す。
+ * 文章モードでは、level を指定すると節の見出しの段階をその分だけ上下させる(いちばん上の見出しが level になる)。
+ * headings は本文の先頭から順に並んだ見出しの行頭の位置と段階。動かすことがないときは false。
+ */
+export function moveSection(view: EditorView, headings: readonly { from: number; level: number }[], source: number, gap: number, level?: number) {
+  if (!single(view) || !headings[source] || gap < 0 || gap > headings.length) return false;
+  const { state } = view;
+  const { doc } = state;
+  const lineOf = (index: number) => (index >= headings.length ? doc.lines + 1 : doc.lineAt(headings[index]!.from).number);
+  const own = headings[source]!.level;
+  let next = source + 1;
+  while (next < headings.length && headings[next]!.level > own) next++;
+  const first = lineOf(source), end = lineOf(next);
+  const at = lineOf(gap);
+  if (at > first && at < end) return false;
+  const delta = modeOf(state) === "prose" && level ? level - own : 0;
+  if (at === first || at === end) {
+    if (!delta) return false;
+  }
+  const group = readRows(state, first, end).map(row => {
+    if (!delta || row.style.kind !== "heading") return row;
+    return { ...row, style: { ...row.style, level: (row.style.level ?? 1) + delta } };
+  });
+  if (group.some(row => row.style.kind === "heading" && ((row.style.level ?? 1) < 1 || (row.style.level ?? 1) > 3))) return false;
+  if (at === first || at === end) return replaceRows(view, first, end, group, [0, 0]);
+  if (at > end) {
+    const between = readRows(state, end, at);
+    const offset = rowLength(between);
+    return replaceRows(view, first, at, [...between, ...group], [offset, offset]);
+  }
+  const between = readRows(state, at, first);
+  return replaceRows(view, at, end, [...group, ...between], [0, 0]);
+}

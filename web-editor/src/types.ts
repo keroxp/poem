@@ -9,6 +9,8 @@ export interface NoteFile extends NoteSummary { text: string }
 // バックエンドの一覧。タイトルが空のメモには、プレビューを作るための text が付く。
 export interface NoteListEntry extends NoteSummary { text?: string }
 export interface NoteListResult { notes: NoteListEntry[]; groups: string[]; skipped: number; empty?: boolean }
+/** アウトラインの見出しの右クリックメニューで、できる操作。 */
+export interface HeadingMenuContext { up: boolean; down: boolean; promote: boolean; demote: boolean }
 export interface NoteMenuContext { group?: string; groups?: string[] }
 
 export interface ViewMenuState { checked: Record<string, boolean>; shortcuts: Record<string, string> }
@@ -61,6 +63,7 @@ export interface PoemDesktop {
   onOpenExternalEntry?(listener: (entry: ExternalFileEntry) => void): void;
   showNoteMenu(id?: string, context?: NoteMenuContext): void;
   showBackdropMenu?(context?: BackdropMenuContext): void;
+  showHeadingMenu?(index: number, context: HeadingMenuContext): void;
   showWallpaperItemMenu?(id: string, context?: { active?: boolean }): void;
   onEditCommand(listener: (command: string, id?: string, arg?: string) => void): void;
   onFlushNotes(listener: () => unknown): void;
