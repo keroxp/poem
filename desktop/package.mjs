@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "
 import { release } from "node:os";
 import path from "node:path";
 import { packager } from "@electron/packager";
-import { buildEditor, git, here, manifest, root, stageApp, stageCli } from "./stage.mjs";
+import { appVersion, buildEditor, git, here, manifest, root, stageApp, stageCli } from "./stage.mjs";
 
 const mac = process.platform === "darwin";
 const windows = process.platform === "win32";
@@ -66,7 +66,7 @@ try {
     name,
     executableName: "Poem",
     appBundleId: bundleId,
-    appVersion: manifest.version,
+    appVersion: appVersion(),
     electronVersion: manifest.devDependencies.electron,
     asar: true,
     quiet: true,

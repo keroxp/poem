@@ -6,7 +6,6 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import manifest from "../package.json";
 import { builtinThemes } from "../web-editor/src/builtin-themes.ts";
 import { buildCliSchema } from "../web-editor/src/cli-schema.ts";
 import { parseRules } from "../web-editor/src/notation-rules.ts";
@@ -15,7 +14,8 @@ import cliServerModule from "./cli-server.cjs";
 
 const { socketPathFor } = cliServerModule;
 
-const VERSION = manifest.version;
+// 版は stageCli がビルド時に __POEM_VERSION__ として埋め込む。ソースを直接実行したときは不明。
+const VERSION = typeof __POEM_VERSION__ === "undefined" ? "unknown" : __POEM_VERSION__;
 
 const HELP_TEXT = `Poem CLI (v${VERSION})
 ファイルを開く操作や、起動中の Poem アプリの設定確認・変更を行います。
