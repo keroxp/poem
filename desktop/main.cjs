@@ -8,7 +8,7 @@ const { CliInstaller } = require("./cli-install.cjs");
 const { CliServer } = require("./cli-server.cjs");
 const { ExternalFiles, externalFormat } = require("./external-files.cjs");
 const { Notes } = require("./notes.cjs");
-const { Wallpaper } = require("./wallpaper.cjs");
+const { Wallpaper, readCliWallpaperFiles } = require("./wallpaper.cjs");
 
 // 開発時は dev.mjs が Vite の開発サーバーとビルド情報を環境変数で渡す。
 const devServer = process.env.VITE_DEV_SERVER_URL && new URL(process.env.VITE_DEV_SERVER_URL);
@@ -130,35 +130,50 @@ function registerCliServer() {
     entry.resolve(response);
   });
 
-  const server = new CliServer(app.getPath("userData"), request => {
+  function forwardToRenderer(request, timeoutMs = 5000) {
+    if (!editorWindow || !rendererReady || editorWindow.webContents.isDestroyed()) {
+      return Promise.resolve({ ok: false, error: "Poem のウィンドウが開いていません" });
+    }
+    const id = randomUUID();
+    return new Promise(resolve => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        resolve({ ok: false, error: "Poem からの応答がタイムアウトしました" });
+      }, timeoutMs);
+      pending.set(id, { resolve, timer });
+      editorWindow.webContents.send("cli-request", id, request);
+    });
+  }
+
+  const server = new CliServer(app.getPath("userData"), async request => {
     if (request.command === "app.openFiles") {
       const paths = Array.isArray(request.args?.paths) ? request.args.paths : [];
-      if (!paths.length) return Promise.resolve({ ok: false, error: "開くファイルを指定してください" });
+      if (!paths.length) return { ok: false, error: "開くファイルを指定してください" };
       const resolved = [];
       for (const raw of paths) {
-        if (typeof raw !== "string" || !raw) return Promise.resolve({ ok: false, error: "不正なファイルパスです" });
+        if (typeof raw !== "string" || !raw) return { ok: false, error: "不正なファイルパスです" };
         const target = path.resolve(raw);
         let stat;
         try {
           stat = statSync(target);
         } catch (error) {
-          if (error.code === "ENOENT") return Promise.resolve({ ok: false, error: `ファイルが見つかりません: ${target}` });
-          return Promise.resolve({ ok: false, error: `ファイルを確認できません: ${target}` });
+          if (error.code === "ENOENT") return { ok: false, error: `ファイルが見つかりません: ${target}` };
+          return { ok: false, error: `ファイルを確認できません: ${target}` };
         }
-        if (stat.isDirectory()) return Promise.resolve({ ok: false, error: `ディレクトリは開けません: ${target}` });
-        if (!stat.isFile()) return Promise.resolve({ ok: false, error: `通常のファイル以外は開けません: ${target}` });
+        if (stat.isDirectory()) return { ok: false, error: `ディレクトリは開けません: ${target}` };
+        if (!stat.isFile()) return { ok: false, error: `通常のファイル以外は開けません: ${target}` };
         const format = externalFormat(target);
         if (!format) {
-          return Promise.resolve({ ok: false, error: `対応していないファイル形式です: ${target}（.poem / .md / .markdown のみ）` });
+          return { ok: false, error: `対応していないファイル形式です: ${target}（.poem / .md / .markdown のみ）` };
         }
         let real;
         try {
           real = realpathSync(target);
         } catch {
-          return Promise.resolve({ ok: false, error: `ファイルの実体を確認できません: ${target}` });
+          return { ok: false, error: `ファイルの実体を確認できません: ${target}` };
         }
         if (externalFormat(real) !== format) {
-          return Promise.resolve({ ok: false, error: `対応していないファイル形式です: ${target}（実体の拡張子が一致しません）` });
+          return { ok: false, error: `対応していないファイル形式です: ${target}（実体の拡張子が一致しません）` };
         }
         resolved.push(target);
       }
@@ -168,20 +183,19 @@ function registerCliServer() {
         if (editorWindow.isMinimized()) editorWindow.restore();
         editorWindow.focus();
       }
-      return Promise.resolve({ ok: true, result: { opened: resolved } });
+      return { ok: true, result: { opened: resolved } };
     }
-    if (!editorWindow || !rendererReady || editorWindow.webContents.isDestroyed()) {
-      return Promise.resolve({ ok: false, error: "Poem のウィンドウが開いていません" });
+
+    if (request.command === "wallpaper.add") {
+      if (!editorWindow || !rendererReady || editorWindow.webContents.isDestroyed()) {
+        return { ok: false, error: "Poem のウィンドウが開いていません" };
+      }
+      const loaded = await readCliWallpaperFiles(request.args?.paths, request.args?.name);
+      if (!loaded.ok) return loaded;
+      return forwardToRenderer({ command: "wallpaper.add", args: { files: loaded.files } }, 15000);
     }
-    const id = randomUUID();
-    return new Promise(resolve => {
-      const timer = setTimeout(() => {
-        pending.delete(id);
-        resolve({ ok: false, error: "Poem からの応答がタイムアウトしました" });
-      }, 5000);
-      pending.set(id, { resolve, timer });
-      editorWindow.webContents.send("cli-request", id, request);
-    });
+
+    return forwardToRenderer(request);
   });
 
   const cliSource = app.isPackaged

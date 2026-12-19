@@ -10,6 +10,7 @@ import manifest from "../package.json";
 import { builtinThemes } from "../web-editor/src/builtin-themes.ts";
 import { buildCliSchema } from "../web-editor/src/cli-schema.ts";
 import { parseRules } from "../web-editor/src/notation-rules.ts";
+import { wallpaperExtensions } from "../web-editor/src/window-view.ts";
 import cliServerModule from "./cli-server.cjs";
 
 const { socketPathFor } = cliServerModule;
@@ -43,6 +44,20 @@ const HELP_TEXT = `Poem CLI (v${VERSION})
   theme add <file|-> [--name <n>] [--apply]  テーマ JSON を追加（- で stdin、--name は JSON に name が無いときのフォールバック名、--apply で即時適用）
   theme remove <id>                          ユーザーテーマを削除
 
+  wallpaper list                             登録済みの壁紙一覧・選択状態・表示設定・スライドショー設定を出力
+  wallpaper add <file...> [--name <n>]       画像ファイルを壁紙に追加（png / jpg / jpeg / gif / webp / avif / bmp、--name は単一追加時のみ）
+  wallpaper select <id> [--show]             指定した壁紙に切り替え（--show で非表示時にも表示をオン）
+  wallpaper next                             次の壁紙に切り替え
+  wallpaper prev                             前の壁紙に切り替え
+  wallpaper reorder <id...>                  壁紙の表示・スライドショー順を並び替え（全 ID を指定）
+  wallpaper remove <id|--all>                壁紙を削除（--all で全削除）
+  wallpaper show                             壁紙の表示をオンにする
+  wallpaper hide                             壁紙の表示をオフにする
+  wallpaper layout [<id>] [--fit cover|contain] [--x 0..100] [--y 0..100] [--center]
+                                             壁紙の表示方法・位置を変更（<id> 省略時は現在選択中の壁紙）
+  wallpaper slideshow [--enable|--disable] [--interval <n>] [--unit seconds|minutes] [--order sequential|random]
+                                             スライドショー設定を確認・変更
+
   keybindings get                            現在のショートカット上書き・全コマンド・予約キーを出力
   keybindings set <id> <key...>              ショートカットを設定（例: keybindings set strike Mod-Shift-x）
   keybindings set <id> --clear               ショートカットの割り当てを解除（空配列 []）
@@ -64,6 +79,10 @@ const HELP_TEXT = `Poem CLI (v${VERSION})
   poem settings set layout.tools.outline left
   poem settings apply --json '{"editor":{"wrapWidth":720,"lineHeight":30},"window":{"transparency":30}}'
   poem theme add ./my-theme.json --apply
+  poem wallpaper list
+  poem wallpaper add ./bg.png --name "夕焼け"
+  poem wallpaper layout --fit contain --center
+  poem wallpaper slideshow --enable --interval 5 --unit minutes --order random
   poem keybindings set strike Mod-Shift-x
   poem notation add シュミレーション シミュレーション
 `;
@@ -191,8 +210,23 @@ function readFileUtf8(filePath) {
   }
 }
 
-const SUBCOMMANDS = new Set(["schema", "settings", "theme", "keybindings", "notation", "open"]);
+const SUBCOMMANDS = new Set(["schema", "settings", "theme", "wallpaper", "keybindings", "notation", "open"]);
 const SUPPORTED_EXT = /\.(?:poem|md|markdown)$/i;
+const WALLPAPER_EXT = new Set(wallpaperExtensions);
+
+function isSupportedWallpaperPath(filePath) {
+  const ext = path.extname(filePath).slice(1).toLowerCase();
+  return WALLPAPER_EXT.has(ext);
+}
+
+function parseFiniteNumber(raw, flagName) {
+  if (typeof raw !== "string" || !/^-?\d+(?:\.\d+)?$/.test(raw)) {
+    return { ok: false, error: `${flagName} には数値を指定してください: ${raw ?? "(なし)"}` };
+  }
+  const value = Number(raw);
+  if (!Number.isFinite(value)) return { ok: false, error: `${flagName} には有限の数値を指定してください` };
+  return { ok: true, value };
+}
 
 function fileFormatOf(filePath) {
   const ext = path.extname(filePath).toLowerCase();
@@ -244,10 +278,10 @@ export async function runCli(argv, env = process.env) {
 
   const socketPath = socketOverride || socketPathFor(userDataOverride || defaultUserDataDir(process.platform, env));
 
-  async function call(command, payload = {}) {
+  async function call(command, payload = {}, timeoutMs = 5000) {
     let response;
     try {
-      response = await sendCliRequest(socketPath, { command, args: payload });
+      response = await sendCliRequest(socketPath, { command, args: payload }, timeoutMs);
     } catch (error) {
       return fail(error.message);
     }
@@ -390,6 +424,162 @@ export async function runCli(argv, env = process.env) {
       return call("theme.remove", { id: args[0] });
     }
     return fail(`不明な theme サブコマンド: ${action || "(なし)"} (list / get / add / remove)`);
+  }
+
+  if (group === "wallpaper") {
+    if (action === "list") {
+      if (args.length) return fail(`余分な引数です: ${args[0]}`);
+      return call("wallpaper.list");
+    }
+    if (action === "add") {
+      let name = "";
+      const rawFiles = [];
+      for (let i = 0; i < args.length; i++) {
+        if (args[i] === "--name") {
+          if (!args[i + 1]) return fail("--name には壁紙名を指定してください");
+          name = args[++i];
+        } else if (args[i].startsWith("--")) {
+          return fail(`不明なオプションです: ${args[i]}`);
+        } else {
+          rawFiles.push(args[i]);
+        }
+      }
+      if (!rawFiles.length) return fail("使い方: poem wallpaper add <file...> [--name <name>]");
+      if (name && rawFiles.length > 1) return fail("--name は1ファイルずつ追加するときだけ指定できます");
+      const resolved = [];
+      for (const raw of rawFiles) {
+        if (!raw) return fail("ファイルパスが空です");
+        const target = path.resolve(raw);
+        let stat;
+        try {
+          stat = fs.statSync(target);
+        } catch (error) {
+          if (error.code === "ENOENT") return fail(`ファイルが見つかりません: ${raw}`);
+          return fail(`ファイルを確認できません (${raw}): ${error.message}`);
+        }
+        if (stat.isDirectory()) return fail(`ディレクトリは追加できません: ${raw}`);
+        if (!stat.isFile()) return fail(`通常のファイル以外は追加できません: ${raw}`);
+        if (!isSupportedWallpaperPath(target)) {
+          return fail(`対応していない画像形式です: ${raw}（${wallpaperExtensions.join(" / ")} のみ）`);
+        }
+        let real;
+        try {
+          real = fs.realpathSync(target);
+        } catch (error) {
+          return fail(`ファイルの実体を確認できません (${raw}): ${error.message}`);
+        }
+        if (!isSupportedWallpaperPath(real)) {
+          return fail(`対応していない画像形式です: ${raw}（実体が対応画像形式ではありません）`);
+        }
+        resolved.push(target);
+      }
+      return call("wallpaper.add", { paths: resolved, ...(name ? { name } : {}) }, 18000);
+    }
+    if (action === "select") {
+      let id = "";
+      let show = false;
+      for (let i = 0; i < args.length; i++) {
+        if (args[i] === "--show") show = true;
+        else if (args[i].startsWith("--")) return fail(`不明なオプションです: ${args[i]}`);
+        else if (!id) id = args[i];
+        else return fail(`余分な引数です: ${args[i]}`);
+      }
+      if (!id) return fail("使い方: poem wallpaper select <id> [--show]");
+      return call("wallpaper.select", { id, show });
+    }
+    if (action === "next") {
+      if (args.length) return fail(`余分な引数です: ${args[0]}`);
+      return call("wallpaper.next");
+    }
+    if (action === "prev") {
+      if (args.length) return fail(`余分な引数です: ${args[0]}`);
+      return call("wallpaper.prev");
+    }
+    if (action === "reorder") {
+      if (!args.length) return fail("使い方: poem wallpaper reorder <id...>");
+      return call("wallpaper.reorder", { ids: args });
+    }
+    if (action === "remove") {
+      let id = "";
+      let all = false;
+      for (let i = 0; i < args.length; i++) {
+        if (args[i] === "--all") all = true;
+        else if (args[i].startsWith("--")) return fail(`不明なオプションです: ${args[i]}`);
+        else if (!id) id = args[i];
+        else return fail(`余分な引数です: ${args[i]}`);
+      }
+      if (all && id) return fail("--all と壁紙 ID は同時に指定できません");
+      if (!all && !id) return fail("使い方: poem wallpaper remove <id|--all>");
+      return call("wallpaper.remove", all ? { all: true } : { id });
+    }
+    if (action === "show") {
+      if (args.length) return fail(`余分な引数です: ${args[0]}`);
+      return call("wallpaper.show");
+    }
+    if (action === "hide") {
+      if (args.length) return fail(`余分な引数です: ${args[0]}`);
+      return call("wallpaper.hide");
+    }
+    if (action === "layout") {
+      let id = "";
+      const patch = {};
+      for (let i = 0; i < args.length; i++) {
+        const arg = args[i];
+        if (arg === "--fit") {
+          if (!args[i + 1]) return fail('--fit には "cover" または "contain" を指定してください');
+          patch.fit = args[++i];
+        } else if (arg === "--x" || arg === "--y") {
+          const parsed = parseFiniteNumber(args[i + 1], arg);
+          if (!parsed.ok) return fail(parsed.error);
+          i++;
+          patch[arg === "--x" ? "x" : "y"] = parsed.value;
+        } else if (arg === "--center") {
+          patch.x = 50;
+          patch.y = 50;
+        } else if (arg.startsWith("--")) {
+          return fail(`不明なオプションです: ${arg}`);
+        } else if (!id) {
+          id = arg;
+        } else {
+          return fail(`余分な引数です: ${arg}`);
+        }
+      }
+      if (!Object.keys(patch).length) {
+        return fail("使い方: poem wallpaper layout [<id>] [--fit cover|contain] [--x 0..100] [--y 0..100] [--center]");
+      }
+      return call("wallpaper.layout", { ...(id ? { id } : {}), patch });
+    }
+    if (action === "slideshow") {
+      const patch = {};
+      let enableSeen = false;
+      let disableSeen = false;
+      for (let i = 0; i < args.length; i++) {
+        const arg = args[i];
+        if (arg === "--enable") {
+          enableSeen = true;
+          patch.enabled = true;
+        } else if (arg === "--disable") {
+          disableSeen = true;
+          patch.enabled = false;
+        } else if (arg === "--interval") {
+          const parsed = parseFiniteNumber(args[i + 1], arg);
+          if (!parsed.ok) return fail(parsed.error);
+          i++;
+          patch.interval = parsed.value;
+        } else if (arg === "--unit") {
+          if (!args[i + 1]) return fail('--unit には "seconds" または "minutes" を指定してください');
+          patch.unit = args[++i];
+        } else if (arg === "--order") {
+          if (!args[i + 1]) return fail('--order には "sequential" または "random" を指定してください');
+          patch.order = args[++i];
+        } else {
+          return fail(`不明なオプションです: ${arg}`);
+        }
+      }
+      if (enableSeen && disableSeen) return fail("--enable と --disable は同時に指定できません");
+      return call("wallpaper.slideshow", { patch });
+    }
+    return fail(`不明な wallpaper サブコマンド: ${action || "(なし)"} (list / add / select / next / prev / reorder / remove / show / hide / layout / slideshow)`);
   }
 
   if (group === "keybindings") {

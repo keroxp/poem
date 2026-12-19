@@ -1,4 +1,5 @@
 /** 設定の「ウィンドウ」タブの表示状態。壁紙と背景の設定が、同じ画面へ書き込む。 */
+export const wallpaperExtensions = ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp"] as const;
 export type WallpaperFit = "cover" | "contain";
 export interface WallpaperLayout { fit: WallpaperFit; x: number; y: number }
 export type SlideshowUnit = "seconds" | "minutes";

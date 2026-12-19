@@ -4,7 +4,7 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
-const { Wallpaper } = require("./wallpaper.cjs");
+const { Wallpaper, readCliWallpaperFiles } = require("./wallpaper.cjs");
 
 async function readRecord(store) {
   return JSON.parse(await fs.readFile(store.current, "utf8"));
@@ -135,4 +135,57 @@ test("削除の確定に失敗したら画像を保持し、確定後の掃除�
   assert.deepEqual(await store.remove(previous.id), { active: null });
   assert.deepEqual(await new Wallpaper(directory).list(), { items: [], active: null });
   cleanup.mock.restore();
+});
+
+test("readCliWallpaperFiles は MIME 判定・symlink 実体・サイズ上限・枚数上限・--name を検証する", async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "poem-wp-cli-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+
+  const png = path.join(dir, "a.PNG");
+  const webp = path.join(dir, "b.webp");
+  const txt = path.join(dir, "note.txt");
+  const badLink = path.join(dir, "fake.png");
+  const goodLink = path.join(dir, "alias.png");
+  await fs.writeFile(png, Buffer.from("12345"));
+  await fs.writeFile(webp, Buffer.from("123456"));
+  await fs.writeFile(txt, Buffer.from("text"));
+  await fs.symlink(txt, badLink);
+  await fs.symlink(webp, goodLink);
+
+  // 単一ファイル + --name
+  const one = await readCliWallpaperFiles([png], "夕焼け");
+  assert.equal(one.ok, true);
+  assert.equal(one.files.length, 1);
+  assert.equal(one.files[0].type, "image/png");
+  assert.equal(one.files[0].name, "夕焼け");
+  assert.equal(one.files[0].fileName, "a.PNG");
+
+  // 正常な symlink は実体の MIME を使う
+  const linked = await readCliWallpaperFiles([goodLink]);
+  assert.equal(linked.ok, true);
+  assert.equal(linked.files[0].type, "image/webp");
+  assert.equal(linked.files[0].name, "alias.png");
+
+  // 非画像への symlink は拒否
+  const badLinked = await readCliWallpaperFiles([badLink]);
+  assert.equal(badLinked.ok, false);
+  assert.match(badLinked.error, /実体が対応画像形式ではありません/);
+
+  // 複数ファイル + --name は拒否
+  const multiName = await readCliWallpaperFiles([png, webp], "dup");
+  assert.equal(multiName.ok, false);
+  assert.match(multiName.error, /1ファイルずつ/);
+
+  // 枚数上限・単体サイズ上限・合計サイズ上限
+  const tooMany = await readCliWallpaperFiles([png, webp], "", { maxFiles: 1 });
+  assert.equal(tooMany.ok, false);
+  assert.match(tooMany.error, /1 枚まで/);
+
+  const tooBig = await readCliWallpaperFiles([webp], "", { maxFileBytes: 5 });
+  assert.equal(tooBig.ok, false);
+  assert.match(tooBig.error, /ファイルサイズが大きすぎます/);
+
+  const totalBig = await readCliWallpaperFiles([png, webp], "", { maxFileBytes: 10, maxTotalBytes: 10 });
+  assert.equal(totalBig.ok, false);
+  assert.match(totalBig.error, /合計ファイルサイズが大きすぎます/);
 });

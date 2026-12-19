@@ -2,7 +2,7 @@ import type { BackdropMenuContext, PoemDesktop, WallpaperCollection, WallpaperIt
 import type { windowStore } from "./store/window.ts";
 import {
   clampSlideshowInterval, defaultLayout, intervalBounds, normalizeLayout, normalizeSlideshow,
-  pickSlideshowNext, reorderWallpaperIds, slideshowIntervalMs, stepWallpaperId, wallpaperControls, wallpaperLabel,
+  pickSlideshowNext, reorderWallpaperIds, slideshowIntervalMs, stepWallpaperId, wallpaperControls, wallpaperExtensions, wallpaperLabel,
   type SlideshowConfig, type SlideshowOrder, type SlideshowUnit, type WallpaperFit, type WallpaperLayout,
 } from "./window-view.ts";
 import type { wallpaperLayerAccess, wallpaperLayerStore } from "./store/wallpaper-layer.ts";
@@ -15,8 +15,31 @@ const layoutsKey = "poem-wallpaper-layouts-v1";
 const enabledKey = "poem-wallpaper-enabled";
 const slideshowKey = "poem-wallpaper-slideshow-v1";
 
+export interface WallpaperListEntry {
+  id: string;
+  name: string;
+  label: string;
+  active: boolean;
+  layout: WallpaperLayout;
+}
+
+export interface WallpaperListSnapshot {
+  enabled: boolean;
+  active: string | null;
+  count: number;
+  items: WallpaperListEntry[];
+  slideshow: SlideshowConfig;
+}
+
+export interface WallpaperBufferInput {
+  bytes: Uint8Array;
+  type: string;
+  name: string;
+  fileName?: string;
+}
+
 // ブラウザが <img> で描画できる形式。選択ダイアログの絞り込みと、保存前の拡張子の判定に使う。
-export const wallpaperExtensions = ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp"];
+export { wallpaperExtensions };
 
 export class UnsupportedWallpaperError extends Error {
   constructor(name: string) { super(`Unsupported wallpaper file: ${name}`); this.name = "UnsupportedWallpaperError"; }
@@ -24,21 +47,25 @@ export class UnsupportedWallpaperError extends Error {
 
 export function isSupportedWallpaperName(name: string) {
   const dot = name.lastIndexOf(".");
-  return dot >= 0 && wallpaperExtensions.includes(name.slice(dot + 1).toLowerCase());
+  return dot >= 0 && (wallpaperExtensions as readonly string[]).includes(name.slice(dot + 1).toLowerCase());
+}
+
+async function decodeImageBlob(blob: Blob): Promise<void> {
+  const url = URL.createObjectURL(blob);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 // 保存を確定する前に拡張子とブラウザでのデコードを検証し、壊れたファイルや未対応の形式で旧壁紙を失わないようにする。
 export async function saveWallpaperFile<T>(file: File, save: (bytes: Uint8Array, type: string, name: string) => Promise<T>): Promise<T> {
   if (!isSupportedWallpaperName(file.name)) throw new UnsupportedWallpaperError(file.name);
-  const url = URL.createObjectURL(file);
-  try {
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    return await save(new Uint8Array(await file.arrayBuffer()), file.type, file.name);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  await decodeImageBlob(file);
+  return await save(new Uint8Array(await file.arrayBuffer()), file.type, file.name);
 }
 
 function readLegacyLayout(): WallpaperLayout | null {
@@ -543,6 +570,223 @@ export function installWallpaper(panel: typeof windowStore.actions, desktop: Poe
     message("この環境では壁紙を選択できません。");
   }
 
+  function ensureReadyForCli() {
+    if (!desktop.wallpaper) throw new Error("この環境では壁紙を操作できません");
+    if (loading) throw new Error("壁紙を読み込み中です。少し待ってから再実行してください");
+  }
+
+  function listSnapshot(): WallpaperListSnapshot {
+    return {
+      enabled,
+      active: activeId,
+      count: items.length,
+      items: items.map((item, idx) => ({
+        id: item.id,
+        name: item.name,
+        label: wallpaperLabel(item.name, idx),
+        active: item.id === activeId,
+        layout: { ...(layouts[item.id] ?? defaultLayout) },
+      })),
+      slideshow: { ...slideshow },
+    };
+  }
+
+  async function addBuffers(entries: WallpaperBufferInput[]) {
+    ensureReadyForCli();
+    if (!entries.length) throw new Error("追加する壁紙ファイルを指定してください");
+    busy(true);
+    message("");
+    const previousItems = items;
+    const previousActiveId = activeId;
+    const added: { id: string; name: string; label: string }[] = [];
+    const addedLayoutIds: string[] = [];
+    try {
+      // 全件の形式とデコードを先に検証し、壊れた画像で中途半端に追加しないようにする。
+      for (const entry of entries) {
+        const checkName = entry.fileName || entry.name;
+        if (!isSupportedWallpaperName(checkName)) {
+          throw new Error(`対応していない画像形式です: ${checkName}（${wallpaperExtensions.join("・")} のみ）`);
+        }
+        const bytes = entry.bytes instanceof Uint8Array ? entry.bytes : new Uint8Array(entry.bytes);
+        try {
+          await decodeImageBlob(new Blob([new Uint8Array(bytes)], { type: entry.type || "" }));
+        } catch {
+          throw new Error(`画像を読み込めません（ファイルが壊れている可能性があります）: ${checkName}`);
+        }
+      }
+      for (const entry of entries) {
+        const bytes = entry.bytes instanceof Uint8Array ? entry.bytes : new Uint8Array(entry.bytes);
+        const item = await desktop.wallpaper!("add", bytes, entry.type || "", entry.name);
+        items = [...items, item];
+        activeId = item.id;
+        if (!layouts[item.id]) {
+          layouts[item.id] = { ...defaultLayout };
+          addedLayoutIds.push(item.id);
+        }
+        added.push({ id: item.id, name: item.name, label: wallpaperLabel(item.name, items.length - 1) });
+      }
+      saveLayouts();
+      const wasEnabled = enabled;
+      enabled = true;
+      try { localStorage.setItem(enabledKey, "true"); } catch {}
+      await renderActive(wasEnabled && items.length > 1);
+      return { added, active: activeId, enabled, count: items.length };
+    } catch (error) {
+      if (added.length > 0) {
+        // 途中失敗時は追加済みアイテムを可能な限り巻き戻し、ディスクと描画の整合性を保つ。
+        const rollbackFailed = new Set<string>();
+        for (const item of [...added].reverse()) {
+          try {
+            await desktop.wallpaper!("remove", item.id);
+          } catch {
+            rollbackFailed.add(item.id);
+          }
+        }
+        if (rollbackFailed.size === 0) {
+          items = previousItems;
+          activeId = previousActiveId;
+          for (const id of addedLayoutIds) delete layouts[id];
+          if (previousActiveId) {
+            await desktop.wallpaper!("select", previousActiveId).catch(() => {});
+          }
+        } else {
+          items = items.filter(item => !added.some(a => a.id === item.id) || rollbackFailed.has(item.id));
+          if (!items.some(item => item.id === activeId)) {
+            activeId = items.some(item => item.id === previousActiveId) ? previousActiveId : (items[0]?.id ?? null);
+          }
+          for (const id of addedLayoutIds) {
+            if (!rollbackFailed.has(id)) delete layouts[id];
+          }
+        }
+        saveLayouts();
+        await renderActive(false).catch(() => {});
+      }
+      throw error;
+    } finally {
+      busy(false);
+    }
+  }
+
+  async function selectById(id: string, { show = false }: { show?: boolean } = {}) {
+    ensureReadyForCli();
+    if (!items.some(item => item.id === id)) throw new Error(`壁紙が見つかりません: ${id}`);
+    const same = activeId === id;
+    if (same) {
+      if (show && !enabled) setVisibility(true);
+      else syncTimer();
+      return listSnapshot();
+    }
+    const previous = activeId;
+    const wasEnabled = enabled;
+    const reveal = show && !enabled;
+    busy(true);
+    activeId = id;
+    if (reveal) {
+      enabled = true;
+      try { localStorage.setItem(enabledKey, "true"); } catch {}
+    }
+    let selectedOnDisk = false;
+    try {
+      await desktop.wallpaper!("select", id);
+      selectedOnDisk = true;
+      await renderActive(true, reveal);
+      return listSnapshot();
+    } catch (error) {
+      activeId = previous;
+      enabled = wasEnabled;
+      try { localStorage.setItem(enabledKey, String(enabled)); } catch {}
+      if (selectedOnDisk && previous) {
+        await desktop.wallpaper!("select", previous).catch(() => {});
+      }
+      applyVisibility(false);
+      throw new Error(`壁紙を切り替えられませんでした: ${String((error as Error)?.message || error)}`);
+    } finally {
+      busy(false);
+    }
+  }
+
+  async function stepBy(delta: 1 | -1) {
+    ensureReadyForCli();
+    const next = stepWallpaperId(items.map(item => item.id), activeId, delta);
+    if (!next) throw new Error("切り替える壁紙が2枚以上ありません");
+    return selectById(next, { show: true });
+  }
+
+  async function reorderAll(ids: string[]) {
+    ensureReadyForCli();
+    const byId = new Map(items.map(item => [item.id, item]));
+    if (ids.length !== byId.size || new Set(ids).size !== byId.size || ids.some(id => !byId.has(id))) {
+      throw new Error("指定された壁紙 ID の並びが現在の登録一覧と一致しません");
+    }
+    const unchanged = items.every((item, index) => item.id === ids[index]);
+    if (!unchanged) {
+      busy(true);
+      try {
+        await desktop.wallpaper!("reorder", ids);
+        items = ids.map(id => byId.get(id)!);
+        syncControls();
+        syncTimer();
+      } finally {
+        busy(false);
+      }
+    }
+    return listSnapshot();
+  }
+
+  async function removeById(id?: string, { all = false }: { all?: boolean } = {}) {
+    ensureReadyForCli();
+    if (all) {
+      const removed = items.map(item => item.id);
+      if (!removed.length) return { removed, active: null, count: 0 };
+      busy(true);
+      try {
+        await desktop.wallpaper!("remove");
+        items = [];
+        for (const key of Object.keys(layouts)) delete layouts[key];
+        saveLayouts();
+        activeId = null;
+        await renderActive(false);
+        message("");
+        return { removed, active: null, count: 0 };
+      } finally {
+        busy(false);
+      }
+    }
+    if (!id) throw new Error("削除する壁紙 ID または --all を指定してください");
+    if (!items.some(item => item.id === id)) throw new Error(`壁紙が見つかりません: ${id}`);
+    busy(true);
+    try {
+      const result = await desktop.wallpaper!("remove", id);
+      items = items.filter(item => item.id !== id);
+      delete layouts[id];
+      saveLayouts();
+      activeId = result.active && items.some(item => item.id === result.active)
+        ? result.active
+        : (items[0]?.id ?? null);
+      await renderActive(items.length > 0);
+      message("");
+      return { removed: [id], active: activeId, count: items.length };
+    } finally {
+      busy(false);
+    }
+  }
+
+  function updateLayoutFor(id: string | null, patch: Partial<WallpaperLayout>) {
+    ensureReadyForCli();
+    const targetId = id || activeId;
+    if (!targetId) throw new Error("対象の壁紙がありません（壁紙が登録されていないか未選択です）");
+    if (!items.some(item => item.id === targetId)) throw new Error(`壁紙が見つかりません: ${targetId}`);
+    const next = normalizeLayout({ ...(layouts[targetId] ?? defaultLayout), ...patch });
+    layouts[targetId] = next;
+    saveLayouts();
+    if (targetId === activeId) {
+      applySlotStyle(frontSlot, next);
+      applyPreviewStyle(next);
+      syncControls();
+    }
+    return { id: targetId, layout: { ...next } };
+  }
+
   return {
     get loading() { return loading; },
     get hasImage() { return items.length > 0 && activeId !== null; },
@@ -558,6 +802,16 @@ export function installWallpaper(panel: typeof windowStore.actions, desktop: Poe
     reorder,
     openItemMenu,
     remove,
+    list(): WallpaperListSnapshot {
+      ensureReadyForCli();
+      return listSnapshot();
+    },
+    addBuffers,
+    selectById,
+    stepBy,
+    reorderAll,
+    removeById,
+    updateLayoutFor,
     setFit(fit: string) { updateLayout({ fit: fit === "contain" ? "contain" : "cover" as WallpaperFit }, true); },
     setX(x: number) { updateLayout({ x }, true); },
     setY(y: number) { updateLayout({ y }, true); },

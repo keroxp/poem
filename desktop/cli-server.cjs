@@ -48,7 +48,7 @@ class CliServer {
   handleConnection(socket) {
     this.sockets.add(socket);
     socket.on("close", () => this.sockets.delete(socket));
-    socket.setTimeout(5000, () => socket.destroy());
+    socket.setTimeout(25000, () => socket.destroy());
 
     let buffer = "";
     let handled = false;

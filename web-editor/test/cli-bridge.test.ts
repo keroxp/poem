@@ -13,6 +13,8 @@ test("buildCliSchema は全組み込みテーマ・全コマンド ID・全予�
   const cmdIds = new Set(schema.keybindings.commands.map(c => c.id));
   for (const cmd of commands) assert.ok(cmdIds.has(cmd.id));
   for (const key of reservedKeys) assert.ok(schema.keybindings.reservedKeys.includes(key));
+  assert.ok(schema.settings.wallpaper.supportedExtensions.includes("png"));
+  assert.ok(schema.settings.wallpaper.supportedExtensions.includes("webp"));
 });
 
 test("validateSettingsPatch は正常値を通し、不正なキー・型・範囲・小数を拒否する", () => {
@@ -66,7 +68,7 @@ test("validateSettingsPatch は正常値を通し、不正なキー・型・範�
   assert.ok(protoProblems.some(p => p.includes("wallpaper.layouts.constructor")));
 });
 
-test("createCliBridge は設定・テーマ・ショートカット・校正ルールの操作を検証して適用する", () => {
+test("createCliBridge は設定・テーマ・ショートカット・校正ルールの操作を検証して適用する", async () => {
   const settings: Record<string, any> = {
     colorTheme: "paper",
     colorCustomizations: {},
@@ -135,7 +137,7 @@ test("createCliBridge は設定・テーマ・ショートカット・校正ル�
   }, true);
 
   // theme.add + apply
-  const addRes = handle({
+  const addRes = await handle({
     command: "theme.add",
     args: { source: JSON.stringify({ format: "poem-theme", version: 1, name: "抹茶", type: "light" }), name: "抹茶", apply: true },
   });
@@ -143,7 +145,7 @@ test("createCliBridge は設定・テーマ・ショートカット・校正ル�
   assert.equal(settings.colorTheme, "user-1");
 
   // settings.apply (layout と seconds 単位の slideshow.interval を含む)
-  const applyRes = handle({
+  const applyRes = await handle({
     command: "settings.apply",
     args: {
       patch: {
@@ -161,32 +163,195 @@ test("createCliBridge は設定・テーマ・ショートカット・校正ル�
   assert.equal(layoutState.tools.outline, "left");
 
   // keybindings.update (予約キー・割り当て不可キー・他コマンドとの競合は拒否、clear/reset を検証)
-  const badKb = handle({ command: "keybindings.update", args: { overrides: { strike: ["Cmd-z", "a"] } } });
+  const badKb = await handle({ command: "keybindings.update", args: { overrides: { strike: ["Cmd-z", "a"] } } });
   assert.equal(badKb.ok, false);
-  const conflictKb = handle({ command: "keybindings.update", args: { overrides: { strike: ["Mod-b"] } } });
+  const conflictKb = await handle({ command: "keybindings.update", args: { overrides: { strike: ["Mod-b"] } } });
   assert.equal(conflictKb.ok, false);
   assert.ok(conflictKb.problems?.some(p => p.includes("bold")));
-  const okKb = handle({ command: "keybindings.update", args: { overrides: { strike: ["Mod-Shift-x"] } } });
+  const okKb = await handle({ command: "keybindings.update", args: { overrides: { strike: ["Mod-Shift-x"] } } });
   assert.equal(okKb.ok, true);
   assert.deepEqual(overrides.strike, ["Mod-Shift-x"]);
-  const clearKb = handle({ command: "keybindings.update", args: { overrides: { strike: [] } } });
+  const clearKb = await handle({ command: "keybindings.update", args: { overrides: { strike: [] } } });
   assert.equal(clearKb.ok, true);
   assert.deepEqual(overrides.strike, []);
-  const resetKb = handle({ command: "keybindings.update", args: { overrides: { strike: null } } });
+  const resetKb = await handle({ command: "keybindings.update", args: { overrides: { strike: null } } });
   assert.equal(resetKb.ok, true);
   assert.equal("strike" in overrides, false);
 
   // notation.update (自己包含は拒否)
-  const badNot = handle({ command: "notation.update", args: { rules: [{ actual: "サーバ", replacement: "サーバー" }] } });
+  const badNot = await handle({ command: "notation.update", args: { rules: [{ actual: "サーバ", replacement: "サーバー" }] } });
   assert.equal(badNot.ok, false);
-  const okNot = handle({ command: "notation.update", args: { rules: [{ actual: "こんにちわ", replacement: "こんにちは" }] } });
+  const okNot = await handle({ command: "notation.update", args: { rules: [{ actual: "こんにちわ", replacement: "こんにちは" }] } });
   assert.equal(okNot.ok, true);
   assert.equal(rules.length, 1);
 
   // theme.remove (組み込みテーマは拒否、ユーザーテーマは削除可)
-  const rmBuiltin = handle({ command: "theme.remove", args: { id: "paper" } });
+  const rmBuiltin = await handle({ command: "theme.remove", args: { id: "paper" } });
   assert.equal(rmBuiltin.ok, false);
-  const rmRes = handle({ command: "theme.remove", args: { id: "user-1" } });
+  const rmRes = await handle({ command: "theme.remove", args: { id: "user-1" } });
   assert.equal(rmRes.ok, true);
   assert.equal(settings.colorTheme, "paper");
+});
+
+test("createCliBridge は wallpaper コマンド群（一覧・追加・選択・次前・並び替え・削除・表示・レイアウト・スライドショー）を実行する", async () => {
+  let wpEnabled = true;
+  let wpActive: string | null = null;
+  let wpItems: { id: string; name: string }[] = [];
+  const wpLayouts: Record<string, { fit: "cover" | "contain"; x: number; y: number }> = {};
+  let wpSlideshow = { enabled: false, interval: 5, unit: "minutes" as const, order: "sequential" as const };
+  let seq = 0;
+
+  const listSnapshot = () => ({
+    enabled: wpEnabled,
+    active: wpActive,
+    count: wpItems.length,
+    items: wpItems.map((item, idx) => ({
+      id: item.id,
+      name: item.name,
+      label: item.name || `壁紙 ${idx + 1}`,
+      active: item.id === wpActive,
+      layout: wpLayouts[item.id] ?? { fit: "cover" as const, x: 50, y: 50 },
+    })),
+    slideshow: { ...wpSlideshow },
+  });
+
+  const handle = createCliBridge({
+    theme: {
+      getState: () => ({ settings: {} as any, userThemes: [], themes: [] }),
+      applyPatch() {},
+      addThemeText() { throw new Error("unused"); },
+      removeThemeById() { return false; },
+    },
+    background: {
+      getState: () => ({ transparency: 20, fade: { easing: "ease", duration: 400 } }),
+      applyPatch() {},
+    },
+    wallpaper: {
+      getState: () => ({ enabled: wpEnabled, layouts: { ...wpLayouts }, slideshow: { ...wpSlideshow } }),
+      applyPatch(patch) {
+        if (typeof patch.enabled === "boolean") wpEnabled = patch.enabled;
+        if (patch.slideshow) wpSlideshow = { ...wpSlideshow, ...patch.slideshow } as typeof wpSlideshow;
+      },
+      list: listSnapshot,
+      async addBuffers(entries) {
+        const added = entries.map(e => {
+          const id = `wp-${++seq}`;
+          wpItems.push({ id, name: e.name });
+          wpActive = id;
+          return { id, name: e.name, label: e.name };
+        });
+        wpEnabled = true;
+        return { added, active: wpActive, enabled: wpEnabled, count: wpItems.length };
+      },
+      async selectById(id, { show = false } = {}) {
+        if (!wpItems.some(i => i.id === id)) throw new Error(`壁紙が見つかりません: ${id}`);
+        wpActive = id;
+        if (show) wpEnabled = true;
+        return listSnapshot();
+      },
+      async stepBy(delta) {
+        if (wpItems.length < 2) throw new Error("切り替える壁紙が2枚以上ありません");
+        const idx = wpItems.findIndex(i => i.id === wpActive);
+        wpActive = wpItems[(idx + delta + wpItems.length) % wpItems.length]!.id;
+        return listSnapshot();
+      },
+      async reorderAll(ids) {
+        const byId = new Map(wpItems.map(i => [i.id, i]));
+        wpItems = ids.map(id => byId.get(id)!);
+        return listSnapshot();
+      },
+      async removeById(id, { all = false } = {}) {
+        if (all) {
+          const removed = wpItems.map(i => i.id);
+          wpItems = [];
+          wpActive = null;
+          return { removed, active: null, count: 0 };
+        }
+        wpItems = wpItems.filter(i => i.id !== id);
+        wpActive = wpItems[0]?.id ?? null;
+        return { removed: [id!], active: wpActive, count: wpItems.length };
+      },
+      updateLayoutFor(id, patch) {
+        const target = id || wpActive;
+        if (!target) throw new Error("対象の壁紙がありません");
+        wpLayouts[target] = { ...(wpLayouts[target] ?? { fit: "cover", x: 50, y: 50 }), ...patch };
+        return { id: target, layout: { ...wpLayouts[target]! } };
+      },
+    },
+    bindings: { getOverrides: () => ({}), replaceOverrides() {} },
+    notation: { get rules() { return []; }, set() { return true; } },
+    builtinThemes: {},
+  }, true);
+
+  // 追加と一覧
+  const addRes = await handle({
+    command: "wallpaper.add",
+    args: {
+      files: [
+        { bytes: new Uint8Array([1, 2]), type: "image/png", name: "朝", fileName: "morning.png" },
+        { bytes: new Uint8Array([3, 4]), type: "image/jpeg", name: "night.jpg", fileName: "night.jpg" },
+      ],
+    },
+  });
+  assert.equal(addRes.ok, true);
+  assert.equal((addRes.result as any).count, 2);
+
+  const listRes = await handle({ command: "wallpaper.list" });
+  assert.equal(listRes.ok, true);
+  assert.equal((listRes.result as any).active, "wp-2");
+
+  // 表示 OFF / ON・選択・次/前・並び替え
+  const hideRes = await handle({ command: "wallpaper.hide" });
+  assert.equal(hideRes.ok, true);
+  assert.equal(wpEnabled, false);
+
+  const selRes = await handle({ command: "wallpaper.select", args: { id: "wp-1", show: true } });
+  assert.equal(selRes.ok, true);
+  assert.equal(wpActive, "wp-1");
+  assert.equal(wpEnabled, true);
+
+  const nextRes = await handle({ command: "wallpaper.next" });
+  assert.equal(nextRes.ok, true);
+  assert.equal(wpActive, "wp-2");
+
+  const reorderRes = await handle({ command: "wallpaper.reorder", args: { ids: ["wp-2", "wp-1"] } });
+  assert.equal(reorderRes.ok, true);
+  assert.deepEqual(wpItems.map(i => i.id), ["wp-2", "wp-1"]);
+
+  // レイアウト検証と更新
+  const badLayout = await handle({ command: "wallpaper.layout", args: { patch: { fit: "stretch", x: 200 } } });
+  assert.equal(badLayout.ok, false);
+  assert.equal(badLayout.problems?.length, 2);
+
+  const okLayout = await handle({ command: "wallpaper.layout", args: { patch: { fit: "contain", x: 30, y: 70 } } });
+  assert.equal(okLayout.ok, true);
+  assert.deepEqual(okLayout.result, { id: "wp-2", layout: { fit: "contain", x: 30, y: 70 } });
+
+  // スライドショー検証と更新
+  const badSlide = await handle({ command: "wallpaper.slideshow", args: { patch: { unit: "seconds", interval: 1 } } });
+  assert.equal(badSlide.ok, false);
+  const okSlide = await handle({ command: "wallpaper.slideshow", args: { patch: { enabled: true, unit: "seconds", interval: 30, order: "random" } } });
+  assert.equal(okSlide.ok, true);
+  assert.deepEqual(okSlide.result, { enabled: true, unit: "seconds", interval: 30, order: "random" });
+
+  // 削除
+  const rmRes = await handle({ command: "wallpaper.remove", args: { id: "wp-1" } });
+  assert.equal(rmRes.ok, true);
+  assert.equal((rmRes.result as any).count, 1);
+
+  const rmAllRes = await handle({ command: "wallpaper.remove", args: { all: true } });
+  assert.equal(rmAllRes.ok, true);
+  assert.equal((rmAllRes.result as any).count, 0);
+
+  // 不正 bytes 拒否・wallpaper.show / prev / 引数なし slideshow
+  const badBytes = await handle({ command: "wallpaper.add", args: { files: [{ bytes: "not-bytes", name: "a.png" }] } });
+  assert.equal(badBytes.ok, false);
+  const showRes = await handle({ command: "wallpaper.show" });
+  assert.equal(showRes.ok, true);
+  assert.equal(wpEnabled, true);
+  const slideGet = await handle({ command: "wallpaper.slideshow", args: { patch: {} } });
+  assert.equal(slideGet.ok, true);
+  assert.deepEqual(slideGet.result, { enabled: true, interval: 30, unit: "seconds", order: "random" });
+  const prevEmpty = await handle({ command: "wallpaper.prev" });
+  assert.equal(prevEmpty.ok, false);
 });

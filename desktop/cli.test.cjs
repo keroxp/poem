@@ -59,6 +59,7 @@ test("rolldown バンドル後の poem.cjs が --help / schema と CliServer 経
     if (req.command === "theme.add") return { ok: true, result: { name: req.args.name, apply: req.args.apply } };
     if (req.command === "keybindings.update") return { ok: true, result: req.args };
     if (req.command === "notation.update") return { ok: true, result: req.args };
+    if (req.command.startsWith("wallpaper.")) return { ok: true, result: { command: req.command, args: req.args } };
     return { ok: false, error: "bad", problems: ["detail 1"] };
   }, { socketPath: sockPath });
   await server.start();
@@ -182,4 +183,102 @@ test("rolldown バンドル後の poem.cjs が --help / schema と CliServer 経
   const errRes = await run(["--socket", sockPath, "theme", "list"]);
   assert.equal(errRes.status, 1);
   assert.match(errRes.stderr, /detail 1/);
+
+  // wallpaper コマンド群（一覧・追加・検証・選択・次前・並び替え・削除・表示・レイアウト・スライドショー）
+  const wpList = await run(["--socket", sockPath, "wallpaper", "list"]);
+  assert.equal(wpList.status, 0, wpList.stderr);
+  assert.equal(JSON.parse(wpList.stdout).command, "wallpaper.list");
+
+  const imgA = path.join(tmpDir, "a.png");
+  const imgB = path.join(tmpDir, "b.webp");
+  await fs.writeFile(imgA, Buffer.from([137, 80, 78, 71]));
+  await fs.writeFile(imgB, Buffer.from("webp"));
+
+  const wpAddOne = await run(["--socket", sockPath, "wallpaper", "add", imgA, "--name", "夕焼け"]);
+  assert.equal(wpAddOne.status, 0, wpAddOne.stderr);
+  assert.deepEqual(JSON.parse(wpAddOne.stdout), { command: "wallpaper.add", args: { paths: [imgA], name: "夕焼け" } });
+
+  const wpAddMulti = await run(["--socket", sockPath, "wallpaper", "add", imgA, imgB]);
+  assert.equal(wpAddMulti.status, 0, wpAddMulti.stderr);
+  assert.deepEqual(JSON.parse(wpAddMulti.stdout), { command: "wallpaper.add", args: { paths: [imgA, imgB] } });
+
+  const wpAddMultiNameErr = await run(["--socket", sockPath, "wallpaper", "add", imgA, imgB, "--name", "x"]);
+  assert.equal(wpAddMultiNameErr.status, 1);
+  assert.match(wpAddMultiNameErr.stderr, /1ファイルずつ/);
+
+  const wpBadExt = await run(["--socket", sockPath, "wallpaper", "add", mdFile]);
+  assert.equal(wpBadExt.status, 1);
+  assert.match(wpBadExt.stderr, /対応していない画像形式/);
+
+  const wpDirErr = await run(["--socket", sockPath, "wallpaper", "add", tmpDir]);
+  assert.equal(wpDirErr.status, 1);
+  assert.match(wpDirErr.stderr, /ディレクトリは追加できません/);
+
+  const wpBadLink = path.join(tmpDir, "fake.png");
+  await fs.symlink(mdFile, wpBadLink);
+  const wpBadLinkRes = await run(["--socket", sockPath, "wallpaper", "add", wpBadLink]);
+  assert.equal(wpBadLinkRes.status, 1);
+  assert.match(wpBadLinkRes.stderr, /実体が対応画像形式ではありません/);
+
+  const wpSelect = await run(["--socket", sockPath, "wallpaper", "select", "wp-1", "--show"]);
+  assert.equal(wpSelect.status, 0, wpSelect.stderr);
+  assert.deepEqual(JSON.parse(wpSelect.stdout), { command: "wallpaper.select", args: { id: "wp-1", show: true } });
+
+  const wpNext = await run(["--socket", sockPath, "wallpaper", "next"]);
+  assert.equal(wpNext.status, 0, wpNext.stderr);
+  assert.equal(JSON.parse(wpNext.stdout).command, "wallpaper.next");
+
+  const wpPrev = await run(["--socket", sockPath, "wallpaper", "prev"]);
+  assert.equal(wpPrev.status, 0, wpPrev.stderr);
+  assert.equal(JSON.parse(wpPrev.stdout).command, "wallpaper.prev");
+
+  const wpReorder = await run(["--socket", sockPath, "wallpaper", "reorder", "wp-2", "wp-1"]);
+  assert.equal(wpReorder.status, 0, wpReorder.stderr);
+  assert.deepEqual(JSON.parse(wpReorder.stdout), { command: "wallpaper.reorder", args: { ids: ["wp-2", "wp-1"] } });
+
+  const wpRemove = await run(["--socket", sockPath, "wallpaper", "remove", "wp-1"]);
+  assert.equal(wpRemove.status, 0, wpRemove.stderr);
+  assert.deepEqual(JSON.parse(wpRemove.stdout), { command: "wallpaper.remove", args: { id: "wp-1" } });
+
+  const wpRemoveAll = await run(["--socket", sockPath, "wallpaper", "remove", "--all"]);
+  assert.equal(wpRemoveAll.status, 0, wpRemoveAll.stderr);
+  assert.deepEqual(JSON.parse(wpRemoveAll.stdout), { command: "wallpaper.remove", args: { all: true } });
+
+  const wpRemoveConflict = await run(["--socket", sockPath, "wallpaper", "remove", "wp-1", "--all"]);
+  assert.equal(wpRemoveConflict.status, 1);
+  assert.match(wpRemoveConflict.stderr, /同時に指定できません/);
+
+  const wpShow = await run(["--socket", sockPath, "wallpaper", "show"]);
+  assert.equal(wpShow.status, 0, wpShow.stderr);
+  assert.equal(JSON.parse(wpShow.stdout).command, "wallpaper.show");
+
+  const wpHide = await run(["--socket", sockPath, "wallpaper", "hide"]);
+  assert.equal(wpHide.status, 0, wpHide.stderr);
+  assert.equal(JSON.parse(wpHide.stdout).command, "wallpaper.hide");
+
+  const wpLayout = await run(["--socket", sockPath, "wallpaper", "layout", "wp-1", "--fit", "contain", "--x", "25", "--y", "75"]);
+  assert.equal(wpLayout.status, 0, wpLayout.stderr);
+  assert.deepEqual(JSON.parse(wpLayout.stdout), { command: "wallpaper.layout", args: { id: "wp-1", patch: { fit: "contain", x: 25, y: 75 } } });
+
+  const wpLayoutCenter = await run(["--socket", sockPath, "wallpaper", "layout", "--center"]);
+  assert.equal(wpLayoutCenter.status, 0, wpLayoutCenter.stderr);
+  assert.deepEqual(JSON.parse(wpLayoutCenter.stdout), { command: "wallpaper.layout", args: { patch: { x: 50, y: 50 } } });
+
+  const wpLayoutEmpty = await run(["--socket", sockPath, "wallpaper", "layout"]);
+  assert.equal(wpLayoutEmpty.status, 1);
+
+  const wpSlide = await run(["--socket", sockPath, "wallpaper", "slideshow", "--enable", "--interval", "15", "--unit", "seconds", "--order", "random"]);
+  assert.equal(wpSlide.status, 0, wpSlide.stderr);
+  assert.deepEqual(JSON.parse(wpSlide.stdout), {
+    command: "wallpaper.slideshow",
+    args: { patch: { enabled: true, interval: 15, unit: "seconds", order: "random" } },
+  });
+
+  const wpSlideConflict = await run(["--socket", sockPath, "wallpaper", "slideshow", "--enable", "--disable"]);
+  assert.equal(wpSlideConflict.status, 1);
+  assert.match(wpSlideConflict.stderr, /同時に指定できません/);
+
+  const wpExtraArg = await run(["--socket", sockPath, "wallpaper", "show", "--unknown"]);
+  assert.equal(wpExtraArg.status, 1);
+  assert.match(wpExtraArg.stderr, /余分な引数/);
 });

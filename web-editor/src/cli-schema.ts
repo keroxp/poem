@@ -8,7 +8,7 @@ import {
   baseColorKeys, builtinThemeIds, colorVariables, decorationTargets, derivedColors,
   isColor, shapeFields, typography,
 } from "./theme.ts";
-import { defaultSlideshow, intervalBounds, type SlideshowConfig, type WallpaperLayout } from "./window-view.ts";
+import { defaultSlideshow, intervalBounds, wallpaperExtensions, type SlideshowConfig, type WallpaperLayout } from "./window-view.ts";
 
 export interface WindowBackgroundConfig {
   transparency: number;
@@ -98,6 +98,7 @@ export function buildCliSchema(builtinThemeMeta?: { id: string; name: string; ty
         },
       },
       wallpaper: {
+        supportedExtensions: [...wallpaperExtensions],
         enabled: { type: "boolean", default: true },
         layouts: {
           type: "Record<wallpaperId, { fit, x, y }>",

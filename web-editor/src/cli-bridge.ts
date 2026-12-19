@@ -6,7 +6,8 @@ import type { notationRules } from "./notation-config.ts";
 import { maxRules, ruleProblem } from "./notation-rules.ts";
 import type { ThemeSettings } from "./theme-settings.ts";
 import type { CliRequest, CliResponse } from "./types.ts";
-import type { WallpaperSettings } from "./wallpaper.ts";
+import type { WallpaperBufferInput, WallpaperSettings } from "./wallpaper.ts";
+import type { WallpaperLayout } from "./window-view.ts";
 
 export interface CliLayoutTarget {
   getState(): LayoutSettingsConfig;
@@ -16,7 +17,10 @@ export interface CliLayoutTarget {
 export interface CliBridgeTargets {
   theme: Pick<ThemeSettings, "getState" | "applyPatch" | "addThemeText" | "removeThemeById">;
   background: Pick<BackgroundSettings, "getState" | "applyPatch">;
-  wallpaper: Pick<WallpaperSettings, "getState" | "applyPatch">;
+  wallpaper: Pick<WallpaperSettings, "getState" | "applyPatch"> & Partial<Pick<
+    WallpaperSettings,
+    "list" | "addBuffers" | "selectById" | "stepBy" | "reorderAll" | "removeById" | "updateLayoutFor"
+  >>;
   bindings: Pick<ReturnType<typeof createBindings>, "getOverrides" | "replaceOverrides">;
   notation: Pick<typeof notationRules, "rules" | "set">;
   layout?: CliLayoutTarget;
@@ -42,7 +46,7 @@ export function createCliBridge(targets: CliBridgeTargets, mac = isMac()) {
     };
   }
 
-  return function handleCliRequest(request: CliRequest): CliResponse {
+  return function handleCliRequest(request: CliRequest): CliResponse | Promise<CliResponse> {
     const args = isRecord(request.args) ? request.args : {};
 
     switch (request.command) {
@@ -205,6 +209,135 @@ export function createCliBridge(targets: CliBridgeTargets, mac = isMac()) {
         const next = [...byActual.values()];
         targets.notation.set(next);
         return { ok: true, result: { count: next.length, rules: next } };
+      }
+
+      case "wallpaper.list": {
+        if (!targets.wallpaper.list) return { ok: false, error: "この環境では壁紙を操作できません" };
+        try {
+          return { ok: true, result: targets.wallpaper.list() };
+        } catch (error) {
+          return { ok: false, error: String((error as Error)?.message || error) };
+        }
+      }
+
+      case "wallpaper.add": {
+        if (!targets.wallpaper.addBuffers) return { ok: false, error: "この環境では壁紙を操作できません" };
+        const rawFiles = Array.isArray(args.files) ? args.files : [];
+        if (!rawFiles.length) return { ok: false, error: "追加する壁紙ファイルを指定してください" };
+        const files: WallpaperBufferInput[] = [];
+        for (const entry of rawFiles) {
+          if (!isRecord(entry) || !(entry.bytes instanceof Uint8Array || ArrayBuffer.isView(entry.bytes)) || typeof entry.name !== "string") {
+            return { ok: false, error: "不正な壁紙ファイルデータです" };
+          }
+          const bytes = entry.bytes instanceof Uint8Array
+            ? entry.bytes
+            : new Uint8Array(entry.bytes.buffer, entry.bytes.byteOffset, entry.bytes.byteLength);
+          files.push({
+            bytes,
+            type: typeof entry.type === "string" ? entry.type : "",
+            name: entry.name,
+            fileName: typeof entry.fileName === "string" ? entry.fileName : undefined,
+          });
+        }
+        return targets.wallpaper.addBuffers(files).then(
+          result => ({ ok: true, result }),
+          error => ({ ok: false, error: String((error as Error)?.message || error) }),
+        );
+      }
+
+      case "wallpaper.select": {
+        if (!targets.wallpaper.selectById) return { ok: false, error: "この環境では壁紙を操作できません" };
+        const id = typeof args.id === "string" ? args.id.trim() : "";
+        if (!id) return { ok: false, error: "選択する壁紙 ID を指定してください" };
+        return targets.wallpaper.selectById(id, { show: args.show === true }).then(
+          result => ({ ok: true, result }),
+          error => ({ ok: false, error: String((error as Error)?.message || error) }),
+        );
+      }
+
+      case "wallpaper.next":
+      case "wallpaper.prev": {
+        if (!targets.wallpaper.stepBy) return { ok: false, error: "この環境では壁紙を操作できません" };
+        const delta: 1 | -1 = request.command === "wallpaper.next" ? 1 : -1;
+        return targets.wallpaper.stepBy(delta).then(
+          result => ({ ok: true, result }),
+          error => ({ ok: false, error: String((error as Error)?.message || error) }),
+        );
+      }
+
+      case "wallpaper.reorder": {
+        if (!targets.wallpaper.reorderAll) return { ok: false, error: "この環境では壁紙を操作できません" };
+        const ids = Array.isArray(args.ids) && args.ids.every(id => typeof id === "string" && id.length > 0)
+          ? args.ids as string[]
+          : null;
+        if (!ids || !ids.length) return { ok: false, error: "並び替える壁紙 ID を指定してください" };
+        return targets.wallpaper.reorderAll(ids).then(
+          result => ({ ok: true, result }),
+          error => ({ ok: false, error: String((error as Error)?.message || error) }),
+        );
+      }
+
+      case "wallpaper.remove": {
+        if (!targets.wallpaper.removeById) return { ok: false, error: "この環境では壁紙を操作できません" };
+        const all = args.all === true;
+        const id = typeof args.id === "string" ? args.id.trim() : "";
+        if (!all && !id) return { ok: false, error: "削除する壁紙 ID または --all を指定してください" };
+        return targets.wallpaper.removeById(all ? undefined : id, { all }).then(
+          result => ({ ok: true, result }),
+          error => ({ ok: false, error: String((error as Error)?.message || error) }),
+        );
+      }
+
+      case "wallpaper.show":
+      case "wallpaper.hide": {
+        try {
+          if (targets.wallpaper.list) targets.wallpaper.list();
+          targets.wallpaper.applyPatch({ enabled: request.command === "wallpaper.show" });
+          return { ok: true, result: targets.wallpaper.list ? targets.wallpaper.list() : targets.wallpaper.getState() };
+        } catch (error) {
+          return { ok: false, error: String((error as Error)?.message || error) };
+        }
+      }
+
+      case "wallpaper.layout": {
+        if (!targets.wallpaper.updateLayoutFor) return { ok: false, error: "この環境では壁紙を操作できません" };
+        const id = typeof args.id === "string" && args.id.trim() ? args.id.trim() : null;
+        if (!isRecord(args.patch)) return { ok: false, error: "変更するレイアウト設定を指定してください" };
+        const entries = Object.entries(args.patch);
+        if (!entries.length) return { ok: false, error: "変更する項目（--fit / --x / --y / --center）を1つ以上指定してください" };
+        const problems: string[] = [];
+        const patch: Partial<WallpaperLayout> = {};
+        for (const [key, value] of entries) {
+          if (key === "fit") {
+            if (value !== "cover" && value !== "contain") problems.push('fit: "cover" または "contain" を指定してください');
+            else patch.fit = value;
+          } else if (key === "x" || key === "y") {
+            if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 100) {
+              problems.push(`${key}: 0〜100 の数値で指定してください`);
+            } else {
+              patch[key] = value;
+            }
+          } else {
+            problems.push(`${key}: 未対応のキーです`);
+          }
+        }
+        if (problems.length) return { ok: false, error: "レイアウト設定の検証に失敗しました", problems };
+        try {
+          return { ok: true, result: targets.wallpaper.updateLayoutFor(id, patch) };
+        } catch (error) {
+          return { ok: false, error: String((error as Error)?.message || error) };
+        }
+      }
+
+      case "wallpaper.slideshow": {
+        const patch = isRecord(args.patch) ? args.patch : {};
+        if (Object.keys(patch).length > 0) {
+          const currentUnit = targets.wallpaper.getState().slideshow.unit;
+          const problems = validateSettingsPatch({ wallpaper: { slideshow: patch } }, [], currentUnit);
+          if (problems.length) return { ok: false, error: "スライドショー設定の検証に失敗しました", problems };
+          targets.wallpaper.applyPatch({ slideshow: patch });
+        }
+        return { ok: true, result: targets.wallpaper.getState().slideshow };
       }
 
       default:

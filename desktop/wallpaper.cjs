@@ -1,8 +1,100 @@
+const { realpathSync, statSync } = require("node:fs");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 
 const uuidPattern = /^[0-9a-f-]{36}$/;
+
+const wallpaperMimeByExt = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".avif": "image/avif",
+  ".bmp": "image/bmp",
+};
+
+const defaultCliWallpaperLimits = {
+  maxFiles: 20,
+  maxFileBytes: 50 * 1024 * 1024,
+  maxTotalBytes: 100 * 1024 * 1024,
+};
+
+function wallpaperMimeOf(filePath) {
+  return wallpaperMimeByExt[path.extname(filePath).toLowerCase()] || null;
+}
+
+async function readCliWallpaperFiles(paths, name = "", limits = defaultCliWallpaperLimits) {
+  const list = Array.isArray(paths) ? paths : [];
+  if (!list.length) return { ok: false, error: "追加する壁紙ファイルを指定してください" };
+  const maxFiles = limits.maxFiles ?? defaultCliWallpaperLimits.maxFiles;
+  const maxFileBytes = limits.maxFileBytes ?? defaultCliWallpaperLimits.maxFileBytes;
+  const maxTotalBytes = limits.maxTotalBytes ?? defaultCliWallpaperLimits.maxTotalBytes;
+  if (list.length > maxFiles) {
+    return { ok: false, error: `一度に追加できる壁紙は ${maxFiles} 枚までです` };
+  }
+  const customName = typeof name === "string" ? name.trim() : "";
+  if (customName && list.length > 1) {
+    return { ok: false, error: "--name は1ファイルずつ追加するときだけ指定できます" };
+  }
+  const files = [];
+  let totalBytes = 0;
+  for (const raw of list) {
+    if (typeof raw !== "string" || !raw) return { ok: false, error: "不正なファイルパスです" };
+    const target = path.resolve(raw);
+    let stat;
+    try {
+      stat = statSync(target);
+    } catch (error) {
+      if (error.code === "ENOENT") return { ok: false, error: `ファイルが見つかりません: ${target}` };
+      return { ok: false, error: `ファイルを確認できません: ${target}` };
+    }
+    if (stat.isDirectory()) return { ok: false, error: `ディレクトリは追加できません: ${target}` };
+    if (!stat.isFile()) return { ok: false, error: `通常のファイル以外は追加できません: ${target}` };
+    const mime = wallpaperMimeOf(target);
+    if (!mime) {
+      return { ok: false, error: `対応していない画像形式です: ${target}（png / jpg / jpeg / gif / webp / avif / bmp のみ）` };
+    }
+    let real;
+    try {
+      real = realpathSync(target);
+    } catch {
+      return { ok: false, error: `ファイルの実体を確認できません: ${target}` };
+    }
+    const realMime = wallpaperMimeOf(real);
+    if (!realMime) {
+      return { ok: false, error: `対応していない画像形式です: ${target}（実体が対応画像形式ではありません）` };
+    }
+    let realStat;
+    try {
+      realStat = statSync(real);
+    } catch {
+      return { ok: false, error: `ファイルの実体を確認できません: ${target}` };
+    }
+    if (!realStat.isFile()) return { ok: false, error: `通常のファイル以外は追加できません: ${target}` };
+    if (realStat.size > maxFileBytes) {
+      return { ok: false, error: `ファイルサイズが大きすぎます (${target}): 上限 ${Math.floor(maxFileBytes / (1024 * 1024))}MB` };
+    }
+    totalBytes += realStat.size;
+    if (totalBytes > maxTotalBytes) {
+      return { ok: false, error: `合計ファイルサイズが大きすぎます: 上限 ${Math.floor(maxTotalBytes / (1024 * 1024))}MB` };
+    }
+    let buf;
+    try {
+      buf = await fs.readFile(real);
+    } catch (error) {
+      return { ok: false, error: `ファイルを読み込めません (${target}): ${error.message}` };
+    }
+    files.push({
+      bytes: new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength),
+      type: realMime,
+      name: customName || path.basename(target),
+      fileName: path.basename(real),
+    });
+  }
+  return { ok: true, files };
+}
 
 function dataUrl(bytes, type) {
   return `data:${type || "application/octet-stream"};base64,${bytes.toString("base64")}`;
@@ -157,4 +249,4 @@ class Wallpaper {
   }
 }
 
-module.exports = { Wallpaper };
+module.exports = { Wallpaper, wallpaperMimeOf, readCliWallpaperFiles, defaultCliWallpaperLimits };
