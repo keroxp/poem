@@ -46,17 +46,7 @@ function newThemeId() {
   return "user-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
 }
 
-export type ThemeSyncEvent =
-  | { kind: "settings" }
-  | { kind: "saveTheme"; id: string; source: string }
-  | { kind: "deleteTheme"; id: string };
-
-export function createThemeSettings(
-  view: Pick<EditorView, "requestMeasure">,
-  desktop: PoemDesktop,
-  panel: typeof designStore,
-  onSync?: (event: ThemeSyncEvent) => void,
-) {
+export function createThemeSettings(view: Pick<EditorView, "requestMeasure">, desktop: PoemDesktop, panel: typeof designStore) {
   let userThemes = readUserThemes(readJson(userThemesKey));
   let themes = themeList(builtinThemes, userThemes);
   let settings = readSettings(readJson(settingsKey), themes.map(theme => theme.id));
@@ -72,9 +62,8 @@ export function createThemeSettings(
   const customizations = (): ColorCustomizations => settings.colorCustomizations[currentTheme().id] ?? {};
   const shapeCustomizations = (): ShapeCustomizations => settings.shapeCustomizations[currentTheme().id] ?? {};
 
-  function save(notify = true) {
+  function save() {
     localStorage.setItem(settingsKey, JSON.stringify(settings));
-    if (notify) onSync?.({ kind: "settings" });
   }
 
   function saveThemes() {
@@ -173,7 +162,6 @@ export function createThemeSettings(
     }
     userThemes = added.userThemes;
     saveThemes();
-    onSync?.({ kind: "saveTheme", id: added.item.id, source: added.item.source });
     settings = { ...settings, colorTheme: added.item.id };
     commit();
     showStatus(`「${added.item.name}」を追加しました`);
@@ -186,7 +174,6 @@ export function createThemeSettings(
     settings = result.settings;
     lastRemoved = result.removed;
     saveThemes();
-    onSync?.({ kind: "deleteTheme", id: theme.id });
     commit();
     showStatus(`「${theme.name}」を削除しました`, { undo: true });
   }
@@ -250,31 +237,12 @@ export function createThemeSettings(
     },
     undoDelete() {
       if (!lastRemoved) return;
-      const restored = lastRemoved.item;
+      const { name } = lastRemoved.item;
       ({ userThemes, settings } = restoreUserTheme(userThemes, settings, lastRemoved));
       lastRemoved = null;
       saveThemes();
-      onSync?.({ kind: "saveTheme", id: restored.id, source: restored.source });
       commit();
-      showStatus(`「${restored.name}」を元に戻しました`);
-    },
-    getState() {
-      return { settings, userThemes };
-    },
-    applyExternal(nextSettings: typeof settings | null, nextUserThemes: typeof userThemes | null) {
-      if (nextUserThemes !== null) {
-        userThemes = nextUserThemes;
-        saveThemes();
-      }
-      if (nextSettings !== null) {
-        settings = readSettings(nextSettings, themes.map(theme => theme.id));
-        save(false);
-      } else if (nextUserThemes !== null) {
-        settings = readSettings(settings, themes.map(theme => theme.id));
-        save(false);
-      }
-      apply();
-      sync();
+      showStatus(`「${name}」を元に戻しました`);
     },
   };
 }

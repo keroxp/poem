@@ -11,10 +11,7 @@ import { windowStore } from "./store/window.ts";
 import { settingsStore } from "./store/settings.ts";
 import { root } from "./poetic-root.ts";
 import { SettingsDialog, settingsDialogHooks } from "./stanza/SettingsDialog.tsx";
-import { builtinThemes } from "./builtin-themes.ts";
 import { createThemeSettings } from "./theme-settings.ts";
-import { notationRules } from "./notation-config.ts";
-import { createSettingsSync } from "./settings-sync.ts";
 
 const tabKey = "poem-settings-tab";
 const tabNames = ["design", "window", "shortcuts", "proofreading"];
@@ -34,16 +31,11 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     if (!ready) return;
     onBackdropChange(wallpaper.visible);
   };
-  const sync = createSettingsSync(desktop, {
-    ids: Object.keys(builtinThemes),
-    names: Object.values(builtinThemes).map(t => t.name),
-  });
-  const background = installBackground(windowStore.actions, sync.onSettingsChange);
-  const wallpaper = installWallpaper(windowStore.actions, desktop, { store: wallpaperLayerStore.actions, access: wallpaperLayerAccess }, notifyBackdrop, sync.onSettingsChange);
+  const background = installBackground(windowStore.actions);
+  const wallpaper = installWallpaper(windowStore.actions, desktop, { store: wallpaperLayerStore.actions, access: wallpaperLayerAccess }, notifyBackdrop);
   ready = true;
   notifyBackdrop();
-  const theme = createThemeSettings(view, desktop, designStore, sync.onThemeSync);
-  sync.attach({ theme, background, wallpaper, bindings, notation: notationRules });
+  const theme = createThemeSettings(view, desktop, designStore);
 
   // 設定ダイアログ(SettingsDialog スタンザ)。開閉は settingsDialogHooks で行い、中身は初めて開くときに載る。
   root.mount(SettingsDialog, document.body, { props: {

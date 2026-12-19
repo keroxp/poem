@@ -64,9 +64,7 @@ const modifierNames: Record<string, string> = {
 };
 const modifierOrder = ["ctrl", "alt", "shift", "meta"];
 
-export const isMac = () => typeof navigator !== "undefined"
-  ? /Mac|iPhone|iPad/.test(navigator.platform)
-  : typeof process !== "undefined" && process.platform === "darwin";
+export const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 // 修飾キーを固定順に並べた、比較用の文字列にする。
 export function canonical(key: unknown, mac = isMac()) {
@@ -157,13 +155,13 @@ export function formatKey(key: string, mac = isMac()) {
 }
 
 // 保存された上書きを読み取る。コマンドごとに、キーの配列(空配列は割り当てなし)。
-export function readOverrides(raw: unknown, mac = isMac()): Overrides {
+export function readOverrides(raw: unknown): Overrides {
   const known = new Set(commands.map(command => command.id));
   const result: Overrides = {};
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return result;
   for (const [id, keys] of Object.entries(raw as Record<string, unknown>)) {
     if (!known.has(id) || !Array.isArray(keys)) continue;
-    const valid = (keys as unknown[]).filter((key): key is string => typeof key === "string" && !!key && assignable(key) && !reservedKey(key, mac));
+    const valid = (keys as unknown[]).filter((key): key is string => typeof key === "string" && !!key && assignable(key) && !reservedKey(key));
     result[id] = [...new Set(valid)].slice(0, 4);
   }
   return result;
@@ -224,20 +222,17 @@ export function createBindings(storage: Pick<Storage, "getItem" | "setItem" | "r
   try { overrides = dropDuplicates(readOverrides(JSON.parse(storage.getItem(storageKey) ?? "null"))); } catch {}
   let table = lookupTable(overrides);
   const listeners = new Set<() => void>();
-  const userListeners = new Set<() => void>();
-  const commit = (next: Overrides, external = false) => {
+  const commit = (next: Overrides) => {
     overrides = next;
     table = lookupTable(overrides);
     if (Object.keys(overrides).length) storage.setItem(storageKey, JSON.stringify(overrides));
     else storage.removeItem(storageKey);
     for (const listener of listeners) listener();
-    if (!external) for (const listener of userListeners) listener();
   };
   return {
     keys: (id: string) => keysFor(id, overrides),
     customized: (id: string) => id in overrides,
     anyCustomized: () => Object.keys(overrides).length > 0,
-    getOverrides: (): Overrides => ({ ...overrides }),
     // イベントに割り当てられたコマンド ID。なければ undefined。
     match: (event: KeyLike) => {
       const key = eventKey(event);
@@ -251,9 +246,7 @@ export function createBindings(storage: Pick<Storage, "getItem" | "setItem" | "r
       commit(rest);
     },
     resetAll() { commit({}); },
-    replaceExternal(next: Overrides) { commit(dropDuplicates(readOverrides(next)), true); },
     subscribe(listener: () => void) { listeners.add(listener); return () => listeners.delete(listener); },
-    onUserChange(listener: () => void) { userListeners.add(listener); return () => userListeners.delete(listener); },
   };
 }
 

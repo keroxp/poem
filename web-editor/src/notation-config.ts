@@ -27,7 +27,6 @@ function load(): Rule[] {
 
 let rules = load();
 const listeners = new Set<() => void>();
-const userListeners = new Set<() => void>();
 
 export const notationRules = {
   /** いま有効なルール。変更のたびに新しい配列になる。 */
@@ -42,23 +41,10 @@ export const notationRules = {
       saved = false;
     }
     for (const listener of listeners) listener();
-    for (const listener of userListeners) listener();
     return saved;
-  },
-  /** 外部ファイルからの変更を反映する。 */
-  replaceExternal(next: Rule[]) {
-    rules = next;
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(rules));
-    } catch { /* この起動中は反映する。 */ }
-    for (const listener of listeners) listener();
   },
   subscribe(listener: () => void) {
     listeners.add(listener);
     return () => { listeners.delete(listener); };
-  },
-  onUserChange(listener: () => void) {
-    userListeners.add(listener);
-    return () => { userListeners.delete(listener); };
   },
 };
