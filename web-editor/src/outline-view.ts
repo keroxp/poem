@@ -4,7 +4,7 @@ import { EditorView } from "@codemirror/view";
 import { headingMoves, sectionRoots } from "./outline-drop.ts";
 import type { outlineStore } from "./store/outline.ts";
 import type { RowStyle } from "./note.ts";
-import { lineStyle, modeOf, note, setMode, setNote } from "./note.ts";
+import { lineStyle, note, setMode, setNote } from "./note.ts";
 import { moveSections } from "./outline.ts";
 
 // level は見出しの段階。
@@ -102,7 +102,7 @@ export function installOutlineView(editor: () => EditorView, store: Pick<typeof 
     else {
       shown = headings;
       shownChanges = undefined;
-      actions.sync(headings.slice(0, itemLimit), current, modeOf(editor().state) === "prose");
+      actions.sync(headings.slice(0, itemLimit), current, true);
     }
   }
 

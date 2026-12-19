@@ -933,3 +933,11 @@ test("moveSections moves several sections together, in text order, and keeps sec
   view = make();
   assert.equal(move(view, [0, 1], 3, 3), false, "B1 が 4 になる段階には動かせない");
 });
+
+test("moveSection changes the heading level in outline mode too", () => {
+  const h = (label: string, level: number): Row => ({ text: label, style: { kind: "heading", depth: 0, level } });
+  const view = editor([text("Title"), h("A", 1), text("a", 1), h("B", 1)], "outline");
+  assert.equal(moveSection(view, collectHeadings(view.state), 0, 0, 2), true, "その場で段階だけ変える");
+  assert.equal(view.row(2).style.level, 2);
+  assert.equal(view.row(3).style.depth, 1, "節の中の行はそのまま");
+});
