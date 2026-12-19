@@ -507,7 +507,7 @@ const extensions: Extension[] = [
       return true;
     },
     click(event) {
-      return handleLinkClick(event, openInternal);
+      return handleLinkClick(event);
     },
     contextmenu(event, view) {
       const anchor = (event.target as Element).closest?.("a.note-link");
@@ -831,10 +831,6 @@ desktop?.onEditCommand((command, id, arg) => {
   view().focus();
   (command === "undo" ? workspace.undo : workspace.redo)(view());
 });
-
-function openInternal(title: string | null) {
-  if (title !== null) library?.openTitle(title);
-}
 
 // 本文全体を、Markdown か Scrapbox の記法でクリップボードへ写す。
 async function copyBody(kind: string) {
