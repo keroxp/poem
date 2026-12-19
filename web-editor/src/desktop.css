@@ -634,7 +634,7 @@
 .tool-collapse[hidden] { display: none; }
 
 /* アウトラインの見出しの開閉。行の右端に重ね、子を持つ見出しだけに出す。 */
-.outline-list li { position: relative; }
+.outline-list li { position: relative; user-select: none; }
 .outline-list li[hidden] { display: none; }
 .outline-list .outline-toggle { --control-size-icon: var(--control-size-inline); position: absolute; inset-block: 0; inset-inline-end: 4px; margin-block: auto; }
 .outline-list .outline-toggle[hidden] { display: none; }
@@ -656,3 +656,21 @@
 .outline-list li[data-drop-level="3"]::after { --drop-start: calc(var(--list-row-pad) + 24px); }
 .outline-list li[data-drop="before"]::after { inset-block-start: -4px; }
 .outline-list li[data-drop="after"]::after { inset-block-end: -4px; }
+
+/* 複数選択した見出し。現在位置(aria-current)の色とは別に、薄い選択色で示す。 */
+.outline-list li[aria-selected="true"] .list-row:not([aria-current="true"]) { background: var(--control-active-background); }
+
+/* 複数の見出しをつかんでいるときのドラッグ画像。先頭の見出しに、動かす数を付ける。画面の外に置いて画像にだけ使う。 */
+.outline-drag-image {
+  position: fixed; top: -1000px; left: -1000px; display: flex; align-items: center; gap: 8px; max-width: 220px;
+  padding: 6px 10px; box-sizing: border-box; color: var(--text); background: var(--paper);
+  border: var(--theme-border-width) solid var(--accent); border-radius: var(--list-row-radius);
+  box-shadow: 3px 3px 0 -1px var(--paper), 3px 3px 0 0 var(--accent); font-size: var(--list-font-size);
+}
+.outline-drag-image > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.outline-drag-count {
+  flex: none; min-width: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 10px;
+  color: var(--paper); background: var(--accent); font-size: 0.75rem; line-height: 20px; text-align: center;
+}
+/* 現在位置の行は背景が選択色と同じなので、選んでいるときは枠でも示す。 */
+.outline-list li[aria-selected="true"] .list-row[aria-current="true"] { box-shadow: inset 0 0 0 2px var(--accent); }

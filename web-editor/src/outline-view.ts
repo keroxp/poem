@@ -1,11 +1,11 @@
 import { MapMode, type ChangeDesc, type ChangeSet, type EditorState } from "@codemirror/state";
 import type { ViewUpdate } from "@codemirror/view";
 import { EditorView } from "@codemirror/view";
-import { headingMoves } from "./outline-drop.ts";
+import { headingMoves, sectionRoots } from "./outline-drop.ts";
 import type { outlineStore } from "./store/outline.ts";
 import type { RowStyle } from "./note.ts";
 import { lineStyle, modeOf, note, setMode, setNote } from "./note.ts";
-import { moveSection } from "./outline.ts";
+import { moveSections } from "./outline.ts";
 
 // level は見出しの段階。
 interface Heading { from: number; text: string; level: number }
@@ -65,7 +65,7 @@ export function patchHeadings(headings: Heading[], changes: ChangeSet, state: Ed
 export interface OutlinePlacement { panel(): "left" | "right" | "bottom"; subscribe(listener: () => void): void }
 
 /** 右クリックメニューを出す(ネイティブメニューは呼び出し側が持つ)。 */
-export interface HeadingMenu { up: boolean; down: boolean; promote: boolean; demote: boolean }
+export interface HeadingMenu { rename: boolean; up: boolean; down: boolean; promote: boolean; demote: boolean }
 
 export function installOutlineView(editor: () => EditorView, store: Pick<typeof outlineStore, "actions" | "get">, placement: OutlinePlacement) {
   const actions = store.actions;
@@ -184,42 +184,49 @@ export function installOutlineView(editor: () => EditorView, store: Pick<typeof 
       view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "start", yMargin: 24 }) });
       view.focus();
     },
-    /** 見出し index の右クリックメニューに出す操作(できるものだけ true)。 */
+    /** 右クリックメニューに出す操作(できるものだけ true)。選んでいる見出しがあればそれらに、なければ index の見出しに対する操作。 */
     menuFor(index: number): HeadingMenu {
-      const { rows, nestable } = store.get();
-      const moves = headingMoves(rows, nestable, index);
-      return { up: moves.up !== null, down: moves.down !== null, promote: moves.promote, demote: moves.demote };
+      const { rows, nestable, selection } = store.get();
+      const targets = selection.includes(index) ? selection : [index];
+      const moves = headingMoves(rows, nestable, targets);
+      return { rename: sectionRoots(rows, targets).length === 1 && targets.length === 1, up: moves.up !== null, down: moves.down !== null, promote: moves.promote, demote: moves.demote };
     },
     /** 右クリックメニューの操作を行う。 */
     run(action: string, index: number) {
-      const { rows, nestable } = store.get();
+      const { rows, nestable, selection } = store.get();
       const row = rows[index];
       if (!row) return;
-      const rank = row.level ?? 1;
-      const moves = headingMoves(rows, nestable, index);
-      if (action === "rename") startRename(index, row.text);
-      else if (action === "up" && moves.up !== null) this.move(index, moves.up, rank);
-      else if (action === "down" && moves.down !== null) this.move(index, moves.down, rank);
-      else if (action === "promote" && moves.promote) this.move(index, index, rank - 1);
-      else if (action === "demote" && moves.demote) this.move(index, index, rank + 1);
+      const targets = selection.includes(index) ? selection : [index];
+      const roots = sectionRoots(rows, targets);
+      if (!roots.length) return;
+      const rank = rows[roots[0]!]!.level ?? 1;
+      const moves = headingMoves(rows, nestable, roots);
+      if (action === "rename") { if (targets.length === 1) startRename(index, row.text); }
+      else if (action === "up" && moves.up !== null) this.move(roots, moves.up, rank);
+      else if (action === "down" && moves.down !== null) this.move(roots, moves.down, rank);
+      else if (action === "promote" && moves.promote) this.move(roots, roots[0]!, rank - 1);
+      else if (action === "demote" && moves.demote) this.move(roots, roots[0]!, rank + 1);
     },
-    /** 一覧の見出し source の節を、一覧の gap 番目の見出しの前(一覧の数なら末尾)へ、段階 level で移す。 */
-    move(source: number, gap: number, level: number) {
+    /** 一覧の見出し sources(複数なら選んだ節をまとめて)を、一覧の gap 番目の見出しの前(一覧の数なら末尾)へ、段階 level で移す。 */
+    move(sources: readonly number[], gap: number, level: number) {
       const view = editor();
       const from = (index: number) => {
         const heading = shown?.[index];
         if (!heading) return null;
         return shownChanges ? shownChanges.mapPos(heading.from, 1, MapMode.TrackAfter) : heading.from;
       };
-      const a = from(source);
-      if (a === null) return;
       const fresh = collectHeadings(view.state);
-      const sourceIndex = fresh.findIndex(heading => heading.from === a);
+      const sourceIndexes = sources.flatMap(source => {
+        const at = from(source);
+        const found = at === null ? -1 : fresh.findIndex(heading => heading.from === at);
+        return found < 0 ? [] : [found];
+      });
+      if (!sourceIndexes.length) return;
       // 一覧の末尾(または表示件数の上限)なら、本文の同じ番号の見出しの前へ。
       const b = gap < (shown?.length ?? 0) ? from(gap) : null;
       const gapIndex = b === null ? Math.min(gap, fresh.length) : fresh.findIndex(heading => heading.from === b);
-      if (sourceIndex < 0 || gapIndex < 0) return;
-      if (!moveSection(view, fresh, sourceIndex, gapIndex, level)) return;
+      if (gapIndex < 0) return;
+      if (!moveSections(view, fresh, sourceIndexes, gapIndex, level)) return;
       // 編集のたびの待ち(later)を待たず、移した結果をすぐ一覧に出す。
       clearTimeout(timer);
       render();

@@ -10,7 +10,7 @@ export interface NoteFile extends NoteSummary { text: string }
 export interface NoteListEntry extends NoteSummary { text?: string }
 export interface NoteListResult { notes: NoteListEntry[]; groups: string[]; skipped: number; empty?: boolean }
 /** アウトラインの見出しの右クリックメニューで、できる操作。 */
-export interface HeadingMenuContext { up: boolean; down: boolean; promote: boolean; demote: boolean }
+export interface HeadingMenuContext { rename: boolean; up: boolean; down: boolean; promote: boolean; demote: boolean }
 export interface NoteMenuContext { group?: string; groups?: string[] }
 
 export interface ViewMenuState { checked: Record<string, boolean>; shortcuts: Record<string, string> }

@@ -15,7 +15,7 @@ export interface ToolActions extends LibraryActions {
   newNote(): void;
   outlineJump(index: number): void;
   outlineToggle(index: number): void;
-  outlineMove(source: number, gap: number, level: number): void;
+  outlineMove(sources: number[], gap: number, level: number): void;
   outlineMenu(index: number): void;
   findingJump(index: number): void;
   findingFix(index: number): void;

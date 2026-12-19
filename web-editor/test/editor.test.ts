@@ -12,7 +12,7 @@ import { wordAt } from "../src/words.ts";
 import { parseMarkdownToNote, serializeStateToMarkdown } from "../src/markdown-codec.ts";
 import { toMarkdown } from "../src/export-text.ts";
 import { collectHeadings } from "../src/outline-view.ts";
-import { moveSection, activeBlock, activeHeading, activeList, arrange, setCodeLanguage, toggleBlock, backspace, cycleKind, enter, indent, insertCode, insertLineBelow, selectAllMatches, setHeading, stepLine, stepWord, toggleHeading, toggleList } from "../src/outline.ts";
+import { moveSection, moveSections, activeBlock, activeHeading, activeList, arrange, setCodeLanguage, toggleBlock, backspace, cycleKind, enter, indent, insertCode, insertLineBelow, selectAllMatches, setHeading, stepLine, stepWord, toggleHeading, toggleList } from "../src/outline.ts";
 
 const text = (text: string, depth = 0, spans?: Span[]): Row => ({ text, style: { ...plain, depth }, spans: spans as Span[] });
 const topic = (text: string): Row => ({ text, style: { kind: "heading", depth: 0, level: 1 } });
@@ -897,4 +897,39 @@ test("moveSection carries a heading with the rows and lower headings under it, t
   assert.equal(move(view, 0, 2, 3), false, "節の中でいちばん深い見出しが3を超える段階には下げない");
   assert.equal(move(view, 0, 2, 2), true, "A とその下の A1 をそろえて1段下げる");
   assert.deepEqual(levels(view), ["A2", "A13", "B1", "C1"]);
+});
+
+test("moveSections moves several sections together, in text order, and keeps sections inside a selected section with it", () => {
+  const h = (label: string, level: number): Row => ({ text: label, style: { kind: "heading", depth: 0, level } });
+  const labels = (view: EditorView & TestView) => rows(view).map(([label]) => label);
+  // A, B, B1(Bの中), C, D
+  const make = () => editor([text("Title"), h("A", 1), text("a"), h("B", 1), h("B1", 2), text("b1"), h("C", 1), text("c"), h("D", 1)], "prose");
+  const move = (view: EditorView & TestView, sources: number[], gap: number, level?: number) =>
+    moveSections(view, collectHeadings(view.state), sources, gap, level);
+
+  let view = make();
+  assert.equal(move(view, [0, 3], 4), true, "A と C を D の前へ(間の B は残る)");
+  assert.deepEqual(labels(view), ["Title", "B", "B1", "b1", "A", "a", "C", "c", "D"]);
+  assert.equal(view.state.doc.lineAt(view.state.selection.main.head).text, "A", "先頭の見出しにカーソルが付く");
+
+  view = make();
+  assert.equal(move(view, [1, 2], 0), true, "B と、中の B1 も選んでいても、B の節として1回だけ動く");
+  assert.deepEqual(labels(view), ["Title", "B", "B1", "b1", "A", "a", "C", "c", "D"]);
+
+  view = make();
+  assert.equal(move(view, [0, 2], 4), true, "A と、B の中の B1 を選ぶと、B は残して A と B1 だけが動く");
+  assert.deepEqual(labels(view), ["Title", "B", "C", "c", "A", "a", "B1", "b1", "D"]);
+
+  view = make();
+  assert.equal(move(view, [0, 1], 2), false, "続けて選んだ節の位置は変わらない");
+  assert.equal(move(view, [0, 1], 1), false, "間に落とすのも同じ");
+  const level = (view2: EditorView & TestView, label: string) => {
+    for (let n = 1; n <= view2.state.doc.lines; n++) if (view2.row(n).text === label) return view2.row(n).style.level ?? 1;
+    return 0;
+  };
+  assert.equal(move(view, [0, 1], 3, 2), true, "段階を2にすると、A も B も同じだけ(B1 は3に)下がる");
+  assert.deepEqual([level(view, "A"), level(view, "B"), level(view, "B1")], [2, 2, 3]);
+
+  view = make();
+  assert.equal(move(view, [0, 1], 3, 3), false, "B1 が 4 になる段階には動かせない");
 });
