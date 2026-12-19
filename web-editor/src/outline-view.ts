@@ -4,7 +4,7 @@ import { EditorView } from "@codemirror/view";
 import { headingMoves, sectionRoots } from "./outline-drop.ts";
 import type { outlineStore } from "./store/outline.ts";
 import type { RowStyle } from "./note.ts";
-import { lineStyle, modeOf, note, setMode, setNote } from "./note.ts";
+import { lineStyle, note, setMode, setNote } from "./note.ts";
 import { moveSections } from "./outline.ts";
 
 // level は見出しの段階。
@@ -102,7 +102,7 @@ export function installOutlineView(editor: () => EditorView, store: Pick<typeof 
     else {
       shown = headings;
       shownChanges = undefined;
-      actions.sync(headings.slice(0, itemLimit), current, modeOf(editor().state) === "prose");
+      actions.sync(headings.slice(0, itemLimit), current);
     }
   }
 
@@ -186,21 +186,21 @@ export function installOutlineView(editor: () => EditorView, store: Pick<typeof 
     },
     /** 右クリックメニューに出す操作(できるものだけ true)。選んでいる見出しがあればそれらに、なければ index の見出しに対する操作。 */
     menuFor(index: number): HeadingMenu {
-      const { rows, nestable, selection } = store.get();
+      const { rows, selection } = store.get();
       const targets = selection.includes(index) ? selection : [index];
-      const moves = headingMoves(rows, nestable, targets);
+      const moves = headingMoves(rows, targets);
       return { rename: sectionRoots(rows, targets).length === 1 && targets.length === 1, up: moves.up !== null, down: moves.down !== null, promote: moves.promote, demote: moves.demote };
     },
     /** 右クリックメニューの操作を行う。 */
     run(action: string, index: number) {
-      const { rows, nestable, selection } = store.get();
+      const { rows, selection } = store.get();
       const row = rows[index];
       if (!row) return;
       const targets = selection.includes(index) ? selection : [index];
       const roots = sectionRoots(rows, targets);
       if (!roots.length) return;
       const rank = rows[roots[0]!]!.level ?? 1;
-      const moves = headingMoves(rows, nestable, roots);
+      const moves = headingMoves(rows, roots);
       if (action === "rename") { if (targets.length === 1) startRename(index, row.text); }
       else if (action === "up" && moves.up !== null) this.move(roots, moves.up, rank);
       else if (action === "down" && moves.down !== null) this.move(roots, moves.down, rank);

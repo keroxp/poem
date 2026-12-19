@@ -931,3 +931,24 @@ test("moveSections moves several sections together, in text order, and keeps sec
   view = make();
   assert.equal(move(view, [0, 1], 3, 3), false, "B1 が 4 になる段階には動かせない");
 });
+
+test("moveSection changes the heading level in outline mode too", () => {
+  const h = (label: string, level: number): Row => ({ text: label, style: { kind: "heading", depth: 0, level } });
+  const view = editor([text("Title"), h("A", 1), text("a", 1), h("B", 1)], "outline");
+  assert.equal(moveSection(view, collectHeadings(view.state), 0, 0, 2), true, "その場で段階だけ変える");
+  assert.equal(view.row(2).style.level, 2);
+  assert.equal(view.row(3).style.depth, 1, "節の中の行はそのまま");
+});
+
+test("moveSection in outline mode shifts child headings together, moves and re-levels at once, and refuses past level 3", () => {
+  const h = (label: string, level: number): Row => ({ text: label, style: { kind: "heading", depth: 0, level } });
+  const view = editor([text("Title"), h("A", 1), h("A1", 2), text("a", 1), h("B", 1), text("b", 1)], "outline");
+  assert.equal(moveSection(view, collectHeadings(view.state), 0, 0, 2), true);
+  assert.deepEqual([2, 3].map(i => view.row(i).style.level), [2, 3], "子の見出しも同じ幅で下がる");
+  assert.equal(view.row(4).style.depth, 1, "節の中の行はそのまま");
+  assert.equal(moveSection(view, collectHeadings(view.state), 0, 0, 3), false, "子が3を超えるので動かさない");
+  // B を A の前へ移しながら段階2にする
+  assert.equal(moveSection(view, collectHeadings(view.state), 2, 0, 2), true);
+  assert.deepEqual([2, 3, 4].map(i => view.row(i).text), ["B", "b", "A"], "B(と中の行)が A の前へ移る");
+  assert.equal(view.row(2).style.level, 2);
+});

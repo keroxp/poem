@@ -36,8 +36,6 @@ interface OutlineState {
   /** 閉じている見出しの目印(行の key)。 */
   collapsed: string[];
   drag: OutlineDrag;
-  /** 見出しの段階を入れ子にできるか(文章モード)。 */
-  nestable: boolean;
   /** 名前を変更している見出しの位置。 */
   renaming: number | null;
   /** 選んでいる見出しの位置と、範囲選択の起点。 */
@@ -46,11 +44,11 @@ interface OutlineState {
 }
 
 /** 行の見た目を決める、一覧の状態。 */
-type OutlineView = Pick<OutlineState, "collapsed" | "drag" | "nestable" | "renaming" | "selection">;
+type OutlineView = Pick<OutlineState, "collapsed" | "drag" | "renaming" | "selection">;
 
 /** 各行に、開閉・選択・ドラッグ中の目印を付ける。変わらない行は前の行をそのまま使う。 */
 function layout(rows: OutlineRow[], view: OutlineView): OutlineRow[] {
-  const { collapsed, drag, nestable, renaming, selection } = view;
+  const { collapsed, drag, renaming, selection } = view;
   let hiddenBelow = Infinity;
   const basics = rows.map((row, i) => {
     const rank = rankOf(row);
@@ -66,7 +64,7 @@ function layout(rows: OutlineRow[], view: OutlineView): OutlineRow[] {
   // 落とす線は、落とし先の行の上に出す。末尾なら、見えている最後の行の下に出す。
   let lineAt = -1, lineSide = "before";
   const plan = drag.sources.length && drag.gap !== null
-    ? dropPlan(rows.map((row, i) => ({ ...row, hidden: basics[i]!.hidden })), nestable, drag.sources, drag.gap, drag.level) : null;
+    ? dropPlan(rows.map((row, i) => ({ ...row, hidden: basics[i]!.hidden })), drag.sources, drag.gap, drag.level) : null;
   if (plan) {
     let at = plan.gap;
     while (at < rows.length && basics[at]!.hidden) at++;
@@ -98,10 +96,10 @@ const restyle = (state: OutlineState, patch: Partial<OutlineState>): OutlineStat
 
 export type { OutlineDrag };
 export const outlineStore = createStore({
-  initial: { rows: [], current: -1, collapsed: [], drag: noDrag, nestable: false, renaming: null, selection: [], anchor: null } as OutlineState,
+  initial: { rows: [], current: -1, collapsed: [], drag: noDrag, renaming: null, selection: [], anchor: null } as OutlineState,
   actions: {
-    sync(state, headings: readonly { text: string; level: number }[], current: number, nestable = false) {
-      let changed = headings.length !== state.rows.length || nestable !== state.nestable;
+    sync(state, headings: readonly { text: string; level: number }[], current: number) {
+      let changed = headings.length !== state.rows.length;
       const seen = new Map<string, number>();
       const base = headings.map(({ text, level }, index) => {
         const previous = state.rows[index];
@@ -121,7 +119,7 @@ export const outlineStore = createStore({
       if (!changed) return state;
       const keys = new Set(base.map(row => row.key));
       const collapsed = state.collapsed.filter(key => keys.has(key));
-      return restyle({ ...state, rows: base }, { current, collapsed, drag: noDrag, nestable, renaming: null, selection: [], anchor: null });
+      return restyle({ ...state, rows: base }, { current, collapsed, drag: noDrag, renaming: null, selection: [], anchor: null });
     },
     select(state, current: number) {
       if (current === state.current) return state;
@@ -173,7 +171,7 @@ export const outlineStore = createStore({
     drag(state, requested: OutlineDrag) {
       let drag = requested;
       if (requested.sources.length && requested.gap !== null) {
-        const plan = dropPlan(state.rows, state.nestable, requested.sources, requested.gap, requested.level);
+        const plan = dropPlan(state.rows, requested.sources, requested.gap, requested.level);
         drag = plan ? { sources: requested.sources, gap: plan.gap, level: plan.level } : { sources: requested.sources, gap: null, level: 1 };
       }
       const same = drag.gap === state.drag.gap && drag.level === state.drag.level

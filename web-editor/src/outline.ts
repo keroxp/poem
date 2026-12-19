@@ -542,7 +542,7 @@ export function stepLine(view: EditorView, forward = true) {
 /**
  * 見出しの節(見出しの行から、同じ段階以上の次の見出しの手前まで)を、見出し gap の前(headings の数なら末尾)へ移す。
  * sources が複数なら、選んだ節をまとめて(本文の順のまま)移す。ほかの選んだ節の中にある見出しは、その節と一緒に動く。
- * 文章モードでは、level を指定すると先頭の見出しがその段階になり、ほかの見出しも同じ幅だけ上下する。
+ * level を指定すると先頭の見出しがその段階になり、ほかの見出しも同じ幅だけ上下する(文章・アウトラインのどちらのモードでも)。
  * headings は本文の先頭から順に並んだ見出しの行頭の位置と段階。動かすことがないときは false。
  */
 export function moveSections(view: EditorView, headings: readonly { from: number; level: number }[], sources: readonly number[], gap: number, level?: number) {
@@ -566,7 +566,7 @@ export function moveSections(view: EditorView, headings: readonly { from: number
   });
   const at = lineOf(gap);
   if (ranges.some(([first, end]) => at > first && at < end)) return false;
-  const delta = modeOf(state) === "prose" && level ? level - headings[roots[0]!]!.level : 0;
+  const delta = level ? level - headings[roots[0]!]!.level : 0;
   const lo = Math.min(ranges[0]![0], at), hi = Math.max(ranges[ranges.length - 1]![1], at);
   const inRange = (line: number) => ranges.some(([first, end]) => line >= first && line < end);
   const rowsInRange = readRows(state, lo, hi);
