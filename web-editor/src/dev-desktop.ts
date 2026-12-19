@@ -4,7 +4,7 @@ import { DevMenu } from "./stanza/DevMenu.tsx";
 // Electronなしのブラウザ確認用に、preloadが公開する window.poemDesktop を代替する。
 // 開発サーバー(import.meta.env.DEV)だけで読み込まれ、本番ビルドには含まれない。
 // メモはlocalStorageに保存する。URLに ?desktop=off を付けるとWeb単体の表示になる。
-import type { BackdropMenuContext, NoteFile, NoteListEntry, NoteMenuContext, PoemDesktop } from "./types.ts";
+import type { BackdropMenuContext, HeadingMenuContext, NoteFile, NoteListEntry, NoteMenuContext, PoemDesktop } from "./types.ts";
 import { devWallpaper } from "./dev-wallpaper.ts";
 import { parseHead } from "./note-format.ts";
 
@@ -187,6 +187,19 @@ export function installDevDesktop() {
     }, subItems);
   }
 
+  // できない操作は出さない(ネイティブでは灰色)。
+  function showHeadingMenu(index: number, context: HeadingMenuContext) {
+    const items: MenuItem[] = [["名前を変更…", "heading:rename"]];
+    const moves: MenuItem[] = [];
+    if (context.up) moves.push(["上へ移動", "heading:up"]);
+    if (context.down) moves.push(["下へ移動", "heading:down"]);
+    const levels: MenuItem[] = [];
+    if (context.promote) levels.push(["見出しを上げる", "heading:promote"]);
+    if (context.demote) levels.push(["見出しを下げる", "heading:demote"]);
+    for (const group of [moves, levels]) if (group.length) items.push(null, ...group);
+    popupMenu(items, item => emit(item[1], String(index)));
+  }
+
   function showWallpaperItemMenu(id: string, context: { active?: boolean } = {}) {
     const items: MenuItem[] = context.active
       ? [["削除", "wallpaper:remove"]]
@@ -330,6 +343,7 @@ export function installDevDesktop() {
     onOpenExternalEntry: listener => { openEntryListeners.push(listener); },
     showNoteMenu,
     showBackdropMenu,
+    showHeadingMenu,
     showWallpaperItemMenu,
     onEditCommand: listener => { editListeners.push(listener); },
     onFlushNotes(listener) { addEventListener("pagehide", () => listener()); },

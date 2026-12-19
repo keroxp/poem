@@ -583,7 +583,7 @@ poeticRoot.mount(Workspace, document.body, { props: {
 const view = workspace.activeView;
 bindActiveEditor(view);
 workspace.show(workspace.activeGroup(), "draft");
-outlineView = desktop ? installOutlineView(view, outlineStore.actions, {
+outlineView = desktop ? installOutlineView(view, outlineStore, {
   panel: () => toolsStore.get().sides.outline,
   subscribe: listener => { toolsStore.subscribe(listener); },
 }) : null;
@@ -685,6 +685,9 @@ poeticRoot.mount(App, document.body, { props: {
   outlineJump: index => outlineView?.jump(index),
   outlineToggle: index => outlineStore.actions.toggle(index),
   outlineMove: (source, gap, level) => outlineView?.move(source, gap, level),
+  outlineMenu: index => {
+    if (outlineView) desktop?.showHeadingMenu?.(index, outlineView.menuFor(index));
+  },
   findingJump: findingCommands.jump, findingFix: findingCommands.fix, findingMore: findingCommands.more,
   openSettings: () => settings?.open(),
   browserToolbar, browserRun: ({ name }) => runAction(view(), name), browserCopy: copyBody,
@@ -803,6 +806,10 @@ desktop?.onEditCommand((command, id, arg) => {
   }
   if (command === "settings") {
     if (!modalOpen()) settings!.open(arg);
+    return;
+  }
+  if (command.startsWith("heading:")) {
+    if (!modalOpen() && id !== undefined) outlineView?.run(command.slice("heading:".length), Number(id));
     return;
   }
   if (command.startsWith("outline:")) {

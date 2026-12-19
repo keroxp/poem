@@ -2,7 +2,7 @@ import { defineEach, defineHandler, defineStore, html, type Props, type StanzaDe
 import { outlineStore } from "@/store/outline.ts";
 import { icon } from "./icon.ts";
 
-export const OutlineList = (props: Props<{ jump(index: number): void; toggle(index: number): void; move(source: number, gap: number, level: number): void }>): StanzaDefinition => {
+export const OutlineList = (props: Props<{ jump(index: number): void; toggle(index: number): void; move(source: number, gap: number, level: number): void; menu(index: number): void }>): StanzaDefinition => {
   const outline = defineStore(outlineStore);
   const rows = defineEach(outline, state => state.rows, row => `${row.index}:${row.level}:${row.text}`);
 
@@ -67,17 +67,24 @@ export const OutlineList = (props: Props<{ jump(index: number): void; toggle(ind
     if (gap === null || (event.relatedTarget instanceof Node && list?.contains(event.relatedTarget))) return;
     use(outline).actions.drag({ source, gap: null, level: 1 });
   });
+  const contextMenu = defineHandler<MouseEvent>(({ use }, event) => {
+    const index = indexOf(use(rows).keyOf(event));
+    if (index === null) return;
+    event.preventDefault();
+    use(props).menu(index);
+  });
   const dragEnd = defineHandler(({ use }) => { use(outline).actions.drag(noDrag); });
   return {
     view: html(
-      <ol class="outline-list list-view" onDragOver={dragOver} onDragLeave={dragLeave} onDrop={drop}>
+      <ol class="outline-list list-view" onContextMenu={contextMenu} onDragOver={dragOver} onDragLeave={dragLeave} onDrop={drop}>
         {rows.map(row => (
-          <li data-level={row.bind.level} hidden={row.bind.hidden} draggable="true"
+          <li data-level={row.bind.level} hidden={row.bind.hidden} draggable={row.bind.draggable} data-index={row.bind.index}
             data-dragging={row.bind.dragging} data-drop={row.bind.drop} data-drop-level={row.bind.dropLevel}
             onDragStart={dragStart} onDragEnd={dragEnd}>
             <button type="button" class="list-row" title={row.bind.text} aria-current={row.bind.current}
               onClick={props.jump.with(row.bind.index)}>
-              <span class="list-row-label">{row.bind.text}</span>
+              <span present={row.bind.editing.not()} class="list-row-label">{row.bind.text}</span>
+              <input present={row.bind.editing} type="text" class="list-row-input" aria-label="見出し" />
             </button>
             <button type="button" class="icon-button bar-button outline-toggle" aria-label="見出しを開閉" aria-expanded={row.bind.expanded}
               hidden={row.bind.expanded.not()} onClick={props.toggle.with(row.bind.index)}>{icon("chevronDown")}</button>

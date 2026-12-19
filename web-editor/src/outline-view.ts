@@ -1,6 +1,7 @@
 import { MapMode, type ChangeDesc, type ChangeSet, type EditorState } from "@codemirror/state";
 import type { ViewUpdate } from "@codemirror/view";
 import { EditorView } from "@codemirror/view";
+import { headingMoves } from "./outline-drop.ts";
 import type { outlineStore } from "./store/outline.ts";
 import type { RowStyle } from "./note.ts";
 import { lineStyle, modeOf, note, setMode, setNote } from "./note.ts";
@@ -63,7 +64,11 @@ export function patchHeadings(headings: Heading[], changes: ChangeSet, state: Ed
 /** 道具の置き場(どのパネルにアウトラインがあるか)は、呼び出し側が渡す。 */
 export interface OutlinePlacement { panel(): "left" | "right" | "bottom"; subscribe(listener: () => void): void }
 
-export function installOutlineView(editor: () => EditorView, actions: typeof outlineStore.actions, placement: OutlinePlacement) {
+/** 右クリックメニューを出す(ネイティブメニューは呼び出し側が持つ)。 */
+export interface HeadingMenu { up: boolean; down: boolean; promote: boolean; demote: boolean }
+
+export function installOutlineView(editor: () => EditorView, store: Pick<typeof outlineStore, "actions" | "get">, placement: OutlinePlacement) {
+  const actions = store.actions;
   const root = document.documentElement;
   // null は「数え直しが必要」。通常の編集では patchHeadings で更新する。
   let headings: Heading[] | null = null;
@@ -110,6 +115,56 @@ export function installOutlineView(editor: () => EditorView, actions: typeof out
   new MutationObserver(schedule).observe(root, { attributes: true, attributeFilter: ["data-sidebar-open", "data-right-open", "data-bottom-open"] });
   placement.subscribe(schedule);
 
+  /** 一覧の見出し index の行頭の位置。一覧の表示後に本文が変わっていれば、その分ずらす。 */
+  function positionOf(index: number) {
+    const heading = shown?.[index];
+    if (!heading) return null;
+    return shownChanges ? shownChanges.mapPos(heading.from, 1, MapMode.TrackAfter) : heading.from;
+  }
+
+  /** 一覧の行の中で見出しの名前(本文)を直接書き換える。Enter か外へ出ると確定し、Escape でやめる。 */
+  function startRename(index: number, initial: string) {
+    actions.edit(index);
+    requestAnimationFrame(() => {
+      const input = document.querySelector<HTMLInputElement>(`.outline-list li[data-index="${index}"] input`);
+      if (!input) { actions.edit(null); return; }
+      input.value = initial;
+      input.focus();
+      input.select();
+      let done = false;
+      const finish = (accept: boolean) => {
+        if (done) return;
+        done = true;
+        const value = input.value.replace(/\s*[\r\n]+\s*/g, " ").trim();
+        input.remove();
+        actions.edit(null);
+        if (accept && value && value !== initial) rename(index, value);
+        else editor().focus();
+      };
+      input.addEventListener("keydown", event => {
+        event.stopPropagation();
+        if (event.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
+        event.preventDefault();
+        finish(event.key === "Enter");
+      });
+      input.addEventListener("click", event => event.stopPropagation());
+      input.addEventListener("keyup", event => { event.stopPropagation(); if (event.key === " ") event.preventDefault(); });
+      input.addEventListener("blur", () => finish(true));
+    });
+  }
+
+  function rename(index: number, text: string) {
+    const view = editor();
+    const pos = positionOf(index);
+    if (pos === null) return;
+    const line = view.state.doc.lineAt(pos);
+    if (!isHeading(lineStyle(view.state.field(note).rows, line.from), line.from, line.text)) return;
+    view.dispatch({ changes: { from: line.from, to: line.to, insert: text } });
+    clearTimeout(timer);
+    render();
+    view.focus();
+  }
+
   return {
     refresh() {
       clearTimeout(timer);
@@ -128,6 +183,25 @@ export function installOutlineView(editor: () => EditorView, actions: typeof out
       if (!isHeading(lineStyle(view.state.field(note).rows, at), at, text)) return;
       view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "start", yMargin: 24 }) });
       view.focus();
+    },
+    /** 見出し index の右クリックメニューに出す操作(できるものだけ true)。 */
+    menuFor(index: number): HeadingMenu {
+      const { rows, nestable } = store.get();
+      const moves = headingMoves(rows, nestable, index);
+      return { up: moves.up !== null, down: moves.down !== null, promote: moves.promote, demote: moves.demote };
+    },
+    /** 右クリックメニューの操作を行う。 */
+    run(action: string, index: number) {
+      const { rows, nestable } = store.get();
+      const row = rows[index];
+      if (!row) return;
+      const rank = row.level ?? 1;
+      const moves = headingMoves(rows, nestable, index);
+      if (action === "rename") startRename(index, row.text);
+      else if (action === "up" && moves.up !== null) this.move(index, moves.up, rank);
+      else if (action === "down" && moves.down !== null) this.move(index, moves.down, rank);
+      else if (action === "promote" && moves.promote) this.move(index, index, rank - 1);
+      else if (action === "demote" && moves.demote) this.move(index, index, rank + 1);
     },
     /** 一覧の見出し source の節を、一覧の gap 番目の見出しの前(一覧の数なら末尾)へ、段階 level で移す。 */
     move(source: number, gap: number, level: number) {
