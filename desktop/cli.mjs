@@ -1,6 +1,7 @@
 // Poem 設定操作 CLI（Self-Documenting CLI）。
 // ビルド時に rolldown で単一 CJS ファイル（Resources/cli/poem.cjs）へバンドルし、
 // Resources/bin/poem から ELECTRON_RUN_AS_NODE=1 で起動される。
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -15,11 +16,11 @@ const { socketPathFor } = cliServerModule;
 
 const VERSION = manifest.version;
 
-const HELP_TEXT = `Poem 設定操作 CLI (v${VERSION})
-起動中の Poem アプリへローカルソケット経由で設定を読み書きします。
-※ 対象は設定のみ（メモ本文 Notes/*.poem は対象外）。
+const HELP_TEXT = `Poem CLI (v${VERSION})
+ファイルを開く操作や、起動中の Poem アプリの設定確認・変更を行います。
 
 使い方:
+  poem [グローバルオプション] <ファイル...>
   poem [グローバルオプション] <コマンド> [引数...]
 
 グローバルオプション:
@@ -29,6 +30,7 @@ const HELP_TEXT = `Poem 設定操作 CLI (v${VERSION})
   -v, --version       バージョンを表示
 
 コマンド:
+  open <file...>                             .poem / .md / .markdown ファイルを Poem で開く（poem <file...> と同等）
   schema                                     全設定の仕様・範囲・テーマJSON形式・コマンドID・予約キーを JSON 出力（Poem 未起動でも動作）
 
   settings get                               現在の全設定（editor / window / wallpaper / layout）を JSON 出力
@@ -52,6 +54,8 @@ const HELP_TEXT = `Poem 設定操作 CLI (v${VERSION})
   notation import <file|-> [--replace]       TSV / CSV / JSON から校正ルールを一括取り込み（--replace で全置換）
 
 例:
+  poem README.md
+  poem open ./notes/idea.poem
   poem schema
   poem settings get
   poem settings set editor.colorTheme night-reading
@@ -153,7 +157,10 @@ export function sendCliRequest(socketPath, request, timeoutMs = 5000) {
     });
     socket.on("error", error => {
       if (error.code === "ENOENT" || error.code === "ECONNREFUSED") {
-        done(reject, new Error(`起動中の Poem に接続できません (${socketPath})。Poem を起動してから再実行してください。`));
+        done(reject, Object.assign(
+          new Error(`起動中の Poem に接続できません (${socketPath})。Poem を起動してから再実行してください。`),
+          { code: "ENOTRUNNING" },
+        ));
       } else {
         done(reject, error);
       }
@@ -182,6 +189,20 @@ function readFileUtf8(filePath) {
   } catch (error) {
     return { ok: false, error: `ファイルを読み込めません (${filePath}): ${error.message}` };
   }
+}
+
+const SUBCOMMANDS = new Set(["schema", "settings", "theme", "keybindings", "notation", "open"]);
+const SUPPORTED_EXT = /\.(?:poem|md|markdown)$/i;
+
+function fileFormatOf(filePath) {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === ".poem") return "poem";
+  if (ext === ".md" || ext === ".markdown") return "markdown";
+  return null;
+}
+
+function isLikelyFileArg(arg) {
+  return arg.includes("/") || arg.includes("\\") || SUPPORTED_EXT.test(arg) || fs.existsSync(arg);
 }
 
 export async function runCli(argv, env = process.env) {
@@ -234,6 +255,65 @@ export async function runCli(argv, env = process.env) {
     printJson(response.result);
     return 0;
   }
+
+  async function openFiles(rawPaths) {
+    if (!rawPaths.length) return fail("使い方: poem open <file...>（または poem <file...>）");
+    const resolved = [];
+    for (const raw of rawPaths) {
+      if (!raw) return fail("ファイルパスが空です");
+      const target = path.resolve(raw);
+      let stat;
+      try {
+        stat = fs.statSync(target);
+      } catch (error) {
+        if (error.code === "ENOENT") return fail(`ファイルが見つかりません: ${raw}`);
+        return fail(`ファイルを確認できません (${raw}): ${error.message}`);
+      }
+      if (stat.isDirectory()) return fail(`ディレクトリは開けません: ${raw}`);
+      if (!stat.isFile()) return fail(`通常のファイル以外は開けません: ${raw}`);
+      const format = fileFormatOf(target);
+      if (!format) {
+        return fail(`対応していないファイル形式です: ${raw}（.poem / .md / .markdown のみ）`);
+      }
+      let real;
+      try {
+        real = fs.realpathSync(target);
+      } catch (error) {
+        return fail(`ファイルの実体を確認できません (${raw}): ${error.message}`);
+      }
+      if (fileFormatOf(real) !== format) {
+        return fail(`対応していないファイル形式です: ${raw}（実体の拡張子が一致しません）`);
+      }
+      resolved.push(target);
+    }
+    try {
+      const response = await sendCliRequest(socketPath, { command: "app.openFiles", args: { paths: resolved } });
+      if (!response.ok) return fail(response.error || "ファイルを開けませんでした", response.problems);
+      printJson(response.result);
+      return 0;
+    } catch (error) {
+      if (error.code === "ENOTRUNNING" && !socketOverride && !userDataOverride && env.POEM_APP_BIN && fs.existsSync(env.POEM_APP_BIN)) {
+        const launchEnv = { ...env };
+        delete launchEnv.ELECTRON_RUN_AS_NODE;
+        delete launchEnv.POEM_APP_BIN;
+        const launched = await new Promise(resolve => {
+          const child = spawn(env.POEM_APP_BIN, resolved, { detached: true, stdio: "ignore", env: launchEnv });
+          child.once("error", spawnErr => resolve({ ok: false, error: spawnErr.message }));
+          child.once("spawn", () => {
+            child.unref();
+            resolve({ ok: true });
+          });
+        });
+        if (!launched.ok) return fail(`Poem を起動できませんでした: ${launched.error}`);
+        printJson({ opened: resolved, launched: true });
+        return 0;
+      }
+      return fail(error.message);
+    }
+  }
+
+  if (group === "open") return openFiles(rest.slice(1));
+  if (!SUBCOMMANDS.has(group) && isLikelyFileArg(group)) return openFiles(rest);
 
   if (group === "settings") {
     if (action === "get") return call("settings.get");
@@ -359,7 +439,7 @@ export async function runCli(argv, env = process.env) {
     return fail(`不明な notation サブコマンド: ${action || "(なし)"} (list / add / remove / import)`);
   }
 
-  return fail(`不明なコマンドです: ${group}（poem --help で一覧を確認してください）`);
+  return fail(`不明なコマンドまたはファイルが見つかりません: ${group}（poem --help で一覧を確認してください）`);
 }
 
 const isMain = process.argv[1] && (

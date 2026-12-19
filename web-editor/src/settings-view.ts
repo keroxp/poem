@@ -6,6 +6,7 @@ export const settingsTabList = [
   { name: "window", label: "ウィンドウ" },
   { name: "shortcuts", label: "キーボードショートカット" },
   { name: "proofreading", label: "校正" },
+  { name: "integrations", label: "外部連携" },
 ] as const;
 
 export interface SettingsState {
@@ -17,6 +18,7 @@ export interface SettingsState {
   windowHidden: boolean;
   shortcutsHidden: boolean;
   proofreadingHidden: boolean;
+  integrationsHidden: boolean;
 }
 
 export function settingsState(tab: string, session: number): SettingsState {
@@ -25,5 +27,6 @@ export function settingsState(tab: string, session: number): SettingsState {
     tabs: settingsTabList.map(item => ({ ...item, id: `settings-tab-${item.name}`, controls: `settings-panel-${item.name}`, selected: item.name === tab, tabIndex: item.name === tab ? 0 : -1 })),
     designHidden: tab !== "design", windowHidden: tab !== "window",
     shortcutsHidden: tab !== "shortcuts", proofreadingHidden: tab !== "proofreading",
+    integrationsHidden: tab !== "integrations",
   };
 }

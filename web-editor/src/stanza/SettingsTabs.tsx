@@ -2,11 +2,12 @@ import { css, defineEach, defineHandler, defineRef, defineStore, html, type Prop
 import type { SettingsTabsOptions } from "@/settings-tabs.ts";
 import { settingsStore } from "@/store/settings.ts";
 import { DesignPanel } from "./DesignPanel.tsx";
+import { IntegrationsPanel } from "./IntegrationsPanel.tsx";
 import { ProofreadingPanel } from "./ProofreadingPanel.tsx";
 import { ShortcutsPanel } from "./ShortcutsPanel.tsx";
 import { WindowPanel } from "./WindowPanel.tsx";
 
-/** 設定ダイアログの本体。タブの選択と、4つのタブの中身を置く。 */
+/** 設定ダイアログの本体。タブの選択と、各タブの中身を置く。 */
 export const SettingsTabs = (props: Props<SettingsTabsOptions>): StanzaDefinition => {
   const panel = defineStore(settingsStore);
   const tab = defineRef("button");
@@ -38,6 +39,10 @@ export const SettingsTabs = (props: Props<SettingsTabsOptions>): StanzaDefinitio
         <div class="settings-proofreading" role="tabpanel" id="settings-panel-proofreading" aria-labelledby="settings-tab-proofreading"
           data-settings-panel="proofreading" hidden={panel.bind.proofreadingHidden}>
           <ProofreadingPanel />
+        </div>
+        <div class="settings-integrations" role="tabpanel" id="settings-panel-integrations" aria-labelledby="settings-tab-integrations"
+          data-settings-panel="integrations" hidden={panel.bind.integrationsHidden}>
+          <IntegrationsPanel desktop={props.bind.desktop} />
         </div>
       </div>,
     ),

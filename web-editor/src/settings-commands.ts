@@ -36,3 +36,8 @@ export const windowCommands = {
   remove: createCommand("window-remove"),
   center: createCommand("window-center"),
 };
+
+export const integrationsCommands = {
+  install: createCommand("integrations-install"),
+  uninstall: createCommand("integrations-uninstall"),
+};

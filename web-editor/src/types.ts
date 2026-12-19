@@ -56,10 +56,21 @@ export interface CliResponse {
   problems?: string[];
 }
 
+export interface CliInstallStatus {
+  available: boolean;
+  installed: boolean;
+  state: "installed" | "other-poem" | "conflict" | "not-installed" | "unavailable";
+  targetPath: string;
+  sourcePath: string;
+  currentTarget: string | null;
+  reason?: string;
+}
+
 export interface PoemDesktop {
   onUpdateStatus?(listener: (status: UpdateStatus) => void): void;
   updateAction?(phase: UpdateStatus["phase"]): void;
   platform: string;
+  cli?(command: "status" | "install" | "uninstall"): Promise<CliInstallStatus>;
   onCliRequest?(handler: (request: CliRequest) => Promise<CliResponse> | CliResponse): void;
   wallpaper?(command: "list"): Promise<WallpaperCollection>;
   wallpaper?(command: "add", bytes: Uint8Array, type: string, name: string): Promise<WallpaperItem>;

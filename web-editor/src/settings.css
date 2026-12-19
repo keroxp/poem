@@ -578,5 +578,54 @@
 .proofreading-list .list-row-action:enabled:hover { color: var(--error); }
 .proofreading-footer { display: flex; flex-wrap: wrap; gap: 8px; }
 
+.settings-integrations { display: grid; gap: 12px; padding: 14px 20px 22px; font-size: 0.875rem; }
+.integrations-section {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  margin: 0;
+  border: var(--theme-border-width) solid var(--border);
+  border-radius: var(--theme-panel-radius);
+  padding: 10px 12px 14px;
+}
+.integrations-section legend { padding-inline: 4px; font-weight: 650; }
+.integrations-help { margin: 0; color: var(--muted); line-height: 1.5; }
+.integrations-help code, .integrations-current code, .integrations-examples code, .integrations-path {
+  font-family: var(--editor-system-mono);
+  font-size: 0.8125rem;
+}
+.integrations-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.integrations-state {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: var(--theme-border-width) solid var(--border);
+  border-radius: var(--theme-control-radius);
+  background: var(--surface);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.integrations-state[data-kind="installed"] { border-color: var(--accent); color: var(--accent); }
+.integrations-state[data-kind="warning"] { border-color: var(--error); color: var(--error); }
+.integrations-path { color: var(--muted); overflow-wrap: anywhere; }
+.integrations-current { margin: 0; font-size: 0.8125rem; color: var(--muted); overflow-wrap: anywhere; }
+.integrations-current[hidden] { display: none; }
+.integrations-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.integrations-actions button[hidden] { display: none; }
+.integrations-status { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8125rem; }
+.integrations-status[data-failed="true"] { color: var(--error); }
+.integrations-status[hidden] { display: none; }
+.integrations-examples {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--theme-control-radius);
+  background: var(--surface);
+}
+.integrations-examples-title { margin: 0; font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+.integrations-examples ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.integrations-examples li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.integrations-examples li span { font-size: 0.8125rem; color: var(--muted); }
+
 /* モーダルの設定画面はウィンドウ上端のドラッグ領域と重なっても操作できるようにする。 */
 #editor-settings, #editor-settings * { -webkit-app-region: no-drag; }

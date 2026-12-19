@@ -17,7 +17,7 @@ import { notationRules } from "./notation-config.ts";
 import { createThemeSettings } from "./theme-settings.ts";
 
 const tabKey = "poem-settings-tab";
-const tabNames = ["design", "window", "shortcuts", "proofreading"];
+const tabNames = ["design", "window", "shortcuts", "proofreading", "integrations"];
 
 export function installEditorSettings(view: Pick<EditorView, "focus" | "requestMeasure">, desktop: PoemDesktop, bindings: ReturnType<typeof createBindings>,
   { onBackdropChange = () => {}, layout }: { onBackdropChange?: (active: boolean) => void; layout?: CliLayoutTarget } = {}) {
@@ -45,7 +45,7 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
 
   // 設定ダイアログ(SettingsDialog スタンザ)。開閉は settingsDialogHooks で行い、中身は初めて開くときに載る。
   root.mount(SettingsDialog, document.body, { props: {
-    theme, wallpaper, background, bindings,
+    theme, wallpaper, background, bindings, desktop,
     selected(tab) {
       lastTab = tab;
       try { localStorage.setItem(tabKey, tab); } catch { /* この起動中は保持する。 */ }

@@ -16,4 +16,4 @@ else
   echo "Error: Poem executable not found relative to $RESOURCES" >&2
   exit 1
 fi
-exec env ELECTRON_RUN_AS_NODE=1 "$APP_BIN" "$RESOURCES/cli/poem.cjs" "$@"
+exec env ELECTRON_RUN_AS_NODE=1 POEM_APP_BIN="$APP_BIN" "$APP_BIN" "$RESOURCES/cli/poem.cjs" "$@"

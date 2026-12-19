@@ -45,7 +45,7 @@ export const SettingsDialog = (props: Props<SettingsTabsOptions>): StanzaDefinit
           <option value="Menlo"></option><option value="Consolas"></option>
         </datalist>
         <SettingsTabs present={state.bind.shown} theme={props.bind.theme} wallpaper={props.bind.wallpaper} background={props.bind.background}
-          bindings={props.bind.bindings} selected={props.selected} />
+          bindings={props.bind.bindings} desktop={props.bind.desktop} selected={props.selected} />
       </dialog>,
     ),
     connect: ({ use }) => {

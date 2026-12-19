@@ -333,6 +333,22 @@ export function installDevDesktop() {
       };
     },
     wallpaper: devWallpaper,
+    cli: (() => {
+      let installed = false;
+      const make = () => ({
+        available: true,
+        installed,
+        state: installed ? "installed" as const : "not-installed" as const,
+        targetPath: "/usr/local/bin/poem",
+        sourcePath: "/Applications/Poem.app/Contents/Resources/bin/poem",
+        currentTarget: installed ? "/Applications/Poem.app/Contents/Resources/bin/poem" : null,
+      });
+      return async (command: "status" | "install" | "uninstall") => {
+        if (command === "install") installed = true;
+        else if (command === "uninstall") installed = false;
+        return make();
+      };
+    })(),
     platform: /Mac/.test(navigator.platform) ? "darwin" : /Win/.test(navigator.platform) ? "win32" : "linux",
     setOutlineShortcuts() {},
     setViewMenu() {},

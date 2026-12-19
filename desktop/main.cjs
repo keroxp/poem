@@ -1,9 +1,10 @@
 const { randomUUID } = require("node:crypto");
-const { existsSync, readdirSync } = require("node:fs");
+const { existsSync, readdirSync, realpathSync, statSync } = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, shell } = require("electron");
 
+const { CliInstaller } = require("./cli-install.cjs");
 const { CliServer } = require("./cli-server.cjs");
 const { ExternalFiles, externalFormat } = require("./external-files.cjs");
 const { Notes } = require("./notes.cjs");
@@ -130,6 +131,45 @@ function registerCliServer() {
   });
 
   const server = new CliServer(app.getPath("userData"), request => {
+    if (request.command === "app.openFiles") {
+      const paths = Array.isArray(request.args?.paths) ? request.args.paths : [];
+      if (!paths.length) return Promise.resolve({ ok: false, error: "開くファイルを指定してください" });
+      const resolved = [];
+      for (const raw of paths) {
+        if (typeof raw !== "string" || !raw) return Promise.resolve({ ok: false, error: "不正なファイルパスです" });
+        const target = path.resolve(raw);
+        let stat;
+        try {
+          stat = statSync(target);
+        } catch (error) {
+          if (error.code === "ENOENT") return Promise.resolve({ ok: false, error: `ファイルが見つかりません: ${target}` });
+          return Promise.resolve({ ok: false, error: `ファイルを確認できません: ${target}` });
+        }
+        if (stat.isDirectory()) return Promise.resolve({ ok: false, error: `ディレクトリは開けません: ${target}` });
+        if (!stat.isFile()) return Promise.resolve({ ok: false, error: `通常のファイル以外は開けません: ${target}` });
+        const format = externalFormat(target);
+        if (!format) {
+          return Promise.resolve({ ok: false, error: `対応していないファイル形式です: ${target}（.poem / .md / .markdown のみ）` });
+        }
+        let real;
+        try {
+          real = realpathSync(target);
+        } catch {
+          return Promise.resolve({ ok: false, error: `ファイルの実体を確認できません: ${target}` });
+        }
+        if (externalFormat(real) !== format) {
+          return Promise.resolve({ ok: false, error: `対応していないファイル形式です: ${target}（実体の拡張子が一致しません）` });
+        }
+        resolved.push(target);
+      }
+      for (const target of resolved) queueOpenFile(target);
+      if (!editorWindow) createWindow();
+      else {
+        if (editorWindow.isMinimized()) editorWindow.restore();
+        editorWindow.focus();
+      }
+      return Promise.resolve({ ok: true, result: { opened: resolved } });
+    }
     if (!editorWindow || !rendererReady || editorWindow.webContents.isDestroyed()) {
       return Promise.resolve({ ok: false, error: "Poem のウィンドウが開いていません" });
     }
@@ -142,6 +182,23 @@ function registerCliServer() {
       pending.set(id, { resolve, timer });
       editorWindow.webContents.send("cli-request", id, request);
     });
+  });
+
+  const cliSource = app.isPackaged
+    ? path.join(process.resourcesPath, "bin", process.platform === "win32" ? "poem.cmd" : "poem")
+    : "";
+  const installer = new CliInstaller({ sourcePath: cliSource });
+  const cliOps = {
+    status: () => installer.status(),
+    install: () => installer.install(),
+    uninstall: () => installer.uninstall(),
+  };
+  let cliPending = Promise.resolve();
+  ipcMain.handle("cli-install", (event, command) => {
+    if (!fromEditor(event) || !Object.hasOwn(cliOps, command)) throw new Error("Invalid CLI install request");
+    const op = cliPending.then(() => cliOps[command]());
+    cliPending = op.catch(() => {});
+    return op;
   });
 
   server.start().catch(error => console.error("Could not start CLI server", error));
