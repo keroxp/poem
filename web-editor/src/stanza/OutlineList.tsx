@@ -11,16 +11,12 @@ export const OutlineList = (props: Props<{ jump(index: number): void; toggle(ind
   // 持っている行・落とす線・落とし先のグループの枠は、store の行に持たせる。
   const dragType = "application/x-poem-heading";
   const noDrag = { sources: [] as number[], gap: null, level: 1 };
-  const indent = 12;
   const indexOf = (key: string | undefined) => (key === undefined ? null : Number.parseInt(key, 10));
-  /** 横の位置から入れたい階層を求める。見出し1の文字の左端を1、1段下がるごとに indent だけ右。 */
-  const levelAt = (event: DragEvent) => {
-    const list = event.currentTarget as Element | null;
-    const first = list?.querySelector("li");
-    if (!list || !first) return 1;
-    const pad = Number.parseFloat(getComputedStyle(list).getPropertyValue("--list-row-pad")) || 9;
-    return Math.round((event.clientX - first.getBoundingClientRect().left - pad) / indent) + 1;
-  };
+  // 階層は、ドラッグを始めたときの階層からの、横に動いた量で決める(位置そのものではない)。
+  // 右手でマウスを上へ動かすと自然に右へ流れるので、1段ごとに大きく動かすまで変えない。左右とも同じ量にする。
+  const step = 24;
+  let startX = 0, startLevel = 1;
+  const levelAt = (event: DragEvent) => startLevel + Math.trunc((event.clientX - startX) / step);
   const dragStart = defineHandler<DragEvent>(({ use }, event) => {
     const index = indexOf(use(rows).keyOf(event));
     if (index === null || !event.dataTransfer) return;
@@ -31,6 +27,10 @@ export const OutlineList = (props: Props<{ jump(index: number): void; toggle(ind
     const sources = selection.includes(index) ? selection : [index];
     if (!selection.includes(index)) use(outline).actions.choose(index, "set");
     use(outline).actions.drag({ sources, gap: null, level: 1 });
+    const { rows: starting } = use(outline).get();
+    const first = sectionRoots(starting, sources)[0];
+    startX = event.clientX;
+    startLevel = first === undefined ? 1 : starting[first]!.level ?? 1;
     if (sources.length > 1) {
       // 複数をつかんでいるとわかるよう、見出しの数を付けたドラッグ中の画像に差し替える。
       const { rows: all } = use(outline).get();
