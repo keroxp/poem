@@ -1,11 +1,13 @@
-import { defineCommand, defineState, defineStore, html, type Props, type StanzaDefinition } from "poetic";
+import { defineCommand, defineContext, defineState, defineStore, html, watch, type StanzaDefinition } from "poetic";
 import { integrationsViewState } from "@/integrations-view.ts";
 import { integrationsCommands } from "@/settings-commands.ts";
+import { settingsContext } from "@/settings-tabs.ts";
 import { settingsStore } from "@/store/settings.ts";
-import type { CliInstallStatus, PoemDesktop } from "@/types.ts";
+import type { CliInstallStatus } from "@/types.ts";
 
 /** 設定の「外部連携」タブ。poem コマンド（CLI）の PATH インストールとアンインストールを行う。 */
-export const IntegrationsPanel = (props: Props<{ desktop: PoemDesktop }>): StanzaDefinition => {
+export const IntegrationsPanel = (): StanzaDefinition => {
+  const ctx = defineContext(settingsContext);
   const [view, viewActions] = defineState(integrationsViewState(null, true), {
     update: (_, next: ReturnType<typeof integrationsViewState>) => next,
   });
@@ -47,7 +49,7 @@ export const IntegrationsPanel = (props: Props<{ desktop: PoemDesktop }>): Stanz
     connect: ({ use, signal }) => {
       let lastStatus: CliInstallStatus | null = null;
       let busy = false;
-      const desktop = use(props).desktop;
+      const desktop = use(ctx).desktop;
 
       function render(message = "", failed = false) {
         use(viewActions).update(integrationsViewState(lastStatus, busy, message, failed));
@@ -98,20 +100,14 @@ export const IntegrationsPanel = (props: Props<{ desktop: PoemDesktop }>): Stanz
       use(uninstall).handle(() => { void act("uninstall"); }, { signal });
 
       // ダイアログを開き直すたび、またはこのタブを選んだときに最新状態を確認する。
-      let seenSession = use(settings).get().session;
-      let seenTab = use(settings).get().tab;
-      use(settings).subscribe(() => {
-        const current = use(settings).get();
-        if (current.session !== seenSession || (current.tab === "integrations" && seenTab !== "integrations")) {
-          seenSession = current.session;
-          seenTab = current.tab;
-          void refresh();
-        } else {
-          seenTab = current.tab;
-        }
-      }, { signal });
-
-      void refresh();
+      watch(
+        use(settings),
+        s => ({ session: s.session, active: s.tab === "integrations" }),
+        (next, prev) => {
+          if (!prev || next.session !== prev.session || (next.active && !prev.active)) void refresh();
+        },
+        { signal, immediate: true, equals: (a, b) => a.session === b.session && a.active === b.active },
+      );
     },
   };
 };

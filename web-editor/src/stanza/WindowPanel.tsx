@@ -1,25 +1,22 @@
-import { defineCommand, defineDerived, defineEach, defineHandler, defineRef, defineState, defineStore, html, type Props, type StanzaDefinition } from "poetic";
+import { defineCommand, defineContext, defineEach, defineHandler, defineRef, defineState, defineStore, html, type Props, type StanzaDefinition } from "poetic";
 import { readFileInputs } from "./file-input.ts";
 import { icon } from "./icon.ts";
 import { windowCommands } from "@/settings-commands.ts";
-import type { BackgroundSettings } from "@/background.ts";
-import { wallpaperExtensions, type WallpaperSettings } from "@/wallpaper.ts";
+import { settingsContext } from "@/settings-tabs.ts";
+import { wallpaperExtensions } from "@/wallpaper.ts";
 import { draggedPosition, positionGap, type SlideshowOrder, type SlideshowUnit } from "@/window-view.ts";
 import { windowStore } from "@/store/window.ts";
 
 const wallpaperTypes = wallpaperExtensions.map(extension => `.${extension}`).join(",");
 const dragType = "application/x-poem-wallpaper";
 
-/** 設定の「ウィンドウ」タブ。壁紙と背景の設定の保存は、props で受け取る wallpaper.ts と background.ts が持つ。 */
-export const WindowPanel = (props: Props<{
-  hidden: boolean;
-  wallpaper: WallpaperSettings;
-  background: BackgroundSettings;
-}>): StanzaDefinition => {
+/** 設定の「ウィンドウ」タブ。壁紙と背景の設定の保存は、context で受け取る wallpaper.ts と background.ts が持つ。 */
+export const WindowPanel = (props: Props<{ hidden: boolean }>): StanzaDefinition => {
+  const ctx = defineContext(settingsContext);
   const panel = defineStore(windowStore);
   const fileInput = defineRef("input");
   const gallery = defineRef("div");
-  const chooseWallpapers = defineHandler(({ use }) => readFileInputs(use(fileInput), files => use(props).wallpaper.addFiles(files)));
+  const chooseWallpapers = defineHandler(({ use }) => readFileInputs(use(fileInput), files => use(ctx).wallpaper.addFiles(files)));
   const selectItem = defineCommand(windowCommands.select);
   const prev = defineCommand(windowCommands.prev);
   const next = defineCommand(windowCommands.next);
@@ -35,18 +32,21 @@ export const WindowPanel = (props: Props<{
   const slideshowInterval = defineRef("input");
   const slideshowUnit = defineRef("select");
   const slideshowOrder = defineRef("select");
-  const setToggle = defineHandler(({ use }) => use(props).wallpaper.setEnabled(use(toggle).checked));
-  const setTransparency = defineHandler(({ use }) => use(props).background.setTransparency(Number(use(transparency).value)));
-  const setFit = defineHandler(({ use }) => use(props).wallpaper.setFit(use(fit).value));
-  const setX = defineHandler(({ use }) => use(props).wallpaper.setX(Number(use(x).value)));
-  const setY = defineHandler(({ use }) => use(props).wallpaper.setY(Number(use(y).value)));
-  const setSlideshowEnabled = defineHandler(({ use }) => use(props).wallpaper.setSlideshowEnabled(use(slideshowEnabled).checked));
+  const setToggle = defineHandler(({ use }) => use(ctx).wallpaper.setEnabled(use(toggle).checked));
+  const setTransparency = defineHandler(({ use }) => use(ctx).background.setTransparency(Number(use(transparency).value)));
+  const setFit = defineHandler(({ use }) => use(ctx).wallpaper.setFit(use(fit).value));
+  const setX = defineHandler(({ use }) => use(ctx).wallpaper.setX(Number(use(x).value)));
+  const setY = defineHandler(({ use }) => use(ctx).wallpaper.setY(Number(use(y).value)));
+  const setSlideshowEnabled = defineHandler(({ use }) => use(ctx).wallpaper.setSlideshowEnabled(use(slideshowEnabled).checked));
   const setSlideshowInterval = defineHandler(({ use }) => {
-    const value = Number(use(slideshowInterval).value);
-    if (Number.isFinite(value)) use(props).wallpaper.setSlideshowInterval(value);
+    const field = use(slideshowInterval);
+    const value = Number(field.value);
+    if (Number.isFinite(value)) use(ctx).wallpaper.setSlideshowInterval(value);
+    const normalized = String(use(panel).get().slideshowInterval);
+    if (field.value !== normalized) field.value = normalized;
   });
-  const setSlideshowUnit = defineHandler(({ use }) => use(props).wallpaper.setSlideshowUnit(use(slideshowUnit).value as SlideshowUnit));
-  const setSlideshowOrder = defineHandler(({ use }) => use(props).wallpaper.setSlideshowOrder(use(slideshowOrder).value as SlideshowOrder));
+  const setSlideshowUnit = defineHandler(({ use }) => use(ctx).wallpaper.setSlideshowUnit(use(slideshowUnit).value as SlideshowUnit));
+  const setSlideshowOrder = defineHandler(({ use }) => use(ctx).wallpaper.setSlideshowOrder(use(slideshowOrder).value as SlideshowOrder));
 
   const items = defineEach(panel, state => state.items, item => item.id);
 
@@ -69,7 +69,7 @@ export const WindowPanel = (props: Props<{
     if (!key) return;
     event.preventDefault();
     event.stopPropagation();
-    use(props).wallpaper.openItemMenu(key);
+    use(ctx).wallpaper.openItemMenu(key);
   });
 
   const thumbKeyDown = defineHandler<KeyboardEvent>(({ use }, event) => {
@@ -77,7 +77,7 @@ export const WindowPanel = (props: Props<{
     const key = use(items).keyOf(event);
     if (!key) return;
     event.preventDefault();
-    void use(props).wallpaper.remove(key).catch(console.error);
+    void use(ctx).wallpaper.remove(key).catch(console.error);
   });
 
   const thumbDragStart = defineHandler<DragEvent>(({ use }, event) => {
@@ -113,7 +113,7 @@ export const WindowPanel = (props: Props<{
     const after = element ? afterOf(element.getBoundingClientRect(), event) : false;
     use(dndActions).clear();
     use(panel).actions.drag({ draggingId: null, dropTarget: null, dropAfter: false });
-    void use(props).wallpaper.reorder(draggingId, key, after).catch(console.error);
+    void use(ctx).wallpaper.reorder(draggingId, key, after).catch(console.error);
   });
 
   const thumbDragEnd = defineHandler(({ use }) => {
@@ -149,7 +149,7 @@ export const WindowPanel = (props: Props<{
     event.preventDefault();
     use(dndActions).fileDrop(false);
     const files = event.dataTransfer?.files ? Array.from(event.dataTransfer.files) : [];
-    if (files.length) void use(props).wallpaper.addFiles(files).catch(console.error);
+    if (files.length) void use(ctx).wallpaper.addFiles(files).catch(console.error);
   });
 
   // プレビューをドラッグして位置を動かす。余白のある向きだけ動く。
@@ -157,13 +157,12 @@ export const WindowPanel = (props: Props<{
   const [pointer, actions] = defineState({ gesture: null as Gesture | null }, {
     set: (_, gesture: Gesture | null) => ({ gesture }),
   });
-  const drag = defineDerived(pointer, state => ({ dragging: state.gesture !== null }));
   const finish = defineHandler<PointerEvent>(({ use }, event) => {
     const { gesture } = use(pointer).get();
     if (!gesture || gesture.id !== event.pointerId) return;
     use(actions).set(null);
     if (use(preview).hasPointerCapture(event.pointerId)) use(preview).releasePointerCapture(event.pointerId);
-    use(props).wallpaper.commitPosition();
+    use(ctx).wallpaper.commitPosition();
   });
   const start = defineHandler<PointerEvent>(({ use }, event) => {
     const state = use(panel).get();
@@ -179,7 +178,7 @@ export const WindowPanel = (props: Props<{
   const move = defineHandler<PointerEvent>(({ use }, event) => {
     const { gesture } = use(pointer).get();
     if (!gesture || gesture.id !== event.pointerId) return;
-    use(props).wallpaper.previewPosition(
+    use(ctx).wallpaper.previewPosition(
       draggedPosition(gesture.startX, event.clientX - gesture.x, gesture.gapX),
       draggedPosition(gesture.startY, event.clientY - gesture.y, gesture.gapY));
   });
@@ -191,7 +190,7 @@ export const WindowPanel = (props: Props<{
           <fieldset class="wallpaper-settings"><legend>壁紙</legend>
             <div class="wallpaper-header">
               <label class="wallpaper-toggle">
-                <input ref={toggle} onChange={setToggle} type="checkbox" disabled={panel.bind.toggleDisabled} />壁紙を表示する
+                <input ref={toggle} onChange={setToggle} type="checkbox" checked={panel.bind.enabled} disabled={panel.bind.toggleDisabled} />壁紙を表示する
               </label>
               <span class="wallpaper-count" hidden={panel.bind.countHidden}>{panel.bind.countText}</span>
             </div>
@@ -219,7 +218,7 @@ export const WindowPanel = (props: Props<{
             <p class="wallpaper-hint" hidden={panel.bind.hintHidden}>ドラッグで順番を変更・右クリックで削除できます。</p>
             <div class="wallpaper-options" hidden={panel.bind.previewHidden}>
               <label>表示方法
-                <select ref={fit} onChange={setFit} disabled={panel.bind.fitDisabled}>
+                <select ref={fit} onChange={setFit} value={panel.bind.fit} disabled={panel.bind.fitDisabled}>
                   <option value="cover">画面いっぱいに広げる</option>
                   <option value="contain">画像全体を表示</option>
                 </select>
@@ -232,17 +231,17 @@ export const WindowPanel = (props: Props<{
                 <summary>{icon("chevronRight")}透明度と位置の微調整</summary>
                 <label>透明度
                   <input ref={transparency} onInput={setTransparency} type="range" min="0" max="100" step="1"
-                    aria-valuetext={panel.bind.transparencyText} disabled={panel.bind.transparencyDisabled} />
+                    value={panel.bind.transparency} aria-valuetext={panel.bind.transparencyText} disabled={panel.bind.transparencyDisabled} />
                   <span aria-hidden="true">{panel.bind.transparencyText}</span>
                 </label>
                 <label>横位置
                   <input ref={x} onInput={setX} type="range" min="0" max="100" step="1"
-                    aria-valuetext={panel.bind.xText} disabled={panel.bind.xDisabled} />
+                    value={panel.bind.x} aria-valuetext={panel.bind.xText} disabled={panel.bind.xDisabled} />
                   <span aria-hidden="true">{panel.bind.xText}</span>
                 </label>
                 <label>縦位置
                   <input ref={y} onInput={setY} type="range" min="0" max="100" step="1"
-                    aria-valuetext={panel.bind.yText} disabled={panel.bind.yDisabled} />
+                    value={panel.bind.y} aria-valuetext={panel.bind.yText} disabled={panel.bind.yDisabled} />
                   <span aria-hidden="true">{panel.bind.yText}</span>
                 </label>
               </details>
@@ -252,21 +251,21 @@ export const WindowPanel = (props: Props<{
           </fieldset>
           <fieldset class="slideshow-settings"><legend>スライドショー</legend>
             <label class="wallpaper-toggle">
-              <input ref={slideshowEnabled} onChange={setSlideshowEnabled} type="checkbox" disabled={panel.bind.slideshowDisabled} />自動で切り替える
+              <input ref={slideshowEnabled} onChange={setSlideshowEnabled} type="checkbox" checked={panel.bind.slideshowEnabled} disabled={panel.bind.slideshowDisabled} />自動で切り替える
             </label>
             <label>切り替え間隔
               <span class="slideshow-interval">
                 <input ref={slideshowInterval} onChange={setSlideshowInterval} type="number"
-                  min={panel.bind.slideshowIntervalMin} max={panel.bind.slideshowIntervalMax} step="1"
+                  value={panel.bind.slideshowInterval} min={panel.bind.slideshowIntervalMin} max={panel.bind.slideshowIntervalMax} step="1"
                   aria-label="切り替え間隔の数値" disabled={panel.bind.slideshowFieldsDisabled} />
-                <select ref={slideshowUnit} onChange={setSlideshowUnit} aria-label="切り替え間隔の単位" disabled={panel.bind.slideshowFieldsDisabled}>
+                <select ref={slideshowUnit} onChange={setSlideshowUnit} value={panel.bind.slideshowUnit} aria-label="切り替え間隔の単位" disabled={panel.bind.slideshowFieldsDisabled}>
                   <option value="seconds">秒</option>
                   <option value="minutes">分</option>
                 </select>
               </span>
             </label>
             <label>順番
-              <select ref={slideshowOrder} onChange={setSlideshowOrder} disabled={panel.bind.slideshowFieldsDisabled}>
+              <select ref={slideshowOrder} onChange={setSlideshowOrder} value={panel.bind.slideshowOrder} disabled={panel.bind.slideshowFieldsDisabled}>
                 <option value="sequential">登録順</option>
                 <option value="random">ランダム</option>
               </select>
@@ -277,7 +276,7 @@ export const WindowPanel = (props: Props<{
           <img ref={preview} onPointerDown={start} onPointerMove={move} onPointerUp={finish}
             onPointerCancel={finish} onLostPointerCapture={finish}
             class="wallpaper-preview" src={panel.bind.previewSrc} alt="壁紙の位置プレビュー" draggable="false"
-            hidden={panel.bind.previewHidden} data-movable={panel.bind.movable} data-dragging={drag.bind.dragging} />
+            hidden={panel.bind.previewHidden} data-movable={panel.bind.movable} data-dragging={pointer.bind.gesture.is(null).not()} />
           <div class="wallpaper-preview-bar" hidden={panel.bind.previewHidden}>
             <span class="wallpaper-preview-label" title={panel.bind.activeLabel}>{panel.bind.activeLabel}</span>
             <div class="wallpaper-preview-nav">
@@ -294,31 +293,11 @@ export const WindowPanel = (props: Props<{
       </div>,
     ),
     connect: ({ use, signal }) => {
-      // defineInitial は初期値だけを設定する。操作後の値は参照経由で差分だけを反映する。
-      function writeValue(field: { value: string }, value: string | number) {
-        const text = String(value);
-        if (field.value !== text) field.value = text;
-      }
-      function write() {
-        const state = use(panel).get();
-        if (use(toggle).checked !== state.enabled) use(toggle).checked = state.enabled;
-        writeValue(use(transparency), state.transparency);
-        writeValue(use(fit), state.fit);
-        writeValue(use(x), state.x);
-        writeValue(use(y), state.y);
-        if (use(slideshowEnabled).checked !== state.slideshowEnabled) use(slideshowEnabled).checked = state.slideshowEnabled;
-        writeValue(use(slideshowInterval), state.slideshowInterval);
-        writeValue(use(slideshowUnit), state.slideshowUnit);
-        writeValue(use(slideshowOrder), state.slideshowOrder);
-      }
-      use(panel).subscribe(write, { signal });
-      write();
-
-      use(selectItem).handle(({ id }) => { void use(props).wallpaper.select(id).catch(console.error); }, { signal });
-      use(prev).handle(() => { void use(props).wallpaper.prev().catch(console.error); }, { signal });
-      use(next).handle(() => { void use(props).wallpaper.next().catch(console.error); }, { signal });
-      use(remove).handle(() => { void use(props).wallpaper.remove().catch(console.error); }, { signal });
-      use(center).handle(() => use(props).wallpaper.center(), { signal });
+      use(selectItem).handle(({ id }) => { void use(ctx).wallpaper.select(id).catch(console.error); }, { signal });
+      use(prev).handle(() => { void use(ctx).wallpaper.prev().catch(console.error); }, { signal });
+      use(next).handle(() => { void use(ctx).wallpaper.next().catch(console.error); }, { signal });
+      use(remove).handle(() => { void use(ctx).wallpaper.remove().catch(console.error); }, { signal });
+      use(center).handle(() => use(ctx).wallpaper.center(), { signal });
     },
   };
 };

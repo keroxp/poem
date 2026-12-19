@@ -1,4 +1,4 @@
-import { defineDerived, defineHandler, defineRef, defineStore, html, type Props, type StanzaDefinition } from "poetic";
+import { defineHandler, defineRef, defineStore, html, type Props, type StanzaDefinition } from "poetic";
 import { icon } from "./icon.ts";
 import type { IconName } from "@/icons.ts";
 import { hintsStore } from "@/store/hints.ts";
@@ -37,15 +37,10 @@ export const FindBar = (props: Props<{
       else run({ name: event.shiftKey ? "previous" : "next" });
     }
   });
-  const copy = defineDerived(props, p => ({
-    expanded: String(p.state.replaceOpen),
-    toggleLabel: p.state.replaceOpen ? "置換を隠す" : "置換を表示",
-    invalid: p.state.invalid ? "true" : null,
-    replaceHidden: !p.state.replaceOpen,
-  }));
+  const state = props.bind.state.bind;
   const option = (name: FindOption, title: string, glyph: IconName) => (
     <button type="button" class="find-option bar-button" data-option={name} title={title} aria-label={title}
-      aria-pressed={props.bind.state.bind[name]} onClick={props.toggleOption.with({ option: name })}>
+      aria-pressed={state[name]} onClick={props.toggleOption.with({ option: name })}>
       {icon(glyph)}
     </button>
   );
@@ -59,22 +54,23 @@ export const FindBar = (props: Props<{
     view: html(
       <div class="find-bar" role="search" onKeyDown={keydown}>
         <div class="find-row">
-          <button type="button" class="find-toggle bar-button" title={hints.bind.replaceToggle} aria-label={copy.bind.toggleLabel}
-            aria-expanded={copy.bind.expanded} onClick={props.toggleReplace}>
-            {icon("chevronRight", { present: props.bind.state.bind.replaceOpen.not() })}
-            {icon("chevronDown", { present: props.bind.state.bind.replaceOpen })}
+          <button type="button" class="find-toggle bar-button" title={hints.bind.replaceToggle}
+            aria-label={state.replaceOpen.when("置換を隠す", "置換を表示")}
+            aria-expanded={state.replaceOpen} onClick={props.toggleReplace}>
+            {icon("chevronRight", { present: state.replaceOpen.not() })}
+            {icon("chevronDown", { present: state.replaceOpen })}
           </button>
           <input ref={search} onInput={props.input} class="find-input" type="text" placeholder="検索" aria-label="検索" main-field="true" spellcheck="false"
-            aria-invalid={copy.bind.invalid} />
+            aria-invalid={state.invalid.when("true")} />
           {option("caseSensitive", "大文字と小文字を区別", "caseSensitive")}
           {option("wholeWord", "単語単位で検索", "wholeWord")}
           {option("regexp", "正規表現", "regexp")}
-          <span class="find-count" role="status" aria-live="polite">{props.bind.state.bind.count}</span>
+          <span class="find-count" role="status" aria-live="polite">{state.count}</span>
           {action("previous", hints.bind.findPrevious, null, "arrowUp")}
           {action("next", hints.bind.findNext, null, "arrowDown")}
           {action("close", "閉じる（Esc）", null, "close")}
         </div>
-        <div class="find-row find-replace-row" hidden={copy.bind.replaceHidden}>
+        <div class="find-row find-replace-row" hidden={state.replaceOpen.not()}>
           <input ref={replace} onInput={props.input} class="find-input" type="text" placeholder="置換後" aria-label="置換後の文字列" spellcheck="false" />
           {action("replace", "置換して次へ（Enter）", "置換", null)}
           {action("replace-all", hints.bind.replaceAll, "すべて置換", null)}

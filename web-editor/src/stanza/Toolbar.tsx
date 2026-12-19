@@ -1,4 +1,4 @@
-import { createCommand, defineCommand, defineDerived, defineHandler, defineRef, defineState, html, type ElementHandle, type Props, type StanzaDefinition } from "poetic";
+import { createCommand, defineCommand, defineHandler, defineRef, defineState, html, type ElementHandle, type Props, type StanzaDefinition } from "poetic";
 import type { Toggle, ToolbarState } from "@/store/toolbar.ts";
 import { icon } from "./icon.ts";
 
@@ -56,13 +56,12 @@ export const FormatButtons = (props: Props<Tools>): StanzaDefinition => ({
 export const PaneToolbar = (props: Props<Tools & { heading(pane: string, button: ElementHandle): void }>): StanzaDefinition => {
   const heading = defineRef("button");
   const toggleHeading = defineHandler(({ use }) => use(props).heading(use(props).pane, use(heading)));
-  const label = defineDerived(props, p => ({ text: "段落の種類：" + p.state.heading }));
   return {
     view: html(
       <div class="pane-toolbar-main">
         <div class="heading-tools" role="group" aria-label="段落の種類">
           <button ref={heading} type="button" class="bar-button heading-menu" aria-haspopup="menu" aria-expanded={props.bind.state.bind.expanded}
-            title="段落の種類" aria-label={label.bind.text} disabled={props.bind.state.bind.onTitle} onClick={toggleHeading}>
+            title="段落の種類" aria-label={props.bind.state.bind.heading.map(h => "段落の種類：" + h)} disabled={props.bind.state.bind.onTitle} onClick={toggleHeading}>
             <span class="heading-menu-label">{props.bind.state.bind.heading}</span>{icon("chevronDown")}
           </button>
         </div>
@@ -91,7 +90,6 @@ export const BrowserActions = (props: Props<{
     toggle: (state, name: string) => ({ open: state.open === name ? "" : name }),
     close: () => ({ open: "" }),
   });
-  const menuView = defineDerived(menus, state => ({ format: state.open === "format", outline: state.open === "outline", copy: state.open === "copy" }));
   const formatSummary = defineRef("summary");
   const outlineSummary = defineRef("summary");
   const copySummary = defineRef("summary");
@@ -119,17 +117,17 @@ export const BrowserActions = (props: Props<{
   return {
     view: html(
       <div class="editor-actions" aria-label="編集操作" ref={root} onKeyDown={escape}>
-        <details class="browser-format" open={menuView.bind.format}>
+        <details class="browser-format" open={menus.bind.open.is("format")}>
           <summary ref={formatSummary} onClick={toggleFormat}>文字装飾</summary>
           <div class="action-menu list-view">{inline.map(button)}</div>
         </details>
         {blocks.filter(item => item.name === "quote" || item.name === "code").map(button)}
-        <details class="browser-outline" open={menuView.bind.outline}>
+        <details class="browser-outline" open={menus.bind.open.is("outline")}>
           <summary ref={outlineSummary} onClick={toggleOutline}>アウトライン</summary>
           <div class="action-menu list-view">{outline.map(({ name, label }) =>
             <button type="button" class="list-row" data-action={name} onMouseDown={mouseDown} onClick={props.run.with({ name })}><span class="list-row-label">{label}</span></button>)}</div>
         </details>
-        <details class="copy-body" open={menuView.bind.copy}>
+        <details class="copy-body" open={menus.bind.open.is("copy")}>
           <summary ref={copySummary} onClick={toggleCopy}>{copy.bind.label}</summary>
           <div class="action-menu list-view">
             <button type="button" class="list-row" data-copy="markdown" onClick={copyRequest.send.with({ kind: "markdown" })}><span class="list-row-label">Markdownでコピー</span></button>

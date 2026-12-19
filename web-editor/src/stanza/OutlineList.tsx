@@ -1,9 +1,11 @@
-import { defineEach, defineHandler, defineStore, html, type Props, type StanzaDefinition } from "poetic";
+import { defineContext, defineEach, defineHandler, defineStore, html, type StanzaDefinition } from "poetic";
+import { appActionsContext } from "@/app-actions.context.ts";
 import { sectionEnd, sectionRoots } from "@/outline-drop.ts";
 import { outlineStore } from "@/store/outline.ts";
 import { icon } from "./icon.ts";
 
-export const OutlineList = (props: Props<{ jump(index: number): void; toggle(index: number): void; move(sources: number[], gap: number, level: number): void; menu(index: number): void }>): StanzaDefinition => {
+export const OutlineList = (): StanzaDefinition => {
+  const actions = defineContext(appActionsContext);
   const outline = defineStore(outlineStore);
   const rows = defineEach(outline, state => state.rows, row => `${row.index}:${row.level}:${row.text}`);
 
@@ -80,7 +82,7 @@ export const OutlineList = (props: Props<{ jump(index: number): void; toggle(ind
     if (!sources.length || gap === null) return;
     event.preventDefault();
     use(outline).actions.drag(noDrag);
-    use(props).move(sources, gap, level);
+    use(actions).outlineMove(sources, gap, level);
   });
   const dragLeave = defineHandler<DragEvent>(({ use }, event) => {
     const { sources, gap } = use(outline).get().drag;
@@ -94,7 +96,7 @@ export const OutlineList = (props: Props<{ jump(index: number): void; toggle(ind
     event.preventDefault();
     // 選んでいない見出しを右クリックしたら、その1つだけを選ぶ。選んでいるもののどれかなら、選びをそのまま使う。
     if (!use(outline).get().selection.includes(index)) use(outline).actions.choose(index, "set");
-    use(props).menu(index);
+    use(actions).outlineMenu(index);
   });
   // Command/Ctrl+クリックで選びに足す・外す、Shift+クリックで範囲を選ぶ。修飾キーなしは、選びを外してその見出しへ移る。
   const click = defineHandler<MouseEvent>(({ use }, event) => {
@@ -104,7 +106,7 @@ export const OutlineList = (props: Props<{ jump(index: number): void; toggle(ind
     else if (event.metaKey || event.ctrlKey) use(outline).actions.choose(index, "toggle");
     else {
       use(outline).actions.clearSelection();
-      use(props).jump(index);
+      use(actions).outlineJump(index);
     }
   });
   const dragEnd = defineHandler(({ use }) => { use(outline).actions.drag(noDrag); });
@@ -121,7 +123,7 @@ export const OutlineList = (props: Props<{ jump(index: number): void; toggle(ind
               <input present={row.bind.editing} type="text" class="list-row-input" aria-label="見出し" />
             </button>
             <button type="button" class="icon-button bar-button outline-toggle" aria-label="見出しを開閉" aria-expanded={row.bind.expanded}
-              hidden={row.bind.expanded.not()} onClick={props.toggle.with(row.bind.index)}>{icon("chevronDown")}</button>
+              hidden={row.bind.expanded.not()} onClick={actions.outlineToggle.with(row.bind.index)}>{icon("chevronDown")}</button>
           </li>
         ))}
       </ol>,

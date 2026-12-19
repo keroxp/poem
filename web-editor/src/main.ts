@@ -48,6 +48,7 @@ import { shapeDefaultsCss } from "./theme.ts";
 import { radioMenu } from "./radio-menu.ts";
 import { panelsHooks, panelsStore } from "./store/panels.ts";
 import { root as poeticRoot } from "./poetic-root.ts";
+import { appActionsContext } from "./app-actions.context.ts";
 import { createToolbarStore, headingChoices } from "./store/toolbar.ts";
 import { StatusBar } from "./stanza/StatusBar.tsx";
 import { cursorStatus, initialStatus, statusStore } from "./store/status.ts";
@@ -727,18 +728,22 @@ if (!desktop) toolbars.set(view(), browserToolbar);
 const none = () => {};
 const libraryUi = library?.ui ?? { register: none, open: none, select: none, add: none, toggle: none, command: none, menu: none, finish: none, newGroup: none, newNote: none };
 const toolUi = toolImpl ?? { toggleCollapse: none, openMenu: none, splitMeasure: () => ({ start: 0, total: 1 }), splitRatio: none, splitRelease: none };
-poeticRoot.mount(App, document.body, { props: {
-  ...libraryUi, ...toolUi,
-  outlineJump: index => outlineView?.jump(index),
-  outlineToggle: index => outlineStore.actions.toggle(index),
-  outlineMove: (sources, gap, level) => outlineView?.move(sources, gap, level),
-  outlineMenu: index => {
-    if (outlineView) desktop?.showHeadingMenu?.(index, outlineView.menuFor(index));
+poeticRoot.mount(App, document.body, {
+  props: {
+    browserToolbar, browserRun: ({ name }) => runAction(view(), name), browserCopy: copyBody,
   },
-  findingJump: findingCommands.jump, findingFix: findingCommands.fix, findingMore: findingCommands.more,
-  openSettings: () => settings?.open(),
-  browserToolbar, browserRun: ({ name }) => runAction(view(), name), browserCopy: copyBody,
-} });
+  context: [appActionsContext.provide({
+    ...libraryUi, ...toolUi,
+    outlineJump: index => outlineView?.jump(index),
+    outlineToggle: index => outlineStore.actions.toggle(index),
+    outlineMove: (sources, gap, level) => outlineView?.move(sources, gap, level),
+    outlineMenu: index => {
+      if (outlineView) desktop?.showHeadingMenu?.(index, outlineView.menuFor(index));
+    },
+    findingJump: findingCommands.jump, findingFix: findingCommands.fix, findingMore: findingCommands.more,
+    openSettings: () => settings?.open(),
+  })],
+});
 layoutApi?.refresh();
 if (!desktop) updateToolbar(view());
 

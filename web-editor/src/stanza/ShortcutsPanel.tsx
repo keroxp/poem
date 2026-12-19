@@ -1,7 +1,7 @@
-import { defineCommand, defineEach, defineRef, defineState, defineStore, html, type Props, type StanzaDefinition } from "poetic";
-import type { createBindings } from "@/keybindings.ts";
+import { defineCommand, defineContext, defineEach, defineRef, defineState, defineStore, html, watch, type Props, type StanzaDefinition } from "poetic";
 import { assignable, formatKey, recordedKey, reservedKey } from "@/keybindings.ts";
 import { shortcutCommands } from "@/settings-commands.ts";
+import { settingsContext } from "@/settings-tabs.ts";
 import { iconAttributes } from "@/icons.ts";
 import { icon, iconShapes } from "./icon.ts";
 import { idleInput, keySymbols, shortcutsViewState, type ShortcutGroupState, type ShortcutRowState, type ShortcutsViewInput } from "@/shortcut-view.ts";
@@ -45,12 +45,8 @@ const ShortcutRow = (props: Props<{ row: ShortcutRowState }>): StanzaDefinition 
     // 子スタンザの要素は親から触れないので、ストア経由の指示で操作した行のキー欄へフォーカスを戻す。
     // store.sync の直後に DOM は最新になるので、描画待ちはしない。
     connect: ({ use, signal }) => {
-      let seen = use(panel).get().focus.n;
-      use(panel).subscribe(() => {
-        const { id, n } = use(panel).get().focus;
-        if (n === seen) return;
-        seen = n;
-        if (id === use(props).row.id) use(keys).focus();
+      watch(use(panel), s => s.focus.n, () => {
+        if (use(panel).get().focus.id === use(props).row.id) use(keys).focus();
       }, { signal });
     },
   };
@@ -70,10 +66,9 @@ const ShortcutGroup = (props: Props<{ group: ShortcutGroupState }>): StanzaDefin
   };
 };
 
-type Bindings = ReturnType<typeof createBindings>;
-
 /** 設定の「キーボードショートカット」タブ。キーの録画・衝突の判定・保存もここで行う。 */
-export const ShortcutsPanel = (props: Props<{ hidden: boolean; bindings: Bindings }>): StanzaDefinition => {
+export const ShortcutsPanel = (props: Props<{ hidden: boolean }>): StanzaDefinition => {
+  const ctx = defineContext(settingsContext);
   const panel = defineStore(shortcutsStore);
   const settings = defineStore(settingsStore);
   const resetAll = defineCommand(shortcutCommands.resetAll);
@@ -101,11 +96,10 @@ export const ShortcutsPanel = (props: Props<{ hidden: boolean; bindings: Binding
       </div>,
     ),
     connect: ({ use, signal }) => {
-      const bindings = use(props).bindings;
+      const bindings = use(ctx).bindings;
       const store = use(panel).actions;
       const edit = use(actions);
       const recording = () => use(input).get().recording;
-      const visible = () => use(settings).get().tab === "shortcuts";
 
       // defineDerived は入力元が1つなので、外部の割り当てと局所状態をここで合わせる。
       const render = () => store.sync(shortcutsViewState(bindings, use(input).get()));
@@ -191,20 +185,19 @@ export const ShortcutsPanel = (props: Props<{ hidden: boolean; bindings: Binding
       }, { capture: true, signal });
       document.addEventListener("close", () => stopRecording(), { capture: true, signal });
       // タブを離れたら録画を止め、開いたときは失敗の表示を消して描き直す。
-      let shown = visible();
-      let session = use(settings).get().session;
-      use(settings).subscribe(() => {
-        const now = visible();
-        const opened = use(settings).get().session !== session;
-        session = use(settings).get().session;
-        // タブを離れるときも、録画の表示を戻すために描き直す。
-        if (!now) stopRecording();
-        else if (!shown || opened) {
-          detachKeys();
-          edit.stop();
-        }
-        shown = now;
-      }, { signal });
+      watch(
+        use(settings),
+        s => ({ shown: s.tab === "shortcuts", session: s.session }),
+        (next, prev) => {
+          // タブを離れるときも、録画の表示を戻すために描き直す。
+          if (!next.shown) stopRecording();
+          else if (!prev.shown || next.session !== prev.session) {
+            detachKeys();
+            edit.stop();
+          }
+        },
+        { signal, equals: (a, b) => a.shown === b.shown && a.session === b.session },
+      );
       signal.addEventListener("abort", detachKeys, { once: true });
       render();
     },

@@ -28,7 +28,7 @@ test("設定画面を開く前の状態を保ち、設定・検索・メニュ�
     assert.equal(status.bottom, true);
     statusStore.actions.sync({ message: "保存待ち" });
     assert.equal(statusStore.get(), status);
-    for (const name of ["SettingsTabs", "DesignPanel", "WindowPanel", "ProofreadingPanel", "ShortcutsPanel", "FindBar", "RadioMenu", "StatusBar", "OutlineList", "FindingsList", "LibraryList"]) {
+    for (const name of ["SettingsTabs", "DesignPanel", "WindowPanel", "ProofreadingPanel", "ShortcutsPanel", "IntegrationsPanel", "FindBar", "RadioMenu", "StatusBar", "OutlineList", "FindingsList", "LibraryList"]) {
       const module = await server.ssrLoadModule(`/src/stanza/${name}.tsx`);
       checkView(module[name]);
     }

@@ -1,4 +1,4 @@
-import { defineCommand, defineDerived, defineEach, defineRef, defineState, defineStore, html, type StanzaDefinition } from "poetic";
+import { defineCommand, defineEach, defineRef, defineState, defineStore, html, watch, type StanzaDefinition } from "poetic";
 import { readFileInput } from "./file-input.ts";
 import { confirmDialog } from "@/confirm-dialog.ts";
 import { notationRules } from "@/notation-config.ts";
@@ -20,7 +20,6 @@ export const ProofreadingPanel = (): StanzaDefinition => {
   const [status, statusActions] = defineState({ message: "", failed: false }, {
     show: (_, next: { message: string; failed: boolean }) => next,
   });
-  const notice = defineDerived(status, state => ({ hidden: !state.message }));
   const settings = defineStore(settingsStore);
   const remove = defineCommand(proofreadingCommands.remove);
   const more = defineCommand(proofreadingCommands.more);
@@ -50,7 +49,7 @@ export const ProofreadingPanel = (): StanzaDefinition => {
           </label>
           <span class="proofreading-hint">タブ区切り・カンマ区切り（1行に「検出する表記, 置換後」）または JSON（256KBまで）</span>
         </div>
-        <p class="proofreading-status" data-failed={status.bind.failed} role="status" hidden={notice.bind.hidden}>{status.bind.message}</p>
+        <p class="proofreading-status" data-failed={status.bind.failed} role="status" hidden={status.bind.message.is("")}>{status.bind.message}</p>
         <div class="proofreading-list">
           <div class="proofreading-toolbar">
             <input ref={filter} onInput={filterRules.send} type="search" placeholder="ルールを絞り込む" aria-label="ルールを絞り込む" />
@@ -161,11 +160,7 @@ export const ProofreadingPanel = (): StanzaDefinition => {
 
       signal.addEventListener("abort", notationRules.subscribe(render), { once: true });
       // ダイアログを開くたびに、絞り込みと状態表示を戻す。
-      let session = use(settings).get().session;
-      use(settings).subscribe(() => {
-        const next = use(settings).get().session;
-        if (next === session) return;
-        session = next;
+      watch(use(settings), s => s.session, () => {
         use(filter).value = "";
         showStatus("");
         render("", ruleListLimit);

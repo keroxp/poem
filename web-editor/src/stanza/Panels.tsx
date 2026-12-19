@@ -1,16 +1,11 @@
-import { defineDerived, defineHandler, defineRef, defineState, defineStore, html, type Props, type StanzaDefinition } from "poetic";
+import { defineContext, defineDerived, defineHandler, defineRef, defineState, defineStore, html, type StanzaDefinition } from "poetic";
+import { appActionsContext } from "@/app-actions.context.ts";
 import { panelsHooks, panelsStore } from "@/store/panels.ts";
 import { toolsStore } from "@/store/tools.ts";
 import { toolsIn, type Side } from "@/tool-layout.ts";
 import { icon } from "./icon.ts";
-import { tools, toolActions, type ToolActions } from "./Tools.tsx";
+import { tools } from "./Tools.tsx";
 import { toolSplitters } from "./ToolSplitter.tsx";
-
-type PanelActions = ToolActions & {
-  splitMeasure(side: Side, gap: number): { start: number; total: number };
-  splitRatio(side: Side, ratio: number, drag: boolean): void;
-  splitRelease(side: Side): void;
-};
 
 const labels: Record<Side, { resizer: string; hint: string; horizontal: boolean }> = {
   left: { resizer: "サイドバーの幅", hint: "ドラッグで幅を変更（ダブルクリックで元に戻す）", horizontal: false },
@@ -22,16 +17,15 @@ const labels: Record<Side, { resizer: string; hint: string; horizontal: boolean 
 function createSidePanel(side: Side) {
   const Splitter = toolSplitters[side];
   const { resizer: resizerLabel, hint, horizontal } = labels[side];
-  return (props: Props<PanelActions & { openSettings(): void }>): StanzaDefinition => {
+  return (): StanzaDefinition => {
+    const actions = defineContext(appActionsContext);
     const tool = defineStore(toolsStore);
     const panels = defineStore(panelsStore);
     const view = defineDerived(tool, state => {
       const inside = toolsIn(state, side);
       return { library: inside.includes("library"), outline: inside.includes("outline"), notation: inside.includes("notation") };
     });
-    const shown = defineDerived(panels, state => ({ hidden: !state.desktop }));
     const [drag, dragActions] = defineState({ on: false }, { set: (_, on: boolean) => ({ on }) });
-    const dragging = defineDerived(drag, state => ({ on: state.on ? "true" : null }));
     const panel = defineRef("aside");
     const resizer = defineRef("div");
     const down = defineHandler<PointerEvent>(({ use }, event) => {
@@ -66,15 +60,14 @@ function createSidePanel(side: Side) {
       return { symbol, title, disabled, hidden: phase === "idle" };
     });
     const updateClick = defineHandler(({ use }) => panelsHooks.update(use(panels).get().update.phase));
-    const forward = toolActions(props);
     const content = (
       <>
-        <tools.library present={view.bind.library} {...forward} />
-        <tools.outline present={view.bind.outline} {...forward} />
-        <tools.notation present={view.bind.notation} {...forward} />
+        <tools.library present={view.bind.library} />
+        <tools.outline present={view.bind.outline} />
+        <tools.notation present={view.bind.notation} />
         {side === "left" ? (
           <footer class="desktop-sidebar-footer">
-            <button type="button" class="bar-button" data-open-settings="" title={panels.bind.settingsTitle} aria-label="設定" onClick={props.openSettings}>{icon("settings")}</button>
+            <button type="button" class="bar-button" data-open-settings="" title={panels.bind.settingsTitle} aria-label="設定" onClick={actions.openSettings}>{icon("settings")}</button>
             <button type="button" class="bar-button sidebar-update" hidden={update.bind.hidden} disabled={update.bind.disabled}
               title={update.bind.title} aria-label={update.bind.title} aria-live="polite" onClick={updateClick}>
               <span hidden={update.bind.symbol.is("download").not()}>{icon("download")}</span>
@@ -83,9 +76,9 @@ function createSidePanel(side: Side) {
             </button>
           </footer>
         ) : null}
-        <Splitter measure={props.splitMeasure} setRatio={props.splitRatio} release={props.splitRelease} />
+        <Splitter />
         <div class="desktop-sidebar-resizer" role="separator" aria-orientation={horizontal ? "horizontal" : "vertical"} aria-label={resizerLabel}
-          tabindex="0" title={hint} data-dragging={dragging.bind.on} ref={resizer}
+          tabindex="0" title={hint} data-dragging={drag.bind.on.when("true")} ref={resizer}
           onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onDblClick={reset} onKeyDown={key} />
       </>
     );
@@ -95,9 +88,9 @@ function createSidePanel(side: Side) {
     };
     return {
       view: html(
-        side === "left" ? <aside class="desktop-sidebar" aria-label="文書一覧" hidden={shown.bind.hidden} ref={panel} onContextMenu={context}>{content}</aside>
-          : side === "right" ? <aside class="desktop-right-sidebar" aria-label="アウトライン" hidden={shown.bind.hidden} ref={panel}>{content}</aside>
-            : <aside class="desktop-bottom-panel" aria-label="下部パネル" hidden={shown.bind.hidden} ref={panel}>{content}</aside>,
+        side === "left" ? <aside class="desktop-sidebar" aria-label="文書一覧" hidden={panels.bind.desktop.not()} ref={panel} onContextMenu={context}>{content}</aside>
+          : side === "right" ? <aside class="desktop-right-sidebar" aria-label="アウトライン" hidden={panels.bind.desktop.not()} ref={panel}>{content}</aside>
+            : <aside class="desktop-bottom-panel" aria-label="下部パネル" hidden={panels.bind.desktop.not()} ref={panel}>{content}</aside>,
       ),
       connect,
     };

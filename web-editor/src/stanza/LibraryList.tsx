@@ -1,4 +1,5 @@
-import { defineDerived, defineEach, defineHandler, defineRef, defineStore, html, type ElementHandle, type InputHandle, type Props, type StanzaDefinition } from "poetic";
+import { defineContext, defineDerived, defineEach, defineHandler, defineRef, defineStore, html, type ElementHandle, type InputHandle, type Props, type StanzaDefinition } from "poetic";
+import { appActionsContext } from "@/app-actions.context.ts";
 import { libraryStore, type LibraryGroup, type LibraryNote } from "@/store/library.ts";
 import { workspaceHooks, workspaceStore, type TabRow } from "@/store/workspace.ts";
 import { icon } from "./icon.ts";
@@ -216,7 +217,8 @@ const ExternalList = (): StanzaDefinition => {
   };
 };
 
-export const LibraryList = (props: Props<LibraryActions>): StanzaDefinition => {
+export const LibraryList = (): StanzaDefinition => {
+  const actions = defineContext(appActionsContext);
   const library = defineStore(libraryStore);
   const groups = defineEach(library, state => state.groups, group => group.name);
   const notes = defineEach(library, state => state.notes, note => note.id);
@@ -236,8 +238,11 @@ export const LibraryList = (props: Props<LibraryActions>): StanzaDefinition => {
     use(library).actions.mark();
     if (!id) return;
     event.preventDefault();
-    use(props).command("move-note", id, use(groups).keyOf(event));
+    use(actions).command("move-note", id, use(groups).keyOf(event));
   });
+  const forwarded = {
+    register: actions.register, open: actions.open, command: actions.command, menu: actions.menu, finish: actions.finish,
+  };
   return {
     view: html(
       <div ref={list} class="desktop-library list-view" data-drop-target={library.bind.drop}
@@ -245,10 +250,10 @@ export const LibraryList = (props: Props<LibraryActions>): StanzaDefinition => {
         <ExternalList />
         <div class="library-section">
           {groups.map(group => (
-            <GroupRow group={group.value} toggle={props.toggle} select={props.select} add={props.add} {...noteActions(props)} />
+            <GroupRow group={group.value} toggle={actions.toggle} select={actions.select} add={actions.add} {...forwarded} />
           ))}
         </div>
-        <div class="library-section">{notes.map(note => <NoteRow note={note.value} {...noteActions(props)} />)}</div>
+        <div class="library-section">{notes.map(note => <NoteRow note={note.value} {...forwarded} />)}</div>
       </div>,
     ),
   };

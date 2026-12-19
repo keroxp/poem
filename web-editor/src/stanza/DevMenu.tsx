@@ -1,4 +1,4 @@
-import { css, defineDerived, defineEach, defineHandler, defineRef, defineStore, html, type StanzaDefinition } from "poetic";
+import { css, defineEach, defineHandler, defineRef, defineStore, html, type StanzaDefinition } from "poetic";
 import { devMenuChannel } from "@/dev-menu.channel.ts";
 import { devMenuHooks, devMenuStore } from "@/store/dev-menu.ts";
 import { bindMenuDialog, syncMenuDialog } from "@/menu-overlay.ts";
@@ -7,7 +7,6 @@ import { icon } from "./icon.ts";
 /** 開発用のコンテキストメニュー(ネイティブメニューの代替)。開発サーバーだけで置く。 */
 export const DevMenu = (): StanzaDefinition => {
   const menu = defineStore(devMenuStore);
-  const view = defineDerived(menu, state => ({ hidden: !state.open, placed: state.placed }));
   const rows = defineEach(menu, state => state.rows, row => row.key);
   const box = defineRef("dialog");
   const pick = defineHandler(({ use }, event) => {
@@ -19,7 +18,7 @@ export const DevMenu = (): StanzaDefinition => {
   });
   return {
     view: html(
-      <dialog class="dev-note-menu" role="menu" hidden={view.bind.hidden} data-placed={view.bind.placed}
+      <dialog class="dev-note-menu" role="menu" hidden={menu.bind.open.not()} data-placed={menu.bind.placed}
         ref={box} onClick={pick} onClose={closed}>
         {rows.map(row => (
           <div class="item">

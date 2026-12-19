@@ -1,4 +1,5 @@
-import { defineDerived, defineRef, defineStore, html, type ElementHandle, type Props, type StanzaDefinition } from "poetic";
+import { defineContext, defineDerived, defineRef, defineStore, html, type StanzaDefinition } from "poetic";
+import { appActionsContext } from "@/app-actions.context.ts";
 import { focusTargets } from "@/focus-registry.ts";
 import { panelsHooks } from "@/store/panels.ts";
 import { hintsStore } from "@/store/hints.ts";
@@ -6,32 +7,9 @@ import { toolsStore } from "@/store/tools.ts";
 import { toolLabels, toolsIn, type ToolName } from "@/tool-layout.ts";
 import { FindingsCount, FindingsList } from "./FindingsList.tsx";
 import { icon } from "./icon.ts";
-import { LibraryList, type LibraryActions } from "./LibraryList.tsx";
+import { LibraryList } from "./LibraryList.tsx";
 import { OutlineList } from "./OutlineList.tsx";
 import { toolControls } from "./ToolControls.tsx";
-
-/** 道具(文書一覧・アウトライン・校正)の中身が、アプリ本体へ依頼する操作。App から各パネルへ受け渡す。 */
-export interface ToolActions extends LibraryActions {
-  newGroup(): void;
-  newNote(): void;
-  outlineJump(index: number): void;
-  outlineToggle(index: number): void;
-  outlineMove(sources: number[], gap: number, level: number): void;
-  outlineMenu(index: number): void;
-  findingJump(index: number): void;
-  findingFix(index: number): void;
-  findingMore(): void;
-  toggleCollapse(name: ToolName): void;
-  openMenu(name: ToolName, button: ElementHandle): void;
-}
-
-/** 親から子へ、道具の操作をそのまま渡すための取り出し。 */
-export const toolActions = (props: Props<ToolActions>) => ({
-  register: props.register, open: props.open, select: props.select, add: props.add, toggle: props.toggle, command: props.command,
-  menu: props.menu, finish: props.finish, newGroup: props.newGroup, newNote: props.newNote, outlineJump: props.outlineJump, outlineToggle: props.outlineToggle, outlineMove: props.outlineMove, outlineMenu: props.outlineMenu,
-  findingJump: props.findingJump, findingFix: props.findingFix, findingMore: props.findingMore,
-  toggleCollapse: props.toggleCollapse, openMenu: props.openMenu,
-});
 
 const classes: Record<ToolName, string> = { library: "desktop-notes desktop-tool", outline: "outline-panel desktop-tool", notation: "notation-panel desktop-tool" };
 
@@ -41,7 +19,8 @@ const classes: Record<ToolName, string> = { library: "desktop-notes desktop-tool
  */
 function createTool(name: ToolName) {
   const Controls = toolControls[name];
-  return (props: Props<ToolActions>): StanzaDefinition => {
+  return (): StanzaDefinition => {
+    const actions = defineContext(appActionsContext);
     const tools = defineStore(toolsStore);
     const hints = defineStore(hintsStore);
     const view = defineDerived(tools, state => {
@@ -62,18 +41,17 @@ function createTool(name: ToolName) {
             : <h2 id="notation-title">校正 <FindingsCount /></h2>}
         {name === "library" ? (
           <>
-            <button type="button" class="panel-header-button bar-button" ref={newGroup} title="新規グループ" aria-label="新規グループ" onClick={props.newGroup}>{icon("newGroup")}</button>
-            <button type="button" class="panel-header-button bar-button" title={hints.bind.newNote} aria-label="新規メモ" onClick={props.newNote}>{icon("plus")}</button>
+            <button type="button" class="panel-header-button bar-button" ref={newGroup} title="新規グループ" aria-label="新規グループ" onClick={actions.newGroup}>{icon("newGroup")}</button>
+            <button type="button" class="panel-header-button bar-button" title={hints.bind.newNote} aria-label="新規メモ" onClick={actions.newNote}>{icon("plus")}</button>
           </>
         ) : null}
-        <Controls toggleCollapse={props.toggleCollapse} openMenu={props.openMenu} />
+        <Controls />
       </header>
     );
     const body = name === "library"
-      ? <div class="library-host"><LibraryList register={props.register} open={props.open} select={props.select} add={props.add} toggle={props.toggle}
-        command={props.command} menu={props.menu} finish={props.finish} /></div>
-      : name === "outline" ? <OutlineList jump={props.outlineJump} toggle={props.outlineToggle} move={props.outlineMove} menu={props.outlineMenu} />
-        : <FindingsList jump={props.findingJump} fix={props.findingFix} more={props.findingMore} />;
+      ? <div class="library-host"><LibraryList /></div>
+      : name === "outline" ? <OutlineList />
+        : <FindingsList />;
     return {
       view: html(
         <section class={classes[name]} data-tool={name} data-panel={view.bind.panel} data-order={view.bind.order}

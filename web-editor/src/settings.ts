@@ -10,7 +10,8 @@ import { designStore } from "./store/design.ts";
 import { windowStore } from "./store/window.ts";
 import { settingsStore } from "./store/settings.ts";
 import { root } from "./poetic-root.ts";
-import { SettingsDialog, settingsDialogHooks } from "./stanza/SettingsDialog.tsx";
+import { SettingsDialog } from "./stanza/SettingsDialog.tsx";
+import { settingsContext } from "./settings-tabs.ts";
 import { builtinThemes } from "./builtin-themes.ts";
 import { createCliBridge, type CliLayoutTarget } from "./cli-bridge.ts";
 import { notationRules } from "./notation-config.ts";
@@ -43,19 +44,23 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     theme, background, wallpaper, bindings, notation: notationRules, layout, builtinThemes,
   }));
 
-  // 設定ダイアログ(SettingsDialog スタンザ)。開閉は settingsDialogHooks で行い、中身は初めて開くときに載る。
-  root.mount(SettingsDialog, document.body, { props: {
-    theme, wallpaper, background, bindings, desktop,
-    selected(tab) {
-      lastTab = tab;
-      try { localStorage.setItem(tabKey, tab); } catch { /* この起動中は保持する。 */ }
-    },
-  } });
-  // 開いている間は、ほかのダイアログと同じくショートカットを止める。
-  settingsDialogHooks.closed = () => {
-    dialogsStore.actions.settings(false);
-    view.focus();
-  };
+  // 設定ダイアログ(SettingsDialog スタンザ)。中身は初めて開くときに載る。
+  let showDialog = () => {};
+  root.mount(SettingsDialog, document.body, {
+    context: [settingsContext.provide({
+      theme, wallpaper, background, bindings, desktop,
+      selected(tab) {
+        lastTab = tab;
+        try { localStorage.setItem(tabKey, tab); } catch { /* この起動中は保持する。 */ }
+      },
+      registerShow(show) { showDialog = show; },
+      // 開いている間は、ほかのダイアログと同じくショートカットを止める。
+      closed() {
+        dialogsStore.actions.settings(false);
+        view.focus();
+      },
+    })],
+  });
 
   function toggleBackdrop() {
     if (wallpaper.loading) return;
@@ -106,7 +111,7 @@ export function installEditorSettings(view: Pick<EditorView, "focus" | "requestM
     theme.reset();
     settingsStore.actions.open(tab);
     dialogsStore.actions.settings(true);
-    settingsDialogHooks.show();
+    showDialog();
   }
 
   return {

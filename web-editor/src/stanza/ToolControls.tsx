@@ -1,26 +1,22 @@
-import { defineDerived, defineHandler, defineRef, defineStore, html, type ElementHandle, type Props, type StanzaDefinition } from "poetic";
+import { defineContext, defineDerived, defineHandler, defineRef, defineStore, html, type StanzaDefinition } from "poetic";
+import { appActionsContext } from "@/app-actions.context.ts";
 import { toolsStore } from "@/store/tools.ts";
 import { arrange, toolLabels, type ToolName } from "@/tool-layout.ts";
 import { icon } from "./icon.ts";
 
-type Controls = {
-  toggleCollapse(name: ToolName): void;
-  /** 場所の変更メニューを、ボタンを起点に開閉する。 */
-  openMenu(name: ToolName, button: ElementHandle): void;
-};
-
 /** 道具の見出しに置く、折りたたみと場所の変更のボタン。2つ置かれているときだけ折りたためる。 */
 function createToolControls(name: ToolName) {
   const label = toolLabels[name];
-  return (props: Props<Controls>): StanzaDefinition => {
+  return (): StanzaDefinition => {
+    const actions = defineContext(appActionsContext);
     const tools = defineStore(toolsStore);
     const view = defineDerived(tools, state => {
       const { shared, collapsed } = arrange(state).tools[name];
       return { shared, collapsed, expanded: !collapsed, menu: state.menu === name };
     });
     const move = defineRef("button");
-    const collapse = defineHandler(({ use }) => use(props).toggleCollapse(name));
-    const openMenu = defineHandler(({ use }) => use(props).openMenu(name, use(move)));
+    const collapse = defineHandler(({ use }) => use(actions).toggleCollapse(name));
+    const openMenu = defineHandler(({ use }) => use(actions).openMenu(name, use(move)));
     return {
       view: html(
         <span class="tool-controls" data-shared={view.bind.shared} data-collapsed={view.bind.collapsed}>

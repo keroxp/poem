@@ -1,4 +1,4 @@
-import { css, defineDerived, defineEach, defineHandler, defineRef, defineStore, html, type StanzaDefinition } from "poetic";
+import { css, defineEach, defineHandler, defineRef, defineStore, html, type StanzaDefinition } from "poetic";
 import { radioMenuHooks, radioMenuStore } from "@/store/radio-menu.ts";
 import { radioMenuChannel } from "@/radio-menu.channel.ts";
 import { bindMenuDialog, syncMenuDialog } from "@/menu-overlay.ts";
@@ -9,7 +9,6 @@ const margin = 8;
 /** 1つを選ぶメニュー。位置の決定・外側のクリックと Esc での閉鎖・↑↓の移動までここで持つ。開閉の要求は radio-menu.ts が出す。 */
 export const RadioMenu = (): StanzaDefinition => {
   const menu = defineStore(radioMenuStore);
-  const view = defineDerived(menu, state => ({ placed: state.placed }));
   const rows = defineEach(menu, state => state.rows, row => row.key);
   const box = defineRef("dialog");
   const item = defineRef("button");
@@ -19,7 +18,7 @@ export const RadioMenu = (): StanzaDefinition => {
   });
   return {
     view: html(
-      <dialog class="tool-menu list-view" role="menu" data-placed={view.bind.placed} ref={box} onClick={pick}>
+      <dialog class="tool-menu list-view" role="menu" data-placed={menu.bind.placed} ref={box} onClick={pick}>
         {rows.map(row => (
           <button type="button" class="list-row" role="menuitemradio" aria-checked={row.bind.checked} ref={item}>
             <span class="menu-check list-row-icon">{icon("check")}</span>

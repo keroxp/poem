@@ -1,5 +1,5 @@
-import { css, defineEach, defineHandler, defineRef, defineStore, html, type Props, type StanzaDefinition } from "poetic";
-import type { SettingsTabsOptions } from "@/settings-tabs.ts";
+import { css, defineContext, defineEach, defineHandler, defineRef, defineStore, html, watch, type StanzaDefinition } from "poetic";
+import { settingsContext } from "@/settings-tabs.ts";
 import { settingsStore } from "@/store/settings.ts";
 import { DesignPanel } from "./DesignPanel.tsx";
 import { IntegrationsPanel } from "./IntegrationsPanel.tsx";
@@ -8,7 +8,8 @@ import { ShortcutsPanel } from "./ShortcutsPanel.tsx";
 import { WindowPanel } from "./WindowPanel.tsx";
 
 /** 設定ダイアログの本体。タブの選択と、各タブの中身を置く。 */
-export const SettingsTabs = (props: Props<SettingsTabsOptions>): StanzaDefinition => {
+export const SettingsTabs = (): StanzaDefinition => {
+  const ctx = defineContext(settingsContext);
   const panel = defineStore(settingsStore);
   const tab = defineRef("button");
   const tabs = defineEach(panel, state => state.tabs, tab => tab.name);
@@ -33,16 +34,16 @@ export const SettingsTabs = (props: Props<SettingsTabsOptions>): StanzaDefinitio
             </button>
           ))}
         </div>
-        <DesignPanel theme={props.bind.theme} hidden={panel.bind.designHidden} />
-        <WindowPanel wallpaper={props.bind.wallpaper} background={props.bind.background} hidden={panel.bind.windowHidden} />
-        <ShortcutsPanel bindings={props.bind.bindings} hidden={panel.bind.shortcutsHidden} />
+        <DesignPanel hidden={panel.bind.designHidden} />
+        <WindowPanel hidden={panel.bind.windowHidden} />
+        <ShortcutsPanel hidden={panel.bind.shortcutsHidden} />
         <div class="settings-proofreading" role="tabpanel" id="settings-panel-proofreading" aria-labelledby="settings-tab-proofreading"
           data-settings-panel="proofreading" hidden={panel.bind.proofreadingHidden}>
           <ProofreadingPanel />
         </div>
         <div class="settings-integrations" role="tabpanel" id="settings-panel-integrations" aria-labelledby="settings-tab-integrations"
           data-settings-panel="integrations" hidden={panel.bind.integrationsHidden}>
-          <IntegrationsPanel desktop={props.bind.desktop} />
+          <IntegrationsPanel />
         </div>
       </div>,
     ),
@@ -50,14 +51,7 @@ export const SettingsTabs = (props: Props<SettingsTabsOptions>): StanzaDefinitio
     style: css`:scope { display: contents; }`,
     connect: ({ use, signal }) => {
       // 選ばれたタブを、開き直したときのために覚えてもらう。
-      let selected = use(panel).get().tab;
-      use(props).selected(selected);
-      use(panel).subscribe(() => {
-        const next = use(panel).get().tab;
-        if (next === selected) return;
-        selected = next;
-        use(props).selected(next);
-      }, { signal });
+      watch(use(panel), s => s.tab, next => use(ctx).selected(next), { signal, immediate: true });
     },
   };
 };

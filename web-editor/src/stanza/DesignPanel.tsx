@@ -1,9 +1,9 @@
-import { defineCommand, defineEach, defineHandler, defineRef, defineStore, html, type Props, type StanzaDefinition } from "poetic";
+import { defineCommand, defineContext, defineEach, defineHandler, defineRef, defineStore, html, watch, type Props, type StanzaDefinition } from "poetic";
 import { readFileInput } from "./file-input.ts";
 import type { FieldGroup, FieldRow } from "@/design-view.ts";
 import { designCommands } from "@/settings-commands.ts";
+import { settingsContext } from "@/settings-tabs.ts";
 import { designStore } from "@/store/design.ts";
-import type { ThemeSettings } from "@/theme-settings.ts";
 
 /** 設定項目1つ。値は欄が持つので、状態が変わるたびに ストアの値を欄へ書き、操作は命令でパネルへ送る。 */
 const SettingField = (props: Props<{ field: FieldRow }>): StanzaDefinition => {
@@ -37,19 +37,11 @@ const SettingField = (props: Props<{ field: FieldRow }>): StanzaDefinition => {
       </label>,
     ),
     connect: ({ use, signal }) => {
-      function write() {
+      watch(use(panel), s => s.revision, () => {
         const { key, kind } = use(props).field;
         const value = (kind === "shape" ? use(panel).get().shapeValues : use(panel).get().values)[key];
         if (value !== undefined && use(input).value !== value) use(input).value = value;
-      }
-      let revision = use(panel).get().revision;
-      use(panel).subscribe(() => {
-        const next = use(panel).get().revision;
-        if (next === revision) return;
-        revision = next;
-        write();
-      }, { signal });
-      write();
+      }, { signal, immediate: true });
     },
   };
 };
@@ -66,10 +58,11 @@ const SettingGroup = (props: Props<{ group: FieldGroup }>): StanzaDefinition => 
 };
 
 /** 設定の「エディター」タブ。操作は ThemeSettings（theme-settings.ts）に渡し、表示は ストアの状態から描く。 */
-export const DesignPanel = (props: Props<{ hidden: boolean; theme: ThemeSettings }>): StanzaDefinition => {
+export const DesignPanel = (props: Props<{ hidden: boolean }>): StanzaDefinition => {
+  const ctx = defineContext(settingsContext);
   const panel = defineStore(designStore);
   const fileInput = defineRef("input");
-  const importTheme = defineHandler(({ use }) => readFileInput(use(fileInput), file => use(props).theme.importTheme(file)));
+  const importTheme = defineHandler(({ use }) => readFileInput(use(fileInput), file => use(ctx).theme.importTheme(file)));
   const undoDelete = defineCommand(designCommands.undoDelete);
   const deleteTheme = defineCommand(designCommands.deleteTheme);
   const resetColors = defineCommand(designCommands.resetColors);
@@ -80,7 +73,7 @@ export const DesignPanel = (props: Props<{ hidden: boolean; theme: ThemeSettings
   const settingChange = defineCommand(designCommands.settingChange);
   const fieldCommit = defineCommand(designCommands.fieldCommit);
   const select = defineRef("select");
-  const selectTheme = defineHandler(({ use }) => use(props).theme.selectTheme(use(select).value));
+  const selectTheme = defineHandler(({ use }) => use(ctx).theme.selectTheme(use(select).value));
   const builtin = defineEach(panel, state => state.builtin, option => option.id);
   const installed = defineEach(panel, state => state.installed, option => option.id);
   const themes = defineEach(panel, state => state.userThemes, theme => theme.id);
@@ -94,7 +87,7 @@ export const DesignPanel = (props: Props<{ hidden: boolean; theme: ThemeSettings
         <div class="settings-fields">
           <fieldset class="theme-library"><legend>テーマ</legend>
             <label><span>テーマ</span>
-              <select ref={select} onChange={selectTheme}>
+              <select ref={select} value={panel.bind.selected} onChange={selectTheme}>
                 <optgroup label="組み込み">{builtin.map(option => <option value={option.bind.id}>{option.bind.name}</option>)}</optgroup>
                 <optgroup label="読み込んだテーマ" present={panel.bind.installedHidden.not()}>
                   {installed.map(option => <option value={option.bind.id}>{option.bind.name}</option>)}
@@ -148,14 +141,7 @@ export const DesignPanel = (props: Props<{ hidden: boolean; theme: ThemeSettings
       </div>,
     ),
     connect: ({ use, signal }) => {
-      const theme = () => use(props).theme;
-      // 選択肢は描き直された後に届くので、選び直しは購読の中で行う。
-      const writeSelected = () => {
-        const { selected } = use(panel).get();
-        if (use(select).value !== selected) use(select).value = selected;
-      };
-      use(panel).subscribe(writeSelected, { signal });
-      writeSelected();
+      const theme = () => use(ctx).theme;
 
       use(undoDelete).handle(() => theme().undoDelete(), { signal });
       use(deleteTheme).handle(({ id }) => theme().deleteTheme(id), { signal });

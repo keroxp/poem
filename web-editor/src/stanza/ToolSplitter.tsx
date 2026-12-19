@@ -1,4 +1,5 @@
-import { defineDerived, defineHandler, defineRef, defineState, defineStore, html, type Props, type StanzaDefinition } from "poetic";
+import { defineContext, defineDerived, defineHandler, defineRef, defineState, defineStore, html, type StanzaDefinition } from "poetic";
+import { appActionsContext } from "@/app-actions.context.ts";
 import { toolsStore } from "@/store/tools.ts";
 import { arrange, type Side } from "@/tool-layout.ts";
 
@@ -9,19 +10,11 @@ export interface SplitterGeometry {
   total: number;
 }
 
-type Splitter = {
-  /** 境目の太さを渡し、2つの道具の寸法を測る。 */
-  measure(side: Side, gap: number): SplitterGeometry;
-  /** 境目を動かす。drag が true の間は保存しない。 */
-  setRatio(side: Side, ratio: number, drag: boolean): void;
-  /** ドラッグが終わった。 */
-  release(side: Side): void;
-};
-
 /** 同じパネルに2つ並んだ道具の境目。下部パネルでは道具が横に並ぶので縦線になる。 */
 function createToolSplitter(side: Side) {
   const vertical = side === "bottom";
-  return (props: Props<Splitter>): StanzaDefinition => {
+  return (): StanzaDefinition => {
+    const actions = defineContext(appActionsContext);
     const tools = defineStore(toolsStore);
     const view = defineDerived(tools, state => ({ dragging: state.dragging === side, hidden: !arrange(state).splitters[side].present }));
     const separator = defineRef("div");
@@ -35,28 +28,28 @@ function createToolSplitter(side: Side) {
     const pointerDown = defineHandler<PointerEvent>(({ use }, event) => {
       event.preventDefault();
       const element = use(separator);
-      use(dragActions).start(use(props).measure(side, gapOf(element.getBoundingClientRect())));
+      use(dragActions).start(use(actions).splitMeasure(side, gapOf(element.getBoundingClientRect())));
       element.setPointerCapture(event.pointerId);
-      use(props).setRatio(side, use(tools).get().splits[side], true);
+      use(actions).splitRatio(side, use(tools).get().splits[side], true);
     });
     const pointerMove = defineHandler<PointerEvent>(({ use }, event) => {
       const element = use(separator);
       const { geometry } = use(drag).get();
       if (!geometry || !element.hasPointerCapture(event.pointerId)) return;
       const ratio = ((vertical ? event.clientX : event.clientY) - geometry.start - gapOf(element.getBoundingClientRect()) / 2) / geometry.total;
-      use(props).setRatio(side, ratio, true);
+      use(actions).splitRatio(side, ratio, true);
     });
     const release = defineHandler(({ use }) => {
       if (!use(drag).get().geometry) return;
       use(dragActions).stop();
-      use(props).release(side);
+      use(actions).splitRelease(side);
     });
-    const reset = defineHandler(({ use }) => use(props).setRatio(side, 0.5, false));
+    const reset = defineHandler(({ use }) => use(actions).splitRatio(side, 0.5, false));
     const keyDown = defineHandler<KeyboardEvent>(({ use }, event) => {
       const step = ({ [vertical ? "ArrowLeft" : "ArrowUp"]: -0.05, [vertical ? "ArrowRight" : "ArrowDown"]: 0.05 } as Record<string, number>)[event.key];
       if (!step) return;
       event.preventDefault();
-      use(props).setRatio(side, use(tools).get().splits[side] + step, false);
+      use(actions).splitRatio(side, use(tools).get().splits[side] + step, false);
     });
 
     return {
