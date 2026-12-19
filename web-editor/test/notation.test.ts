@@ -5,9 +5,9 @@ import type { Transaction, TransactionSpec } from "@codemirror/state";
 import type { DecorationSet, EditorView } from "@codemirror/view";
 import { Decoration } from "@codemirror/view";
 import type { Finding, Rule } from "../src/notation-findings.ts";
-import { followFindings, isShown, listedFinding, recheckFindings } from "../src/notation-findings.ts";
+import { followFindings, isShown, lineSpans, listedFinding, recheckFindings, restyledRanges, scanPlan } from "../src/notation-findings.ts";
 import type { Row } from "../src/note.ts";
-import { createNote, plain, replaceRows } from "../src/note.ts";
+import { createNote, note, plain, replaceRows } from "../src/note.ts";
 import { enter } from "../src/outline.ts";
 
 const rule: Rule = { actual: "子供", replacement: "子ども" };
@@ -84,6 +84,47 @@ test("findings drop when their text becomes code or their line stops being body 
   const state = EditorState.create({ doc, extensions: [extension] });
   const set = findingsIn(doc.toString());
   assert.deepEqual(positions(recheckFindings(set, state)), [[2, 4]]);
+});
+
+test("recheck limited to the changed lines leaves other findings alone", () => {
+  const rows: Row[] = [
+    { text: "題" },
+    { text: "子供と子供", spans: [{ mark: "code", from: 3, to: 5, value: true }] },
+    { text: "子供の引用", style: { ...plain, kind: "quote" } },
+  ];
+  const { doc, extension } = createNote(rows);
+  const state = EditorState.create({ doc, extensions: [extension] });
+  const set = findingsIn(doc.toString());
+  // 2行目だけを調べると、3行目(引用)の指摘は調べないので残る。
+  const first = state.doc.line(2);
+  assert.deepEqual(positions(recheckFindings(set, state, [[first.from, first.to]])), [[2, 4], [state.doc.line(3).from, state.doc.line(3).from + 2]]);
+  assert.equal(recheckFindings(set, state, []), set);
+});
+
+test("restyledRanges finds only the lines whose body-text status or code decoration changed", () => {
+  const rows: Row[] = [{ text: "題" }, { text: "子供" }, { text: "子供" }, { text: "子供" }];
+  const view = editor(rows);
+  const before = view.state.field(note);
+  const { doc, extension } = createNote([{ text: "題" }, { text: "子供" }, { text: "子供", style: { ...plain, kind: "quote" } }, { text: "子供", spans: [{ mark: "code", from: 0, to: 2, value: true }] }]);
+  const after = EditorState.create({ doc, extensions: [extension] }).field(note);
+  const spans = lineSpans(doc, restyledRanges(before, after, ChangeSet.empty(doc.length)));
+  assert.deepEqual(spans, [[doc.line(3).from, doc.line(4).to]]);
+});
+
+test("scanPlan keeps findings outside the dirty lines, shifted by the edits since the baseline", () => {
+  const before = EditorState.create({ doc: "題\n子供\n子供\n子供" });
+  const baseline = findingsIn(before.doc.toString());
+  // 2行目の先頭に1文字足す。3・4行目の指摘は1つ後ろへずれ、2行目だけ検査し直す。
+  const changes = before.update({ changes: { from: 2, insert: "あ" } }).changes;
+  const doc = changes.apply(before.doc);
+  const line = doc.line(2);
+  const plan = scanPlan(doc, baseline, changes, [[line.from, line.to]]);
+  assert.deepEqual(plan.spans, [[line.from, line.to]]);
+  assert.deepEqual(positions(plan.retained), [[doc.line(3).from, doc.line(3).from + 2], [doc.line(4).from, doc.line(4).from + 2]]);
+  // baseline がなければ本文全体を検査し、タイトル行は含めない。
+  assert.deepEqual(scanPlan(doc, undefined, undefined, []).spans, [[doc.line(1).to + 1, doc.length]]);
+  // タイトル行だけが変わったときは検査する範囲がない。
+  assert.deepEqual(scanPlan(doc, baseline, undefined, [[0, doc.line(1).to]]).spans, []);
 });
 
 test("Enter inside a line only inserts the line break", () => {

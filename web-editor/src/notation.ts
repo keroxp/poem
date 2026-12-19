@@ -6,12 +6,11 @@ import { Decoration, ViewPlugin, hoverTooltip } from "@codemirror/view";
 import { activeEditor } from "./active-editor.ts";
 import { findingsStore, type FindingRow } from "./store/findings.ts";
 import { note } from "./note.ts";
-import type { Finding, Rule } from "./notation-findings.ts";
-import { checkable, checkableLine, followFindings, isShown, listedFinding, recheckFindings, urlsIn } from "./notation-findings.ts";
+import type { Finding, Rule, LineSpan } from "./notation-findings.ts";
+import { checkable, checkableLine, followFindings, isShown, lineSpans, listedFinding, recheckFindings, restyledRanges, scanPlan, urlsIn } from "./notation-findings.ts";
 import { notationRules } from "./notation-config.ts";
 import { ruleMatcher } from "./notation-rules.ts";
 
-interface Baseline { doc: Text; decorations: DecorationSet }
 interface Line { text: string; from: number; to: number }
 
 interface Matcher { pattern: RegExp; marks: Map<string, Decoration> }
@@ -43,25 +42,6 @@ function inspectLine(matcher: Matcher, state: EditorState, line: Line, findings:
   } while ((match = variants.exec(line.text)));
 }
 
-function scanRange(doc: Text, baseline: Baseline | undefined, changes: ChangeSet | undefined) {
-  if (!baseline || !changes || changes.empty) {
-    return { from: doc.line(1).to + 1, to: doc.length, retained: Decoration.none };
-  }
-  let oldFrom = baseline.doc.length, oldTo = 0, from = doc.length, to = 0;
-  changes.iterChangedRanges((fromA, toA, fromB, toB) => {
-    oldFrom = Math.min(oldFrom, baseline.doc.lineAt(fromA).from);
-    oldTo = Math.max(oldTo, baseline.doc.lineAt(toA).to);
-    from = Math.min(from, doc.lineAt(fromB).from);
-    to = Math.max(to, doc.lineAt(toB).to);
-  });
-  const retained = baseline.decorations.update({
-    filterFrom: oldFrom,
-    filterTo: oldTo,
-    filter: (start, end) => start >= oldTo || end <= oldFrom,
-  }).map(changes);
-  return { from: Math.max(from, doc.line(1).to + 1), to, retained };
-}
-
 function fixButton(finding: Finding, fix: () => void) {
   const button = document.createElement("button");
   button.type = "button";
@@ -77,8 +57,10 @@ const notation = ViewPlugin.fromClass(class {
   timer: ReturnType<typeof setTimeout> | undefined;
   view: EditorView;
   findings: Finding[] = [];
-  baseline: Baseline | undefined;
+  // 前回の検査結果と、それ以降の文書の変更・検査し直す範囲(現在の文書の位置)。
+  baseline: DecorationSet | undefined;
   changes: ChangeSet | undefined;
+  dirty: LineSpan[] = [];
   // 一覧を作った時点の指摘と、それ以降の編集。一覧の項目はその時点の位置を持つ。
   listed: DecorationSet = Decoration.none;
   shownChanges: ChangeSet | undefined;
@@ -100,6 +82,7 @@ const notation = ViewPlugin.fromClass(class {
       });
       this.baseline = undefined;
       this.changes = undefined;
+      this.dirty = [];
       this.render("確認中…");
       this.view.dispatch({});
       this.schedule();
@@ -117,22 +100,31 @@ const notation = ViewPlugin.fromClass(class {
   scan() {
     if (this.view.compositionStarted) return;
     const state = this.view.state;
-    const { from, to, retained } = scanRange(state.doc, this.baseline, this.changes);
+    const { spans, retained } = scanPlan(state.doc, this.baseline, this.changes, this.dirty);
     const findings: Range<Decoration>[] = [];
     const { matcher } = this;
-    const lines = matcher && from < to ? state.doc.iterRange(from, to) : null;
-    let offset = from;
+    let index = 0;
+    let lines: ReturnType<Text["iterRange"]> | null = null;
+    let offset = 0;
     const run = () => {
       if (this.view.compositionStarted) return;
       const deadline = performance.now() + 6;
-      for (let part = lines?.next(); part && !part.done; part = lines!.next()) {
-        const end = offset + part.value.length;
-        if (!part.lineBreak) inspectLine(matcher!, state, { text: part.value, from: offset, to: end }, findings);
-        offset = end;
-        if (performance.now() >= deadline) {
-          this.timer = setTimeout(run, 0);
-          return;
+      while (matcher && index < spans.length) {
+        if (!lines) {
+          lines = state.doc.iterRange(spans[index]![0], spans[index]![1]);
+          offset = spans[index]![0];
         }
+        for (let part = lines.next(); !part.done; part = lines.next()) {
+          const end = offset + part.value.length;
+          if (!part.lineBreak) inspectLine(matcher, state, { text: part.value, from: offset, to: end }, findings);
+          offset = end;
+          if (performance.now() >= deadline) {
+            this.timer = setTimeout(run, 0);
+            return;
+          }
+        }
+        lines = null;
+        index++;
       }
       this.view.dispatch({ effects: showFindings.of(retained.update({ add: findings })) });
     };
@@ -149,17 +141,17 @@ const notation = ViewPlugin.fromClass(class {
         this.shownChanges = this.shownChanges ? this.shownChanges.compose(update.changes) : update.changes;
         this.decorations = followFindings(this.decorations, update.changes);
       }
+      // 検査し直す範囲は、文書が変わった範囲と、行の種類・装飾が変わった範囲(新しい文書の位置)。
+      const { doc } = update.state;
+      const restyled = restyledRanges(before, after, update.changes);
+      const edited: LineSpan[] = [];
+      update.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => { edited.push([fromB, toB]); });
       // 行の種類やインラインの装飾が変わったら、もう対象でない指摘をすぐ外す。
-      if (!update.docChanged || update.transactions.some(tr => tr.effects.length)) {
-        this.decorations = recheckFindings(this.decorations, update.state);
-      }
-      // 再検査を差分で済ませられるのは、文書の変更だけの取引が続いたときに限る。
-      if (this.baseline && update.docChanged && update.transactions.every(tr => !tr.effects.length)) {
-        this.changes = this.changes ? this.changes.compose(update.changes) : update.changes;
-      } else {
-        this.baseline = undefined;
-        this.changes = undefined;
-      }
+      this.decorations = recheckFindings(this.decorations, update.state, lineSpans(doc, restyled));
+      // 前回の結果を引き継ぐので、以前の範囲は今回の文書の位置へずらしてから足す。
+      const moved = this.dirty.map(([from, to]): LineSpan => [update.changes.mapPos(from, -1), update.changes.mapPos(to, 1)]);
+      this.dirty = lineSpans(doc, [...moved, ...edited, ...restyled]);
+      if (this.baseline) this.changes = this.changes ? this.changes.compose(update.changes) : update.changes;
       this.message = "確認中…";
       if (this.active) findingsStore.actions.checking();
       this.schedule();
@@ -168,8 +160,9 @@ const notation = ViewPlugin.fromClass(class {
       for (const effect of transaction.effects) {
         if (!effect.is(showFindings)) continue;
         this.decorations = effect.value;
-        this.baseline = { doc: update.state.doc, decorations: this.decorations };
+        this.baseline = this.decorations;
         this.changes = undefined;
+        this.dirty = [];
         const count = this.decorations.size;
         this.render(count ? `${count.toLocaleString("ja")}件の指摘` : "指摘はありません");
       }

@@ -34,6 +34,18 @@ test("matches are counted with the selected one numbered, and invalid regexes fi
   assert.equal(countMatches(view.state).total, 0);
 });
 
+test("moving the selection reuses the matches, and editing the document counts them again", () => {
+  const view = editor([row("Title"), row("cat cat cat")]);
+  query(view, { search: "cat" });
+  const start = view.state.doc.line(2).from;
+  for (const [offset, index] of [[8, 3], [0, 1], [4, 2], [1, 0]] as const) {
+    view.dispatch({ selection: EditorSelection.range(start + offset, start + offset + (index ? 3 : 2)) });
+    assert.equal(countMatches(view.state).index, index);
+  }
+  view.dispatch({ changes: { from: start, insert: "cat " } });
+  assert.equal(countMatches(view.state).total, 4);
+});
+
 test("replacing keeps the bold of the replaced text but not links or ruby", () => {
   const view = editor([row("Title"), row("say hello and hello", [
     { mark: "bold", from: 4, to: 9, value: true },

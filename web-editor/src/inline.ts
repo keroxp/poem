@@ -12,31 +12,48 @@ type InlineSet = InlineSets[Mark];
 interface Part { from: number; to: number }
 interface Removal { mark: Mark; from: number; to: number; doc: unknown; inline: InlineSets }
 
-function selectedParts(state: EditorState, mark: Mark) {
+// 選択した範囲の、コード行を除いた行ごとの部分。装飾の種類によらないので、状態ごとに1回だけ求める。
+const bodyParts = new WeakMap<EditorState, readonly Part[]>();
+
+function selectedBodyParts(state: EditorState): readonly Part[] {
+  const cached = bodyParts.get(state);
+  if (cached) return cached;
   const { doc, selection } = state;
+  const { rows } = state.field(note);
   const parts: Part[] = [];
   for (const range of selection.ranges) {
     if (range.empty) continue;
-    for (let n = Math.max(2, doc.lineAt(range.from).number); n <= doc.lineAt(range.to).number; n++) {
+    // コード行は範囲全体を1回たどって集める(行ごとに styleAt を引かない)。
+    const code = new Set<number>();
+    rows.between(doc.lineAt(range.from).from, range.to, (at, _end, value) => { if (value.style.kind === "code") code.add(at); });
+    const last = doc.lineAt(range.to).number;
+    for (let n = Math.max(2, doc.lineAt(range.from).number); n <= last; n++) {
       const line = doc.line(n);
-      if (isCode(state, n)) continue;
+      if (code.has(line.from)) continue;
       const from = Math.max(range.from, line.from), to = Math.min(range.to, line.to);
       if (from < to) parts.push({ from, to });
     }
   }
-  if (!parts.length) {
-    // カーソルだけのときも、装飾の範囲の途中なら、その範囲全体を対象にして解除できる。
-    // 装飾がなければ、単語の途中の単語全体を対象にする(Word などと同じ)。
-    // 範囲や単語の端、単語の外では、次に入力する文字の装飾を切り替える。
-    const { head } = selection.main;
-    if (selection.ranges.length === 1 && selection.main.empty && isCode(state, doc.lineAt(head).number)) return parts;
-    const run = selection.ranges.length === 1 && selection.main.empty && doc.lineAt(head).number > 1
-      ? inlineAt(state.field(note).inline[mark], head) : undefined;
-    if (run?.value && run.from < head) return [{ from: run.from, to: run.to }];
-    const word = selection.ranges.length === 1 && selection.main.empty && doc.lineAt(head).number > 1
-      ? wordRangeAt(state, head) : undefined;
-    if (word && word.from < head && head < word.to) parts.push({ from: word.from, to: word.to });
-  }
+  bodyParts.set(state, parts);
+  return parts;
+}
+
+function selectedParts(state: EditorState, mark: Mark) {
+  const { doc, selection } = state;
+  const selected = selectedBodyParts(state);
+  if (selected.length) return selected;
+  const parts: Part[] = [];
+  // カーソルだけのときも、装飾の範囲の途中なら、その範囲全体を対象にして解除できる。
+  // 装飾がなければ、単語の途中の単語全体を対象にする(Word などと同じ)。
+  // 範囲や単語の端、単語の外では、次に入力する文字の装飾を切り替える。
+  const { head } = selection.main;
+  if (selection.ranges.length === 1 && selection.main.empty && isCode(state, doc.lineAt(head).number)) return parts;
+  const run = selection.ranges.length === 1 && selection.main.empty && doc.lineAt(head).number > 1
+    ? inlineAt(state.field(note).inline[mark], head) : undefined;
+  if (run?.value && run.from < head) return [{ from: run.from, to: run.to }];
+  const word = selection.ranges.length === 1 && selection.main.empty && doc.lineAt(head).number > 1
+    ? wordRangeAt(state, head) : undefined;
+  if (word && word.from < head && head < word.to) parts.push({ from: word.from, to: word.to });
   return parts;
 }
 
@@ -46,10 +63,24 @@ function covered(set: InlineSet, { from, to }: Part) {
   return length === to - from;
 }
 
+// すべての部分が装飾で覆われているか。部分ごとに between を呼ばず、装飾を1回たどって数える。
+function allCovered(set: InlineSet, parts: readonly Part[]) {
+  if (parts.length === 1) return covered(set, parts[0]!);
+  const lengths = new Array<number>(parts.length).fill(0);
+  let index = 0;
+  set.between(parts[0]!.from, parts[parts.length - 1]!.to, (a, b) => {
+    while (index < parts.length && parts[index]!.to <= a) index++;
+    for (let k = index; k < parts.length && parts[k]!.from < b; k++) {
+      lengths[k]! += Math.min(parts[k]!.to, b) - Math.max(parts[k]!.from, a);
+    }
+  });
+  return parts.every((part, k) => lengths[k] === part.to - part.from);
+}
+
 // ツールバーに表示する状態。選択範囲がすべてその装飾なら true、カーソルだけなら次に入力する文字の装飾。
 export function markActive(state: EditorState, mark: Mark) {
   const parts = selectedParts(state, mark);
-  if (parts.length) return parts.every(part => covered(state.field(note).inline[mark], part));
+  if (parts.length) return allCovered(state.field(note).inline[mark], parts);
   const { main } = state.selection;
   if (isCode(state, state.doc.lineAt(main.head).number)) return false;
   return main.empty && Boolean(typingValue(state, mark, main.head));
@@ -85,7 +116,7 @@ export function format(view: EditorView, mark: Mark) {
   }
 
   const set = inline[mark];
-  const remove = parts.every(part => covered(set, part));
+  const remove = allCovered(set, parts);
   const updated = parts.reduce((ranges, { from, to }) => writeInline(ranges, from, to, remove ? undefined : true), set);
   editInline(view, state.changes([]), { ...inline, [mark]: updated } as InlineSets);
   if (remove && caretOnly) {

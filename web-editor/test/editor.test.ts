@@ -282,6 +282,18 @@ test("line stepping adds one line per repeat, shrinks, and flips past the anchor
   assert.deepEqual(selected(), ["one\n", "back"]);
 });
 
+test("toolbar state over several lines skips code rows and needs every line decorated", () => {
+  const code = (text: string): Row => ({ text, style: { kind: "code", depth: 0 } });
+  const view = editor([text("Title"), text("aa", 0, [{ mark: "bold", from: 0, to: 2, value: true }]), code("cc"), text("bb", 0, [{ mark: "bold", from: 0, to: 2, value: true }]), text("plain")]);
+  const end = view.state.doc.line(4).to;
+  view.dispatch({ selection: EditorSelection.single(view.state.doc.line(2).from, end) });
+  assert.equal(markActive(view.state, "bold"), true);
+  view.dispatch({ selection: EditorSelection.single(view.state.doc.line(2).from, view.state.doc.line(5).to) });
+  assert.equal(markActive(view.state, "bold"), false);
+  view.dispatch({ selection: EditorSelection.single(view.state.doc.line(3).from + 1, view.state.doc.line(3).to) });
+  assert.equal(markActive(view.state, "bold"), false);
+});
+
 test("toolbar state follows the selection and formatting toggles off again", () => {
   const view = editor([text("Title"), text("plain bold")]);
   view.at(2, 6, 10);

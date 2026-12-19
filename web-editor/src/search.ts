@@ -46,6 +46,7 @@ class FindPanel implements Panel {
   }
 
   showCount() {
+    clearTimeout(this.countTimer);
     const { query } = this;
     this.state.actions.sync({
       count: describe(countMatches(this.view.state), query),
@@ -87,10 +88,24 @@ class FindPanel implements Panel {
     const changed = !query.eq(this.query);
     this.query = query;
     if (changed) this.sync();
-    else if (update.docChanged || update.selectionSet) this.showCount();
+    // 入力中は文書全体の数え直しを遅らせて、打鍵を止めない。選択の移動だけなら覚えた位置で済む。
+    // 置換ボタンの結果はすぐ反映する。
+    else if (update.docChanged) {
+      if (update.transactions.some(tr => tr.isUserEvent("input.replace"))) this.showCount();
+      else this.countLater();
+    }
+    else if (update.selectionSet) this.showCount();
+  }
+
+  private countTimer: ReturnType<typeof setTimeout> | undefined;
+
+  private countLater() {
+    clearTimeout(this.countTimer);
+    this.countTimer = setTimeout(() => this.showCount(), 150);
   }
 
   destroy() {
+    clearTimeout(this.countTimer);
     this.mounted.stop();
     panels.delete(this.view);
   }
