@@ -58,6 +58,11 @@ test("previews and emptiness are read from saved text", () => {
   assert.equal(textNoteIsEmpty(encode([{ text: "題" }, { text: " " }])), false);
   assert.equal(textNoteIsEmpty(encode([{ text: "" }, { text: "子", style: { kind: "text", depth: 1 } }])), false);
   assert.equal(textNoteIsEmpty("壊れたファイル"), false);
+  // 新規メモが最初に持つ仮のタイトルは、書き換えていなければ空とみなす。
+  assert.equal(noteIsEmpty(makeState([{ text: "無題のメモ" }, { text: "" }]).doc), true);
+  assert.equal(noteIsEmpty(makeState([{ text: "無題のメモ" }, { text: "本文" }]).doc), false);
+  assert.equal(textNoteIsEmpty(encode([{ text: "無題のメモ" }, { text: "" }])), true);
+  assert.equal(textNoteIsEmpty(encode([{ text: "無題のメモ" }, { text: "本文" }])), false);
 });
 
 test("file names follow the title, avoid collisions, and never overwrite", async t => {
