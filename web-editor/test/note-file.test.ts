@@ -58,6 +58,11 @@ test("previews and emptiness are read from saved text", () => {
   assert.equal(textNoteIsEmpty(encode([{ text: "題" }, { text: " " }])), false);
   assert.equal(textNoteIsEmpty(encode([{ text: "" }, { text: "子", style: { kind: "text", depth: 1 } }])), false);
   assert.equal(textNoteIsEmpty("壊れたファイル"), false);
+  // 新規メモが最初に持つ仮のタイトルは、書き換えていなければ空とみなす。
+  assert.equal(noteIsEmpty(makeState([{ text: "無題のメモ" }, { text: "" }]).doc), true);
+  assert.equal(noteIsEmpty(makeState([{ text: "無題のメモ" }, { text: "本文" }]).doc), false);
+  assert.equal(textNoteIsEmpty(encode([{ text: "無題のメモ" }, { text: "" }])), true);
+  assert.equal(textNoteIsEmpty(encode([{ text: "無題のメモ" }, { text: "本文" }])), false);
 });
 
 test("file names follow the title, avoid collisions, and never overwrite", async t => {
@@ -68,6 +73,8 @@ test("file names follow the title, avoid collisions, and never overwrite", async
   const created = await notes.create();
   assert.equal(created.title, "無題のメモ");
   assert.deepEqual(await names(notes.library), ["最初のメモ.poem", "無題のメモ.poem"]);
+  // 保存処理が作る新規メモは、閉じたときに空のメモとして片付けられる。
+  assert.equal(textNoteIsEmpty(created.text), true);
   await notes.save(created.id, encode([{ text: "最初のメモ" }, { text: "二つ目" }]));
   assert.deepEqual(await names(notes.library), ["最初のメモ 2.poem", "最初のメモ.poem"]);
   // 番号付きの名前は、タイトルが変わらない限りそのまま。

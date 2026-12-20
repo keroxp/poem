@@ -18,9 +18,14 @@ export function bodyPreview(doc: Text, limit = 20) {
   return previewOf(lines);
 }
 
-// タイトルにも本文にも、空白以外の文字が1つもない。
+/** 新しいメモが最初に持つ仮のタイトル。デスクトップ版の保存処理(notes.cjs)と揃える。 */
+export const untitledTitle = "無題のメモ";
+const blankTitle = (title: string) => !title.trim() || title.trim() === untitledTitle;
+
+// 本文に空白以外の文字が1つもなく、タイトルも空か仮のタイトルのまま。
 export function noteIsEmpty(doc: Text) {
-  for (let number = 1; number <= doc.lines; number++) if (doc.line(number).text.trim()) return false;
+  if (!blankTitle(doc.line(1).text)) return false;
+  for (let number = 2; number <= doc.lines; number++) if (doc.line(number).text.trim()) return false;
   return true;
 }
 
@@ -74,11 +79,11 @@ export function decodeNoteFile(text: string): { rows: Row[]; mode: NoteMode } {
 /** ファイルの文字列を、タイトルを1行目とした行の列にする。 */
 export const decodeNote = (text: string): Row[] => decodeNoteFile(text).rows;
 
-// 保存ファイルのタイトルと本文に、空白以外の文字が1つもない。読めないファイルは空とみなさない。
+// 保存ファイルの本文に空白以外の文字がなく、タイトルも空か仮のタイトルのまま。読めないファイルは空とみなさない。
 export function textNoteIsEmpty(text: string) {
   try {
     const { title, rows } = parseNote(text);
-    return !title.trim() && rows.every(row => !row.text.trim());
+    return blankTitle(title) && rows.every(row => !row.text.trim());
   }
   catch { return false; }
 }
