@@ -87,15 +87,7 @@ export function indent(view: EditorView, delta: number, tab = false) {
   });
   const offsets = selectionOffsets(state, first);
 
-  if (delta < 0 && style.depth > 1) {
-    let parent = first - 1;
-    while (parent > 1 && styleAt(state, parent).depth >= style.depth) parent--;
-    if (parent > 1) {
-      const end = subtreeEnd(state, parent);
-      const remaining = readRows(state, after, end);
-      return replaceRows(view, first, end, [...remaining, ...shifted], shiftOffsets(offsets, rowLength(remaining)));
-    }
-  }
+  // 字上げは行の順番を変えず、その場で行う。後ろに続く下位の項目は、字上げした項目の子になる。
   return replaceRows(view, first, after, shifted, offsets);
 }
 

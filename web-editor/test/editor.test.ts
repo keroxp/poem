@@ -119,26 +119,27 @@ test("Command+Enter exits code and quote blocks at their depth", () => {
   }
 });
 
-test("outdenting to a parent level preserves siblings, and move/duplicate carry descendants and marks", () => {
+test("outdenting keeps the row order and adopts following siblings, and move/duplicate carry descendants and marks", () => {
   const bold: Span[] = [{ mark: "bold", from: 0, to: 1, value: true }];
   const view = editor([text("Title"), text("Heading"), text("A", 1), text("x", 2, bold),
     text("child", 3), text("y", 2), text("B", 1), text("Other")]);
   view.at(4, 1);
   indent(view, -1, true);
   assert.deepEqual(rows(view).map(([label, depth]) => [label, depth]), [
-    ["Title", 0], ["Heading", 0], ["A", 1], ["y", 2], ["x", 1], ["child", 2], ["B", 1], ["Other", 0],
+    ["Title", 0], ["Heading", 0], ["A", 1], ["x", 1], ["child", 2], ["y", 2], ["B", 1], ["Other", 0],
   ]);
   arrange(view, true);
-  assert.equal(view.row(5).text, "B");
-  assert.deepEqual(view.row(6).spans, bold);
+  assert.equal(view.row(4).text, "B");
+  assert.equal(view.row(5).text, "x");
+  assert.deepEqual(view.row(5).spans, bold);
   assert.equal(view.row(7).style.depth, 2);
   arrange(view, false, true);
-  assert.deepEqual(view.row(6).spans, bold);
+  assert.deepEqual(view.row(5).spans, bold);
   assert.deepEqual(view.row(8).spans, bold);
   undo(view);
   assert.equal(view.state.doc.lines, 8);
   redo(view);
-  assert.equal(view.state.doc.lines, 10);
+  assert.equal(view.state.doc.lines, 11);
 });
 
 test("code and quote kinds preserve depth and commands leave the complete block", () => {
