@@ -73,6 +73,8 @@ test("file names follow the title, avoid collisions, and never overwrite", async
   const created = await notes.create();
   assert.equal(created.title, "無題のメモ");
   assert.deepEqual(await names(notes.library), ["最初のメモ.poem", "無題のメモ.poem"]);
+  // 保存処理が作る新規メモは、閉じたときに空のメモとして片付けられる。
+  assert.equal(textNoteIsEmpty(created.text), true);
   await notes.save(created.id, encode([{ text: "最初のメモ" }, { text: "二つ目" }]));
   assert.deepEqual(await names(notes.library), ["最初のメモ 2.poem", "最初のメモ.poem"]);
   // 番号付きの名前は、タイトルが変わらない限りそのまま。

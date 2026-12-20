@@ -79,7 +79,7 @@ export function decodeNoteFile(text: string): { rows: Row[]; mode: NoteMode } {
 /** ファイルの文字列を、タイトルを1行目とした行の列にする。 */
 export const decodeNote = (text: string): Row[] => decodeNoteFile(text).rows;
 
-// 保存ファイルのタイトルと本文に、空白以外の文字が1つもない。読めないファイルは空とみなさない。
+// 保存ファイルの本文に空白以外の文字がなく、タイトルも空か仮のタイトルのまま。読めないファイルは空とみなさない。
 export function textNoteIsEmpty(text: string) {
   try {
     const { title, rows } = parseNote(text);

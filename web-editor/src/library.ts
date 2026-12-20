@@ -66,7 +66,7 @@ export function installLibrary({ desktop, workspace, seeds }: LibraryOptions) {
   const exists = (id: string) => notes.has(id);
   const tabTitle = (id: string) => displayTitle(notes.get(id)!);
 
-  // タブを閉じたとき、タイトルも本文も空のメモは、ゴミ箱へ移す(取り消しで戻せる)。
+  // タブを閉じたとき、本文が空で、タイトルも空か仮のタイトルのままのメモは、ゴミ箱へ移す(取り消しで戻せる)。
   // 開いている文書と未保存の内容は、いまの内容で調べ、それ以外は保存ファイルを読んで調べる。
   // どのペインのタブにも残っていないメモだけを調べる。
   async function discardIfEmpty(id: string) {
