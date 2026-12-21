@@ -67,9 +67,9 @@ function createSidePanel(side: Side) {
         <tools.notation present={view.bind.notation} />
         {side === "left" ? (
           <footer class="desktop-sidebar-footer">
-            <button type="button" class="bar-button" data-open-settings="" title={panels.bind.settingsTitle} aria-label="設定" onClick={actions.openSettings}>{icon("settings")}</button>
+            <button type="button" class="bar-button" data-open-settings="" title={panels.bind.settingsTitle} aria-label="設定" onclick={actions.openSettings}>{icon("settings")}</button>
             <button type="button" class="bar-button sidebar-update" hidden={update.bind.hidden} disabled={update.bind.disabled}
-              title={update.bind.title} aria-label={update.bind.title} aria-live="polite" onClick={updateClick}>
+              title={update.bind.title} aria-label={update.bind.title} aria-live="polite" onclick={updateClick}>
               <span hidden={update.bind.symbol.is("download").not()}>{icon("download")}</span>
               <span hidden={update.bind.symbol.is("busy").not()} class="update-busy">{icon("reset")}</span>
               <span hidden={update.bind.symbol.is("reset").not()}>{icon("reset")}</span>
@@ -79,7 +79,7 @@ function createSidePanel(side: Side) {
         <Splitter />
         <div class="desktop-sidebar-resizer" role="separator" aria-orientation={horizontal ? "horizontal" : "vertical"} aria-label={resizerLabel}
           tabindex="0" title={hint} data-dragging={drag.bind.on.when("true")} ref={resizer}
-          onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onDblClick={reset} onKeyDown={key} />
+          onpointerdown={down} onpointermove={move} onpointerup={end} onpointercancel={end} onlostpointercapture={end} ondblclick={reset} onkeydown={key} />
       </>
     );
     const connect: StanzaDefinition["connect"] = ({ use }) => {
@@ -88,7 +88,7 @@ function createSidePanel(side: Side) {
     };
     return {
       view: html(
-        side === "left" ? <aside class="desktop-sidebar" aria-label="文書一覧" hidden={panels.bind.desktop.not()} ref={panel} onContextMenu={context}>{content}</aside>
+        side === "left" ? <aside class="desktop-sidebar" aria-label="文書一覧" hidden={panels.bind.desktop.not()} ref={panel} oncontextmenu={context}>{content}</aside>
           : side === "right" ? <aside class="desktop-right-sidebar" aria-label="アウトライン" hidden={panels.bind.desktop.not()} ref={panel}>{content}</aside>
             : <aside class="desktop-bottom-panel" aria-label="下部パネル" hidden={panels.bind.desktop.not()} ref={panel}>{content}</aside>,
       ),

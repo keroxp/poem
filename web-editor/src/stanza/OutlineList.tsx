@@ -112,18 +112,18 @@ export const OutlineList = (): StanzaDefinition => {
   const dragEnd = defineHandler(({ use }) => { use(outline).actions.drag(noDrag); });
   return {
     view: html(
-      <ol class="outline-list list-view" onContextMenu={contextMenu} onDragOver={dragOver} onDragLeave={dragLeave} onDrop={drop}>
+      <ol class="outline-list list-view" oncontextmenu={contextMenu} ondragover={dragOver} ondragleave={dragLeave} ondrop={drop}>
         {rows.map(row => (
           <li data-level={row.bind.level} hidden={row.bind.hidden} draggable={row.bind.draggable} data-index={row.bind.index}
             aria-selected={row.bind.selected} data-dragging={row.bind.dragging} data-drop={row.bind.drop} data-drop-level={row.bind.dropLevel}
-            onDragStart={dragStart} onDragEnd={dragEnd}>
+            ondragstart={dragStart} ondragend={dragEnd}>
             <button type="button" class="list-row" title={row.bind.text} aria-current={row.bind.current}
-              onClick={click}>
+              onclick={click}>
               <span present={row.bind.editing.not()} class="list-row-label">{row.bind.text}</span>
               <input present={row.bind.editing} type="text" class="list-row-input" aria-label="見出し" />
             </button>
             <button type="button" class="icon-button bar-button outline-toggle" aria-label="見出しを開閉" aria-expanded={row.bind.expanded}
-              hidden={row.bind.expanded.not()} onClick={actions.outlineToggle.with(row.bind.index)}>{icon("chevronDown")}</button>
+              hidden={row.bind.expanded.not()} onclick={actions.outlineToggle.with(row.bind.index)}>{icon("chevronDown")}</button>
           </li>
         ))}
       </ol>,

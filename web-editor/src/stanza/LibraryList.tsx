@@ -74,18 +74,18 @@ function noteActions({ register, open, command, menu, finish }: Props<NoteAction
 
 function renameEvents(props: Props<Pick<LibraryActions, "finish">>) {
   return {
-    onClick: defineHandler((_, event) => event.stopPropagation()),
-    onKeyDown: defineHandler<KeyboardEvent>(({ use }, event) => {
+    onclick: defineHandler((_, event) => event.stopPropagation()),
+    onkeydown: defineHandler<KeyboardEvent>(({ use }, event) => {
       event.stopPropagation();
       if (event.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
       event.preventDefault();
       use(props).finish(event.key === "Enter", true);
     }),
-    onKeyUp: defineHandler<KeyboardEvent>((_, event) => {
+    onkeyup: defineHandler<KeyboardEvent>((_, event) => {
       event.stopPropagation();
       if (event.key === " ") event.preventDefault();
     }),
-    onFocusOut: defineHandler(({ use }) => use(props).finish(true, false)),
+    onfocusout: defineHandler(({ use }) => use(props).finish(true, false)),
   };
 }
 
@@ -106,7 +106,7 @@ function rowEvents(props: Props<NoteActions & ({ note: LibraryNote } | { group: 
     if ("note" in p) p.command("trash-note", p.note.id);
     else p.command("delete-group", p.group.name);
   });
-  return { ref: button, onContextMenu: menu, onKeyDown: remove };
+  return { ref: button, oncontextmenu: menu, onkeydown: remove };
 }
 
 const NoteRow = (props: Props<NoteActions & { note: LibraryNote }>): StanzaDefinition => {
@@ -126,7 +126,7 @@ const NoteRow = (props: Props<NoteActions & { note: LibraryNote }>): StanzaDefin
   return {
     view: html(
       <button type="button" class="list-row" data-note-id={note.id} aria-current={note.current} draggable={note.draggable}
-        {...row} onClick={open} onDragStart={dragStart}>
+        {...row} onclick={open} ondragstart={dragStart}>
         <span class="desktop-note-icon list-row-icon" aria-hidden="true">{icon("noteFile")}</span>
         <span present={note.editing.not()} class="desktop-note-title list-row-label">{note.label}</span>
         <input ref={input} present={note.editing} type="text" class="list-row-input" aria-label="名前" {...renameEvents(props)} />
@@ -151,7 +151,7 @@ export const GroupRow = (props: Props<LibraryActions & { group: LibraryGroup }>)
       <div class="desktop-group" data-group={group.name} data-drop-target={group.drop}>
         <div class="desktop-group-head">
           <button type="button" class="list-row desktop-group-row" data-group-row={group.name}
-            {...row} onFocusIn={props.select.with(group.name)} aria-expanded={group.collapsed.not()} onClick={props.toggle.with(group.name)}>
+            {...row} onfocusin={props.select.with(group.name)} aria-expanded={group.collapsed.not()} onclick={props.toggle.with(group.name)}>
             <span class="desktop-group-icon list-row-icon" aria-hidden="true">
               {icon("folderClosed", { class: "folder-closed" })}
               {icon("folderOpen", { class: "folder-open" })}
@@ -161,7 +161,7 @@ export const GroupRow = (props: Props<LibraryActions & { group: LibraryGroup }>)
           </button>
           <button ref={add} type="button" class="panel-header-button bar-button desktop-group-add"
             title={group.addLabel} aria-label={group.addLabel} data-group-add={group.name}
-            onClick={props.add.with(group.name)} onContextMenu={row.onContextMenu}>{icon("plus")}</button>
+            onclick={props.add.with(group.name)} oncontextmenu={row.oncontextmenu}>{icon("plus")}</button>
         </div>
         <div class="desktop-group-items list-view" hidden={items.bind.hidden}>
           {notes.map(note => <NoteRow note={note.value} {...noteActions(props)} />)}
@@ -201,7 +201,7 @@ const ExternalList = (): StanzaDefinition => {
       <ul class="desktop-external-list list-view" aria-label="一時編集中のファイル">
         {files.map(file => (
           <li class="list-row" aria-current={file.bind.selected} data-dirty={file.bind.dirty}>
-            <button type="button" class="list-row-main" title={file.bind.tooltip} onClick={open}>
+            <button type="button" class="list-row-main" title={file.bind.tooltip} onclick={open}>
               <span class="desktop-note-icon list-row-icon" aria-hidden="true">{icon("noteFile")}</span>
               <span class="list-row-label">
                 <span>{file.bind.title}</span>
@@ -209,7 +209,7 @@ const ExternalList = (): StanzaDefinition => {
               </span>
               <span class="desktop-tab-dirty" aria-label="未保存" />
             </button>
-            <button type="button" class="icon-button bar-button" title={file.bind.closeLabel} aria-label={file.bind.closeLabel} onClick={close}>{icon("close")}</button>
+            <button type="button" class="icon-button bar-button" title={file.bind.closeLabel} aria-label={file.bind.closeLabel} onclick={close}>{icon("close")}</button>
           </li>
         ))}
       </ul>,
@@ -246,7 +246,7 @@ export const LibraryList = (): StanzaDefinition => {
   return {
     view: html(
       <div ref={list} class="desktop-library list-view" data-drop-target={library.bind.drop}
-        onDragOver={dragOver} onDragLeave={dragLeave} onDragEnd={dragEnd} onDrop={drop}>
+        ondragover={dragOver} ondragleave={dragLeave} ondragend={dragEnd} ondrop={drop}>
         <ExternalList />
         <div class="library-section">
           {groups.map(group => (

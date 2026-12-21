@@ -24,9 +24,9 @@ export const App = (props: Props<AppActions>): StanzaDefinition => {
         <SidePanels.right />
         <div class="desktop-topbar">
           <button type="button" class="icon-button sidebar-toggle bar-button" title={panels.bind.leftTitle} aria-label="左サイドバーを開閉"
-            aria-pressed={panels.bind.left} onClick={toggleLeft}>{icon("sidebarLeft")}</button>
+            aria-pressed={panels.bind.left} onclick={toggleLeft}>{icon("sidebarLeft")}</button>
           <button type="button" class="icon-button sidebar-toggle bar-button" data-side="right" title={panels.bind.rightTitle} aria-label="アウトラインを開閉"
-            aria-pressed={panels.bind.right} onClick={toggleRight}>{icon("sidebarRight")}</button>
+            aria-pressed={panels.bind.right} onclick={toggleRight}>{icon("sidebarRight")}</button>
         </div>
         <header class="toolbar">
           <div class="wordmark"><span class="wordmark-icon" aria-hidden="true">P</span>Poem</div>

@@ -23,17 +23,17 @@ export const FindingsList = (): StanzaDefinition => {
           {rows.map(row => (
             <li class="list-row">
               <button ref={jump} type="button" class="notation-jump list-row-main" title={row.bind.text}
-                onClick={actions.findingJump.with(row.bind.index)}>
+                onclick={actions.findingJump.with(row.bind.index)}>
                 <span class="list-row-label">{row.bind.text}</span>
                 <span class="list-row-meta">{row.bind.location}</span>
               </button>
               <button type="button" class="notation-fix list-row-action" aria-label={row.bind.fixLabel}
-                onClick={actions.findingFix.with(row.bind.index)}>修正</button>
+                onclick={actions.findingFix.with(row.bind.index)}>修正</button>
             </li>
           ))}
         </ul>
         <button type="button" id="notation-more" class="list-row list-row-more" hidden={results.bind.moreHidden}
-          onClick={more.send}>もっと見る</button>
+          onclick={more.send}>もっと見る</button>
       </div>,
     ),
     connect: ({ use, signal }) => {

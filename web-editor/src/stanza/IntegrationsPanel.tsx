@@ -27,10 +27,10 @@ export const IntegrationsPanel = (): StanzaDefinition => {
           現在の場所: <code>{view.bind.currentTarget}</code>
         </p>
         <div class="integrations-actions">
-          <button type="button" hidden={view.bind.installHidden} disabled={view.bind.installDisabled} onClick={install.send}>
+          <button type="button" hidden={view.bind.installHidden} disabled={view.bind.installDisabled} onclick={install.send}>
             {view.bind.installLabel}
           </button>
-          <button type="button" hidden={view.bind.uninstallHidden} disabled={view.bind.uninstallDisabled} onClick={uninstall.send}>
+          <button type="button" hidden={view.bind.uninstallHidden} disabled={view.bind.uninstallDisabled} onclick={uninstall.send}>
             削除
           </button>
         </div>

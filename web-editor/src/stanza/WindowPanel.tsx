@@ -190,26 +190,26 @@ export const WindowPanel = (props: Props<{ hidden: boolean }>): StanzaDefinition
           <fieldset class="wallpaper-settings"><legend>壁紙</legend>
             <div class="wallpaper-header">
               <label class="wallpaper-toggle">
-                <input ref={toggle} onChange={setToggle} type="checkbox" checked={panel.bind.enabled} disabled={panel.bind.toggleDisabled} />壁紙を表示する
+                <input ref={toggle} onchange={setToggle} type="checkbox" checked={panel.bind.enabled} disabled={panel.bind.toggleDisabled} />壁紙を表示する
               </label>
               <span class="wallpaper-count" hidden={panel.bind.countHidden}>{panel.bind.countText}</span>
             </div>
             <div ref={gallery} class="wallpaper-list" role="group" aria-label="登録済みの壁紙"
-              data-file-drop={dnd.bind.fileDrop} onDragOver={listDragOver} onDragLeave={listDragLeave} onDrop={listDrop}>
+              data-file-drop={dnd.bind.fileDrop} ondragover={listDragOver} ondragleave={listDragLeave} ondrop={listDrop}>
               <div class="wallpaper-items">
                 {items.map(item => (
                   <button type="button" class="wallpaper-thumb" draggable="true" data-wallpaper-id={item.bind.id}
                     aria-current={item.bind.current} data-dragging={item.bind.dragging} data-drop={item.bind.drop}
                     title={item.bind.label} aria-label={item.bind.label}
-                    onClick={selectItem.send.with({ id: item.bind.id })}
-                    onContextMenu={thumbContextMenu} onKeyDown={thumbKeyDown}
-                    onDragStart={thumbDragStart} onDragOver={thumbDragOver} onDrop={thumbDrop} onDragEnd={thumbDragEnd}>
+                    onclick={selectItem.send.with({ id: item.bind.id })}
+                    oncontextmenu={thumbContextMenu} onkeydown={thumbKeyDown}
+                    ondragstart={thumbDragStart} ondragover={thumbDragOver} ondrop={thumbDrop} ondragend={thumbDragEnd}>
                     <img src={item.bind.src} alt="" draggable="false" />
                   </button>
                 ))}
               </div>
               <label class="wallpaper-add" data-empty={panel.bind.empty}>
-                <input ref={fileInput} onChange={chooseWallpapers} type="file" accept={wallpaperTypes} multiple disabled={panel.bind.chooseDisabled} />
+                <input ref={fileInput} onchange={chooseWallpapers} type="file" accept={wallpaperTypes} multiple disabled={panel.bind.chooseDisabled} />
                 {icon("plus")}
                 <span hidden={panel.bind.empty}>追加</span>
                 <span hidden={panel.bind.empty.not()}>画像を追加、またはここにドロップ</span>
@@ -218,29 +218,29 @@ export const WindowPanel = (props: Props<{ hidden: boolean }>): StanzaDefinition
             <p class="wallpaper-hint" hidden={panel.bind.hintHidden}>ドラッグで順番を変更・右クリックで削除できます。</p>
             <div class="wallpaper-options" hidden={panel.bind.previewHidden}>
               <label>表示方法
-                <select ref={fit} onChange={setFit} value={panel.bind.fit} disabled={panel.bind.fitDisabled}>
+                <select ref={fit} onchange={setFit} value={panel.bind.fit} disabled={panel.bind.fitDisabled}>
                   <option value="cover">画面いっぱいに広げる</option>
                   <option value="contain">画像全体を表示</option>
                 </select>
               </label>
               <div class="wallpaper-position">
                 <span>位置</span>
-                <button type="button" aria-label="位置を中央に戻す" disabled={panel.bind.centerDisabled} onClick={center.send}>中央に戻す</button>
+                <button type="button" aria-label="位置を中央に戻す" disabled={panel.bind.centerDisabled} onclick={center.send}>中央に戻す</button>
               </div>
               <details>
                 <summary>{icon("chevronRight")}透明度と位置の微調整</summary>
                 <label>透明度
-                  <input ref={transparency} onInput={setTransparency} type="range" min="0" max="100" step="1"
+                  <input ref={transparency} oninput={setTransparency} type="range" min="0" max="100" step="1"
                     value={panel.bind.transparency} aria-valuetext={panel.bind.transparencyText} disabled={panel.bind.transparencyDisabled} />
                   <span aria-hidden="true">{panel.bind.transparencyText}</span>
                 </label>
                 <label>横位置
-                  <input ref={x} onInput={setX} type="range" min="0" max="100" step="1"
+                  <input ref={x} oninput={setX} type="range" min="0" max="100" step="1"
                     value={panel.bind.x} aria-valuetext={panel.bind.xText} disabled={panel.bind.xDisabled} />
                   <span aria-hidden="true">{panel.bind.xText}</span>
                 </label>
                 <label>縦位置
-                  <input ref={y} onInput={setY} type="range" min="0" max="100" step="1"
+                  <input ref={y} oninput={setY} type="range" min="0" max="100" step="1"
                     value={panel.bind.y} aria-valuetext={panel.bind.yText} disabled={panel.bind.yDisabled} />
                   <span aria-hidden="true">{panel.bind.yText}</span>
                 </label>
@@ -251,21 +251,21 @@ export const WindowPanel = (props: Props<{ hidden: boolean }>): StanzaDefinition
           </fieldset>
           <fieldset class="slideshow-settings"><legend>スライドショー</legend>
             <label class="wallpaper-toggle">
-              <input ref={slideshowEnabled} onChange={setSlideshowEnabled} type="checkbox" checked={panel.bind.slideshowEnabled} disabled={panel.bind.slideshowDisabled} />自動で切り替える
+              <input ref={slideshowEnabled} onchange={setSlideshowEnabled} type="checkbox" checked={panel.bind.slideshowEnabled} disabled={panel.bind.slideshowDisabled} />自動で切り替える
             </label>
             <label>切り替え間隔
               <span class="slideshow-interval">
-                <input ref={slideshowInterval} onChange={setSlideshowInterval} type="number"
+                <input ref={slideshowInterval} onchange={setSlideshowInterval} type="number"
                   value={panel.bind.slideshowInterval} min={panel.bind.slideshowIntervalMin} max={panel.bind.slideshowIntervalMax} step="1"
                   aria-label="切り替え間隔の数値" disabled={panel.bind.slideshowFieldsDisabled} />
-                <select ref={slideshowUnit} onChange={setSlideshowUnit} value={panel.bind.slideshowUnit} aria-label="切り替え間隔の単位" disabled={panel.bind.slideshowFieldsDisabled}>
+                <select ref={slideshowUnit} onchange={setSlideshowUnit} value={panel.bind.slideshowUnit} aria-label="切り替え間隔の単位" disabled={panel.bind.slideshowFieldsDisabled}>
                   <option value="seconds">秒</option>
                   <option value="minutes">分</option>
                 </select>
               </span>
             </label>
             <label>順番
-              <select ref={slideshowOrder} onChange={setSlideshowOrder} value={panel.bind.slideshowOrder} disabled={panel.bind.slideshowFieldsDisabled}>
+              <select ref={slideshowOrder} onchange={setSlideshowOrder} value={panel.bind.slideshowOrder} disabled={panel.bind.slideshowFieldsDisabled}>
                 <option value="sequential">登録順</option>
                 <option value="random">ランダム</option>
               </select>
@@ -273,19 +273,19 @@ export const WindowPanel = (props: Props<{ hidden: boolean }>): StanzaDefinition
           </fieldset>
         </div>
         <div class="wallpaper-position-preview">
-          <img ref={preview} onPointerDown={start} onPointerMove={move} onPointerUp={finish}
-            onPointerCancel={finish} onLostPointerCapture={finish}
+          <img ref={preview} onpointerdown={start} onpointermove={move} onpointerup={finish}
+            onpointercancel={finish} onlostpointercapture={finish}
             class="wallpaper-preview" src={panel.bind.previewSrc} alt="壁紙の位置プレビュー" draggable="false"
             hidden={panel.bind.previewHidden} data-movable={panel.bind.movable} data-dragging={pointer.bind.gesture.is(null).not()} />
           <div class="wallpaper-preview-bar" hidden={panel.bind.previewHidden}>
             <span class="wallpaper-preview-label" title={panel.bind.activeLabel}>{panel.bind.activeLabel}</span>
             <div class="wallpaper-preview-nav">
               <button type="button" class="icon-button bar-button" title="前の壁紙" aria-label="前の壁紙"
-                disabled={panel.bind.prevNextDisabled} onClick={prev.send}>{icon("chevronLeft")}</button>
+                disabled={panel.bind.prevNextDisabled} onclick={prev.send}>{icon("chevronLeft")}</button>
               <button type="button" class="icon-button bar-button" title="次の壁紙" aria-label="次の壁紙"
-                disabled={panel.bind.prevNextDisabled} onClick={next.send}>{icon("chevronRight")}</button>
+                disabled={panel.bind.prevNextDisabled} onclick={next.send}>{icon("chevronRight")}</button>
               <button type="button" class="icon-button bar-button wallpaper-remove-button" title="この壁紙を削除" aria-label="この壁紙を削除"
-                disabled={panel.bind.removeDisabled} onClick={remove.send}>{icon("trash")}</button>
+                disabled={panel.bind.removeDisabled} onclick={remove.send}>{icon("trash")}</button>
             </div>
           </div>
           <p hidden={panel.bind.movable.not()}>画像をドラッグして位置を調整</p>

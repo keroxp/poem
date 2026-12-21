@@ -17,9 +17,9 @@ const MessageBody = (props: Props<{ id: number; title: string; message: string; 
           <p id={props.bind.id.map(id => `message-dialog-${id}-message`)}>{props.bind.message}</p>
         </div>
         <div class="dialog-actions">
-          <button type="button" class="dialog-secondary" hidden={props.bind.secondaryLabel.is("")} onClick={secondary}>{props.bind.secondaryLabel}</button>
-          <button type="button" hidden={props.bind.cancelLabel.is("")} onClick={cancel}>{props.bind.cancelLabel}</button>
-          <button type="button" class="dialog-primary" data-destructive={props.bind.destructive.when("")} onClick={confirm}>{props.bind.confirmLabel}</button>
+          <button type="button" class="dialog-secondary" hidden={props.bind.secondaryLabel.is("")} onclick={secondary}>{props.bind.secondaryLabel}</button>
+          <button type="button" hidden={props.bind.cancelLabel.is("")} onclick={cancel}>{props.bind.cancelLabel}</button>
+          <button type="button" class="dialog-primary" data-destructive={props.bind.destructive.when("")} onclick={confirm}>{props.bind.confirmLabel}</button>
         </div>
       </div>,
     ),
@@ -31,10 +31,10 @@ function defineFormActions(kind: "link" | "ruby", props: Props<{ id: number; edi
   const cancel = defineHandler(({ use }) => settleDialog(use(props).id, false));
   return (
     <div class="dialog-actions">
-      <button class="dialog-secondary" type="button" hidden={props.bind.editing.not()} onClick={remove}>
+      <button class="dialog-secondary" type="button" hidden={props.bind.editing.not()} onclick={remove}>
         {kind === "link" ? "リンクを解除" : "ルビを解除"}
       </button>
-      <button type="button" onClick={cancel}>キャンセル</button>
+      <button type="button" onclick={cancel}>キャンセル</button>
       <button class="dialog-primary" type="submit">{props.bind.editing.when("保存", "追加")}</button>
     </div>
   );
@@ -59,7 +59,7 @@ const LinkForm = (props: Props<{ id: number; label: string; value: string; editi
   const remove = defineHandler(({ use }) => finish(use(props).id, use(props).label, null));
   return {
     view: html(
-      <form onSubmit={submit} class="dialog-form" id="link-form">
+      <form onsubmit={submit} class="dialog-form" id="link-form">
         <h2 class="dialog-title" id="link-title">{props.bind.editing.when("リンクを編集", "リンクを追加")}</h2>
         <div class="dialog-content">
           <label>表示する文字 <input ref={label} id="link-label" type="text" /></label>
@@ -90,7 +90,7 @@ const RubyForm = (props: Props<{ id: number; label: string; value: string; editi
   const remove = defineHandler(({ use }) => finish(use(props).id, ""));
   return {
     view: html(
-      <form onSubmit={submit} class="dialog-form" id="ruby-form">
+      <form onsubmit={submit} class="dialog-form" id="ruby-form">
         <h2 class="dialog-title" id="ruby-title">{props.bind.editing.when("ルビを編集", "ルビを追加")}</h2>
         <div class="dialog-content">
           <p class="dialog-description" id="ruby-base">{props.bind.label.map(l => `対象: ${l}`)}</p>
@@ -119,7 +119,7 @@ const AppDialog = (props: Props<Item & { kind: string }>): StanzaDefinition => {
   return {
     view: html(
       <dialog class="app-dialog" ref={dialog} role={view.bind.role} aria-labelledby={view.bind.labelledby}
-        aria-describedby={view.bind.describedby} onClose={closed}>
+        aria-describedby={view.bind.describedby} onclose={closed}>
         <MessageBody present={view.bind.message} id={props.bind.id} title={props.bind.title} message={props.bind.message}
           confirmLabel={props.bind.confirmLabel} cancelLabel={props.bind.cancelLabel} secondaryLabel={props.bind.secondaryLabel} destructive={props.bind.destructive} />
         <LinkForm present={view.bind.link} id={props.bind.id} label={props.bind.label} value={props.bind.value} editing={props.bind.editing} />

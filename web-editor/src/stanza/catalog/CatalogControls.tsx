@@ -25,11 +25,11 @@ export const CatalogControls = (): StanzaDefinition => {
       <div class="catalog-controls">
         <label>
           部品を検索
-          <input ref={search} onInput={filter} id="catalog-search" type="search" placeholder="名前・クラス名・使用箇所" />
+          <input ref={search} oninput={filter} id="catalog-search" type="search" placeholder="名前・クラス名・使用箇所" />
         </label>
         <label>
           分類
-          <select ref={category} onChange={filter} id="catalog-category">
+          <select ref={category} onchange={filter} id="catalog-category">
             <option value="">すべて</option>
             {categories.map((name) => (
               <option value={name}>{name}</option>
@@ -38,7 +38,7 @@ export const CatalogControls = (): StanzaDefinition => {
         </label>
         <label>
           見本のテーマ
-          <select ref={theme} onChange={selectTheme} id="catalog-theme">
+          <select ref={theme} onchange={selectTheme} id="catalog-theme">
             {themes.map((item) => (
               <option value={item.id} selected={item.id === "paper"}>
                 {item.theme.name}
@@ -48,7 +48,7 @@ export const CatalogControls = (): StanzaDefinition => {
         </label>
         <label>
           定義の状態
-          <select ref={status} onChange={filter} id="catalog-status">
+          <select ref={status} onchange={filter} id="catalog-status">
             <option value="">すべて</option>
             <option>共通定義あり</option>
             <option>箇所別定義</option>

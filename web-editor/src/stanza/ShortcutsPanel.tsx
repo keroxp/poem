@@ -24,7 +24,7 @@ const ShortcutRow = (props: Props<{ row: ShortcutRowState }>): StanzaDefinition 
         <span>{row.label}</span>
         <button ref={keys} type="button" class="shortcut-keys" title={row.keysTitle} aria-label={row.keysLabel}
           data-recording={row.recording} data-empty={row.empty} data-error={row.error}
-          onClick={start.send.with({ id: row.id })}>
+          onclick={start.send.with({ id: row.id })}>
           <span class="shortcut-combo">
             {chips.map(chip => (
               <kbd class="shortcut-chip" data-kind={chip.bind.kind} aria-label={chip.bind.name}>
@@ -36,7 +36,7 @@ const ShortcutRow = (props: Props<{ row: ShortcutRowState }>): StanzaDefinition 
         </button>
         <button type="button" class="list-row-action" data-recording={row.recording}
           title={row.actionLabel} aria-label={row.actionLabel}
-          onClick={act.send.with({ id: row.id })}>
+          onclick={act.send.with({ id: row.id })}>
           {icon("reset", { present: row.resets })}
           {icon("edit", { present: row.resets.not() })}
         </button>
@@ -92,7 +92,7 @@ export const ShortcutsPanel = (props: Props<{ hidden: boolean }>): StanzaDefinit
         <div class="shortcut-groups">
           {groups.map(group => <ShortcutGroup group={group.value} />)}
         </div>
-        <button type="button" class="shortcut-reset" disabled={panel.bind.resetDisabled} onClick={resetAll.send}>すべて初期値に戻す</button>
+        <button type="button" class="shortcut-reset" disabled={panel.bind.resetDisabled} onclick={resetAll.send}>すべて初期値に戻す</button>
       </div>,
     ),
     connect: ({ use, signal }) => {

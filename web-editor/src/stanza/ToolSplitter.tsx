@@ -56,8 +56,8 @@ function createToolSplitter(side: Side) {
       view: html(
         <div class="tool-splitter" role="separator" aria-label="表示の境目" tabindex="0" title="ドラッグで比率を変更（ダブルクリックで半分ずつ）"
           aria-orientation={vertical ? "vertical" : "horizontal"} data-dragging={view.bind.dragging} hidden={view.bind.hidden} ref={separator}
-          onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={release} onPointerCancel={release}
-          onLostPointerCapture={release} onDblClick={reset} onKeyDown={keyDown} />,
+          onpointerdown={pointerDown} onpointermove={pointerMove} onpointerup={release} onpointercancel={release}
+          onlostpointercapture={release} ondblclick={reset} onkeydown={keyDown} />,
       ),
     };
   };

@@ -22,10 +22,10 @@ function createToolControls(name: ToolName) {
         <span class="tool-controls" data-shared={view.bind.shared} data-collapsed={view.bind.collapsed}>
           <button type="button" class="tool-collapse panel-header-button bar-button" title={`「${label}」を折りたたむ・開く`}
             aria-label={`「${label}」を折りたたむ・開く`} aria-expanded={view.bind.expanded} hidden={view.bind.shared.not()}
-            onClick={collapse}>{icon("chevronDown")}</button>
+            onclick={collapse}>{icon("chevronDown")}</button>
           <button type="button" class="tool-move panel-header-button bar-button" title={`「${label}」の場所を変更`}
             aria-label={`「${label}」の場所を変更`} aria-haspopup="menu" aria-expanded={view.bind.menu} ref={move}
-            onClick={openMenu}>{icon("more")}</button>
+            onclick={openMenu}>{icon("more")}</button>
         </span>,
       ),
     };

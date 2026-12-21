@@ -19,7 +19,7 @@ export const DevMenu = (): StanzaDefinition => {
   return {
     view: html(
       <dialog class="dev-note-menu" role="menu" hidden={menu.bind.open.not()} data-placed={menu.bind.placed}
-        ref={box} onClick={pick} onClose={closed}>
+        ref={box} onclick={pick} onclose={closed}>
         {rows.map(row => (
           <div class="item">
             <hr hidden={row.bind.kind.is("rule").not()} />

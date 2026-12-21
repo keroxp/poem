@@ -18,7 +18,7 @@ export const RadioMenu = (): StanzaDefinition => {
   });
   return {
     view: html(
-      <dialog class="tool-menu list-view" role="menu" data-placed={menu.bind.placed} ref={box} onClick={pick}>
+      <dialog class="tool-menu list-view" role="menu" data-placed={menu.bind.placed} ref={box} onclick={pick}>
         {rows.map(row => (
           <button type="button" class="list-row" role="menuitemradio" aria-checked={row.bind.checked} ref={item}>
             <span class="menu-check list-row-icon">{icon("check")}</span>

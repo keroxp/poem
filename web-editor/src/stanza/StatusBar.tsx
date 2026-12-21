@@ -22,13 +22,13 @@ export const StatusBar = (props: Props<{
       <footer class="status">
         <span class="status-left">
           <button type="button" class="icon-button sidebar-toggle bar-button" data-side="bottom" title={state.bottomTitle}
-            aria-label="下部パネルを開閉" aria-pressed={state.bottom} onClick={props.toggleBottom}>{icon("bottomPanel")}</button>
+            aria-label="下部パネルを開閉" aria-pressed={state.bottom} onclick={props.toggleBottom}>{icon("bottomPanel")}</button>
           <button type="button" class="icon-button topbar-button bar-button status-button" data-toggle-backdrop=""
             title={state.backdropTitle} aria-label="背景" aria-pressed={state.backdrop} hidden={state.desktop.not()}
-            onClick={backdrop} onContextMenu={props.backdropMenu.on({ prevent: true })}>{icon("backdrop")}</button>
+            onclick={backdrop} oncontextmenu={props.backdropMenu.on({ prevent: true })}>{icon("backdrop")}</button>
           <button type="button" class="icon-button topbar-button bar-button status-button" data-toggle-outline=""
             title={state.outlineTitle} aria-label="アウトラインモード" aria-pressed={state.outline} hidden={state.desktop.not()}
-            onMouseDown={preserveSelection} onClick={props.toggleOutline}>{icon("outlineMode")}</button>
+            onmousedown={preserveSelection} onclick={props.toggleOutline}>{icon("outlineMode")}</button>
           <span class="status-mode" hidden={state.format.not()}>{state.format}</span>
           <span id="position">{state.position}</span>
         </span>
