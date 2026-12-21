@@ -31,7 +31,7 @@ const SettingField = (props: Props<{ field: FieldRow }>): StanzaDefinition => {
   return {
     view: html(
       <label><span>{field.bind.label}</span>
-        <input ref={input} onInput={preview} onChange={commit}
+        <input ref={input} oninput={preview} onchange={commit}
           type={field.bind.inputType} min={field.bind.min} max={field.bind.max} step={field.bind.step}
           list={field.bind.list} placeholder={field.bind.placeholder} />
       </label>,
@@ -87,7 +87,7 @@ export const DesignPanel = (props: Props<{ hidden: boolean }>): StanzaDefinition
         <div class="settings-fields">
           <fieldset class="theme-library"><legend>テーマ</legend>
             <label><span>テーマ</span>
-              <select ref={select} value={panel.bind.selected} onChange={selectTheme}>
+              <select ref={select} value={panel.bind.selected} onchange={selectTheme}>
                 <optgroup label="組み込み">{builtin.map(option => <option value={option.bind.id}>{option.bind.name}</option>)}</optgroup>
                 <optgroup label="読み込んだテーマ" present={panel.bind.installedHidden.not()}>
                   {installed.map(option => <option value={option.bind.id}>{option.bind.name}</option>)}
@@ -101,30 +101,30 @@ export const DesignPanel = (props: Props<{ hidden: boolean }>): StanzaDefinition
                   <li>
                     <span title={theme.bind.name}>{theme.bind.name}</span>
                     <small>{theme.bind.typeText}</small>
-                    <button type="button" aria-label={theme.bind.label} onClick={deleteTheme.send.with({ id: theme.bind.id })}>削除</button>
+                    <button type="button" aria-label={theme.bind.label} onclick={deleteTheme.send.with({ id: theme.bind.id })}>削除</button>
                   </li>
                 ))}
               </ul>
               <p class="theme-empty" hidden={panel.bind.emptyHidden}>テーマの JSON を読み込むと、ここに追加されます。</p>
               <label class="file-button">JSONから読み込む…
-                <input ref={fileInput} onChange={importTheme} type="file" accept="application/json,.json" />
+                <input ref={fileInput} onchange={importTheme} type="file" accept="application/json,.json" />
               </label>
             </div>
             <div class="theme-status" data-failed={panel.bind.failed} role="status" hidden={panel.bind.statusHidden}>
               <span>{panel.bind.status}</span>
-              <button type="button" hidden={panel.bind.undoHidden} onClick={undoDelete.send}>元に戻す</button>
+              <button type="button" hidden={panel.bind.undoHidden} onclick={undoDelete.send}>元に戻す</button>
             </div>
           </fieldset>
           <fieldset><legend>配色</legend>
             <div class="settings-field-list">{colors.map(field => <SettingField field={field.value} />)}</div>
-            <button type="button" disabled={panel.bind.resetColorsDisabled} onClick={resetColors.send}>テーマの配色に戻す</button>
+            <button type="button" disabled={panel.bind.resetColorsDisabled} onclick={resetColors.send}>テーマの配色に戻す</button>
           </fieldset>
           <fieldset><legend>角丸・余白・枠線（px）</legend>
             <div class="settings-field-list">{shapes.map(field => <SettingField field={field.value} />)}</div>
-            <button type="button" disabled={panel.bind.resetShapeDisabled} onClick={resetShape.send}>テーマの形に戻す</button>
+            <button type="button" disabled={panel.bind.resetShapeDisabled} onclick={resetShape.send}>テーマの形に戻す</button>
           </fieldset>
           <div class="settings-field-list">{groups.map(group => <SettingGroup group={group.value} />)}</div>
-          <button type="button" onClick={resetMetrics.send}>文字サイズ・行高・幅を初期値に戻す</button>
+          <button type="button" onclick={resetMetrics.send}>文字サイズ・行高・幅を初期値に戻す</button>
         </div>
         <div class="settings-preview" aria-label="表示例">
           <h3>川沿いの散歩</h3>

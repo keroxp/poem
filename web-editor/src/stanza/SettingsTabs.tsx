@@ -26,10 +26,10 @@ export const SettingsTabs = (): StanzaDefinition => {
   return {
     view: html(
       <div class="settings-body">
-        <div onKeyDown={moveTab} class="settings-tabs" role="tablist" aria-label="設定の種類">
+        <div onkeydown={moveTab} class="settings-tabs" role="tablist" aria-label="設定の種類">
           {tabs.map(item => (
             <button ref={tab} type="button" role="tab" id={item.bind.id} aria-controls={item.bind.controls}
-              aria-selected={item.bind.selected} tabindex={item.bind.tabIndex} onClick={panel.actions.select.with(item.bind.name)}>
+              aria-selected={item.bind.selected} tabindex={item.bind.tabIndex} onclick={panel.actions.select.with(item.bind.name)}>
               {item.bind.label}
             </button>
           ))}

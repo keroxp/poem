@@ -40,27 +40,27 @@ export const FindBar = (props: Props<{
   const state = props.bind.state.bind;
   const option = (name: FindOption, title: string, glyph: IconName) => (
     <button type="button" class="find-option bar-button" data-option={name} title={title} aria-label={title}
-      aria-pressed={state[name]} onClick={props.toggleOption.with({ option: name })}>
+      aria-pressed={state[name]} onclick={props.toggleOption.with({ option: name })}>
       {icon(glyph)}
     </button>
   );
   const action = (name: string, title: string | typeof hints.bind.findNext, label: string | null, glyph: IconName | null) => (
     <button type="button" class="find-action bar-button" data-action={name} title={title} aria-label={title}
-      onClick={props.run.with({ name })}>
+      onclick={props.run.with({ name })}>
       {label ?? icon(glyph!)}
     </button>
   );
   return {
     view: html(
-      <div class="find-bar" role="search" onKeyDown={keydown}>
+      <div class="find-bar" role="search" onkeydown={keydown}>
         <div class="find-row">
           <button type="button" class="find-toggle bar-button" title={hints.bind.replaceToggle}
             aria-label={state.replaceOpen.when("置換を隠す", "置換を表示")}
-            aria-expanded={state.replaceOpen} onClick={props.toggleReplace}>
+            aria-expanded={state.replaceOpen} onclick={props.toggleReplace}>
             {icon("chevronRight", { present: state.replaceOpen.not() })}
             {icon("chevronDown", { present: state.replaceOpen })}
           </button>
-          <input ref={search} onInput={props.input} class="find-input" type="text" placeholder="検索" aria-label="検索" main-field="true" spellcheck="false"
+          <input ref={search} oninput={props.input} class="find-input" type="text" placeholder="検索" aria-label="検索" main-field="true" spellcheck="false"
             aria-invalid={state.invalid.when("true")} />
           {option("caseSensitive", "大文字と小文字を区別", "caseSensitive")}
           {option("wholeWord", "単語単位で検索", "wholeWord")}
@@ -71,7 +71,7 @@ export const FindBar = (props: Props<{
           {action("close", "閉じる（Esc）", null, "close")}
         </div>
         <div class="find-row find-replace-row" hidden={state.replaceOpen.not()}>
-          <input ref={replace} onInput={props.input} class="find-input" type="text" placeholder="置換後" aria-label="置換後の文字列" spellcheck="false" />
+          <input ref={replace} oninput={props.input} class="find-input" type="text" placeholder="置換後" aria-label="置換後の文字列" spellcheck="false" />
           {action("replace", "置換して次へ（Enter）", "置換", null)}
           {action("replace-all", hints.bind.replaceAll, "すべて置換", null)}
         </div>

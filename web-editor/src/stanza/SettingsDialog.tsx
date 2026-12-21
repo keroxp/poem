@@ -28,10 +28,10 @@ export const SettingsDialog = (): StanzaDefinition => {
   return {
     view: html(
       <dialog class="app-dialog" id="editor-settings" aria-labelledby="editor-settings-title" ref={dialog}
-        onPointerDown={press} onClick={click} onClose={closed}>
+        onpointerdown={press} onclick={click} onclose={closed}>
         <header>
           <h2 id="editor-settings-title">設定</h2>
-          <button type="button" class="panel-header-button bar-button" data-close-settings="" title="閉じる" aria-label="閉じる" ref={closeButton} onClick={close}>{icon("close")}</button>
+          <button type="button" class="panel-header-button bar-button" data-close-settings="" title="閉じる" aria-label="閉じる" ref={closeButton} onclick={close}>{icon("close")}</button>
         </header>
         <datalist id="editor-font-suggestions">
           <option value="Hiragino Sans"></option><option value="Yu Gothic"></option>

@@ -204,8 +204,8 @@ importers:
         specifier: ^11.12.0
         version: 11.12.0
       poetic:
-        specifier: github:keroxp/poetic#bb6b7ddea5ff6da2ff86e9ce62713aa1b78f8a27
-        version: https://codeload.github.com/keroxp/poetic/tar.gz/bb6b7ddea5ff6da2ff86e9ce62713aa1b78f8a27(vite@8.4.1(@types/node@26.6.11))
+        specifier: github:keroxp/poetic#4000a4e014149c48b4113505673947e804fa0916
+        version: https://codeload.github.com/keroxp/poetic/tar.gz/4000a4e014149c48b4113505673947e804fa0916(vite@8.4.1(@types/node@26.6.11))
     devDependencies:
       '@electron/packager':
         specifier: 20.3.1
@@ -791,8 +791,8 @@ packages:
     resolution: {integrity: sha512-ZIfcLJC+7E7FBFnDxm9MPmt7D+DidyQ26lewieO75AdhA2ayMtsJSES0iWzqJQbcVRSrTufQoy0DR94xHue0oA==}
     engines: {node: '>=10.4.0'}
 
-  poetic@https://codeload.github.com/keroxp/poetic/tar.gz/bb6b7ddea5ff6da2ff86e9ce62713aa1b78f8a27:
-    resolution: {gitHosted: true, integrity: sha512-if9L8w6601881MwNUR9SPbR8Yaj8WimEeJjm6+ObhTldrBUVXkv8d9G0dy63JUzXRgpOVr3Y7jBD+sTLJa4fPA==, tarball: https://codeload.github.com/keroxp/poetic/tar.gz/bb6b7ddea5ff6da2ff86e9ce62713aa1b78f8a27}
+  poetic@https://codeload.github.com/keroxp/poetic/tar.gz/4000a4e014149c48b4113505673947e804fa0916:
+    resolution: {gitHosted: true, integrity: sha512-0QAcsH8RmX1evOipa78VGXlVqPHQu7k9TS4FBamgO4RrWkO6YMivYoIXrS0c2pSrQNWD5YWFbhlSNWdIM7YYeA==, tarball: https://codeload.github.com/keroxp/poetic/tar.gz/4000a4e014149c48b4113505673947e804fa0916}
     version: 0.1.0
     peerDependencies:
       vite: '>=8'
@@ -1408,7 +1408,7 @@ snapshots:
       base64-js: 1.5.1
       xmlbuilder: 15.1.1
 
-  poetic@https://codeload.github.com/keroxp/poetic/tar.gz/bb6b7ddea5ff6da2ff86e9ce62713aa1b78f8a27(vite@8.4.1(@types/node@26.6.11)):
+  poetic@https://codeload.github.com/keroxp/poetic/tar.gz/4000a4e014149c48b4113505673947e804fa0916(vite@8.4.1(@types/node@26.6.11)):
     optionalDependencies:
       vite: 8.4.1(@types/node@26.6.11)
 

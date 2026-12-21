@@ -68,29 +68,29 @@ const Pane = (props: Props<{ pane: PaneState; toolbar: boolean; x: number; y: nu
       <section class="editor-group" data-empty={pane.empty} data-active={pane.active.when("")} data-edge-top={pane.edgeTop.when("")}
         data-corner-start={pane.cornerStart.when("")} data-corner-end={pane.cornerEnd.when("")} data-drop-target={pane.dropTarget.when("")}
         data-x={props.bind.x} data-y={props.bind.y} data-w={props.bind.w} data-h={props.bind.h}
-        onFocusIn={activate} onPointerDown={activate} onDragOver={paneOver} onDragLeave={paneLeave} onDrop={paneDrop}>
-        <div class="editor-group-header" onDragOver={barOver} onDrop={barDrop}>
+        onfocusin={activate} onpointerdown={activate} ondragover={paneOver} ondragleave={paneLeave} ondrop={paneDrop}>
+        <div class="editor-group-header" ondragover={barOver} ondrop={barDrop}>
           <div class="desktop-tabs" role="tablist" aria-label="開いている文書" hidden={pane.tabs.map(list => list.length === 0)}>
             {tabs.map(tab => (
               <div class="desktop-tab" role="tab" draggable="true" aria-selected={tab.bind.selected} data-preview={tab.bind.preview}
                 data-dirty={tab.bind.dirty} data-external={tab.bind.external}
                 data-drop={tab.bind.drop} data-dragging={tab.bind.dragging} data-drag-image={tab.bind.dragImage}
-                onDblClick={pin} onAuxClick={aux} onDragStart={dragStart} onDragOver={dragOver} onDrop={drop}>
-                <button type="button" class="desktop-tab-title" title={tab.bind.tooltip} onClick={click}>
+                ondblclick={pin} onauxclick={aux} ondragstart={dragStart} ondragover={dragOver} ondrop={drop}>
+                <button type="button" class="desktop-tab-title" title={tab.bind.tooltip} onclick={click}>
                   <span>{tab.bind.title}</span>
                   <span class="desktop-tab-path" hidden={tab.bind.external.not()}><bdi dir="ltr">{tab.bind.tooltip}</bdi></span>
                 </button>
                 <span class="desktop-tab-dirty" aria-hidden="true" hidden={tab.bind.external.not()} />
-                <button type="button" class="desktop-tab-close bar-button" aria-label="タブを閉じる" title={hints.bind.closeTab} onClick={close}>{icon("plus")}</button>
+                <button type="button" class="desktop-tab-close bar-button" aria-label="タブを閉じる" title={hints.bind.closeTab} onclick={close}>{icon("plus")}</button>
               </div>
             ))}
           </div>
-          <button type="button" class="icon-button topbar-button bar-button" data-new-note="" ref={newNoteButton} aria-label="新規メモ" title={hints.bind.newNote} onClick={newNote}>
+          <button type="button" class="icon-button topbar-button bar-button" data-new-note="" ref={newNoteButton} aria-label="新規メモ" title={hints.bind.newNote} onclick={newNote}>
             {icon("plus")}
           </button>
           <button type="button" class="icon-button topbar-button bar-button editor-split-button"
             aria-label={pane.splitDown.when("エディタを下に分割", "エディタを右に分割")} title={splitTitle}
-            onClick={split} onPointerEnter={hover} onPointerMove={hover} onPointerLeave={leave}>
+            onclick={split} onpointerenter={hover} onpointermove={hover} onpointerleave={leave}>
             <span hidden={pane.splitDown}>{icon("splitRight")}</span>
             <span hidden={pane.splitDown.not()}>{icon("splitDown")}</span>
           </button>
@@ -150,8 +150,8 @@ const Divider = (props: Props<DividerProps>): StanzaDefinition => {
         aria-orientation={props.bind.direction.is("row").when("vertical", "horizontal")} aria-valuenow={props.bind.ratio.map(r => Math.round(r * 100))}
         data-direction={props.bind.direction} data-dragging={drag.bind.on.when("true")} ref={separator}
         data-x={props.bind.lx} data-y={props.bind.ly} data-w={props.bind.lw} data-h={props.bind.lh}
-        onPointerDown={down} onPointerMove={move} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}
-        onDblClick={reset} onKeyDown={key} />,
+        onpointerdown={down} onpointermove={move} onpointerup={release} onpointercancel={release} onlostpointercapture={release}
+        ondblclick={reset} onkeydown={key} />,
     ),
   };
 };

@@ -38,21 +38,21 @@ export const ProofreadingPanel = (): StanzaDefinition => {
     view: html(
       <fieldset class="proofreading-section"><legend>表記揺れ</legend>
         <p class="proofreading-help">本文から「検出する表記」を探し、「置換後」への修正を提案します。同じ表記のルールを追加すると置換後を更新します。</p>
-        <form onSubmit={add.send.on({ prevent: true })} class="proofreading-add">
+        <form onsubmit={add.send.on({ prevent: true })} class="proofreading-add">
           <label>検出する表記<input ref={actual} type="text" name="actual" maxlength="64" autocomplete="off" required /></label>
           <label>置換後<input ref={replacement} type="text" name="replacement" maxlength="64" autocomplete="off" required /></label>
           <button type="submit">追加</button>
         </form>
         <div class="proofreading-import">
           <label class="file-button">ファイルから読み込む…
-            <input ref={fileInput} onChange={load.send} type="file" accept={ruleFileTypes} />
+            <input ref={fileInput} onchange={load.send} type="file" accept={ruleFileTypes} />
           </label>
           <span class="proofreading-hint">タブ区切り・カンマ区切り（1行に「検出する表記, 置換後」）または JSON（256KBまで）</span>
         </div>
         <p class="proofreading-status" data-failed={status.bind.failed} role="status" hidden={status.bind.message.is("")}>{status.bind.message}</p>
         <div class="proofreading-list">
           <div class="proofreading-toolbar">
-            <input ref={filter} onInput={filterRules.send} type="search" placeholder="ルールを絞り込む" aria-label="ルールを絞り込む" />
+            <input ref={filter} oninput={filterRules.send} type="search" placeholder="ルールを絞り込む" aria-label="ルールを絞り込む" />
             <span class="proofreading-count">{panel.bind.count}</span>
           </div>
           <ul>
@@ -61,18 +61,18 @@ export const ProofreadingPanel = (): StanzaDefinition => {
                 <span class="proofreading-rule-text" title={row.bind.text}>{row.bind.text}</span>
                 <span class="proofreading-rule-actions">
                   <button ref={removeButton} type="button" class="list-row-action" title={row.bind.label} aria-label={row.bind.label}
-                    onClick={remove.send.with({ key: row.bind.key })}>
+                    onclick={remove.send.with({ key: row.bind.key })}>
                     {icon("trash")}
                   </button>
                 </span>
               </li>
             ))}
           </ul>
-          <button type="button" hidden={panel.bind.moreHidden} onClick={more.send}>もっと見る</button>
+          <button type="button" hidden={panel.bind.moreHidden} onclick={more.send}>もっと見る</button>
           <p class="proofreading-empty" hidden={panel.bind.emptyHidden}>{panel.bind.emptyText}</p>
         </div>
         <div class="proofreading-footer">
-          <button ref={clearButton} type="button" disabled={panel.bind.clearDisabled} onClick={clear.send}>すべてのルールを削除</button>
+          <button ref={clearButton} type="button" disabled={panel.bind.clearDisabled} onclick={clear.send}>すべてのルールを削除</button>
         </div>
       </fieldset>,
     ),

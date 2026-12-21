@@ -41,8 +41,8 @@ function createTool(name: ToolName) {
             : <h2 id="notation-title">校正 <FindingsCount /></h2>}
         {name === "library" ? (
           <>
-            <button type="button" class="panel-header-button bar-button" ref={newGroup} title="新規グループ" aria-label="新規グループ" onClick={actions.newGroup}>{icon("newGroup")}</button>
-            <button type="button" class="panel-header-button bar-button" title={hints.bind.newNote} aria-label="新規メモ" onClick={actions.newNote}>{icon("plus")}</button>
+            <button type="button" class="panel-header-button bar-button" ref={newGroup} title="新規グループ" aria-label="新規グループ" onclick={actions.newGroup}>{icon("newGroup")}</button>
+            <button type="button" class="panel-header-button bar-button" title={hints.bind.newNote} aria-label="新規メモ" onclick={actions.newNote}>{icon("plus")}</button>
           </>
         ) : null}
         <Controls />

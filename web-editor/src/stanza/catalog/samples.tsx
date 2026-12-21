@@ -34,7 +34,7 @@ function pressed(initial: string) {
       toggle: (s) => ({ value: String(s.value !== "true") }),
     },
   );
-  return { "aria-pressed": button.bind.value, onClick: actions.toggle };
+  return { "aria-pressed": button.bind.value, onclick: actions.toggle };
 }
 
 function toolbar(inlineOnly = false) {
@@ -52,7 +52,7 @@ function settingsTabs() {
   return (
     <div class="settings-tabs" role="tablist" aria-label="設定の種類">
       {settingsTabList.map((tab, index) => (
-        <button type="button" role="tab" aria-selected={state.bind.index.is(index)} onClick={actions.select.with({ index })}>{tab.label}</button>
+        <button type="button" role="tab" aria-selected={state.bind.index.is(index)} onclick={actions.select.with({ index })}>{tab.label}</button>
       ))}
     </div>
   );
@@ -83,7 +83,7 @@ function rowGroup() {
       current: !s.selected ? initial : s.selected === text ? "page" : null,
     }));
     return (
-      <button class="list-row" aria-current={row.bind.current} onClick={actions.select.with({ text })}>
+      <button class="list-row" aria-current={row.bind.current} onclick={actions.select.with({ text })}>
         <span class="list-row-label">{text}</span>
         {meta && <span class="list-row-meta">{meta}</span>}
       </button>
@@ -105,7 +105,7 @@ function menu() {
           class="list-row"
           role="menuitemradio"
           aria-checked={state.bind.index.is(index)}
-          onClick={actions.pick.with({ index })}
+          onclick={actions.pick.with({ index })}
         >
           <span class="menu-check list-row-icon">{icon("check")}</span>
           <span class="list-row-label">{name}</span>
@@ -135,7 +135,7 @@ function panelHeader(collapse?: ReturnType<typeof panelToggle>["toggle"], collap
           aria-label="配置メニュー"
           aria-haspopup="menu"
           aria-expanded="false"
-          {...(collapse ? { onClick: collapse } : {})}
+          {...(collapse ? { onclick: collapse } : {})}
         >
           {icon("more")}
         </button>
@@ -432,7 +432,7 @@ export const samples: Record<EntryId, () => Child> = {
             <button class="list-row-action">修正</button>
           </li>
         </ul>
-        <button class="list-row list-row-more" aria-current={more.bind.current} onClick={actions.select}>
+        <button class="list-row list-row-more" aria-current={more.bind.current} onclick={actions.select}>
           もっと見る
         </button>
       </>
